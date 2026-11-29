@@ -8,8 +8,7 @@ import '../core/format.dart';
 import '../core/offline.dart';
 import '../core/realtime.dart';
 import '../core/tracker.dart';
-import '../sr/sr_pages.dart' show signOut, icLogout;
-import '../ui/account.dart';
+import '../sr/sr_pages.dart' show signOut;
 import '../ui/common.dart';
 import '../ui/dkit.dart';
 import '../ui/hkit.dart';
@@ -30,7 +29,7 @@ const _icVan = '<path d="M10 17h4V5H2v12h3"/><path d="M20 17h2v-3.34a4 4 0 0 0-1
 const _icMe = '<circle cx="12" cy="8" r="4"/><path d="M4 20a8 8 0 0 1 16 0"/>';
 
 void openSettlement(BuildContext context) =>
-    Navigator.of(context).push(MaterialPageRoute(builder: (_) => const DPage(kicker: 'ট্রিপ শেষে', title: 'হিসাব মিলাও', child: SettlementPage())));
+    Navigator.of(context).push(MaterialPageRoute(builder: (_) => const SettlementPage()));
 
 void openExpenses(BuildContext context) =>
     Navigator.of(context).push(MaterialPageRoute(builder: (_) => const DPage(kicker: 'ট্রিপের খরচ', title: 'আজকের খরচ', child: ExpensePage())));
@@ -350,79 +349,113 @@ class _MePageState extends State<_MePage> {
         final month = DateTime.tryParse('${att['selectedDate'] ?? todayYmd()}') ?? DateTime.now();
         const months = ['জানুয়ারি', 'ফেব্রুয়ারি', 'মার্চ', 'এপ্রিল', 'মে', 'জুন', 'জুলাই', 'আগস্ট', 'সেপ্টেম্বর', 'অক্টোবর', 'নভেম্বর', 'ডিসেম্বর'];
         final late = today != null && int0(today['late_min']) > 0;
-        return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          SkyBox(
-            height: 150,
-            child: Row(children: [
-              LetterAvatar('${me['name'] ?? 'D'}', size: 56, radius: 18, image: me['photo'] == null ? null : NetImage(ApiClient.asset(me['photo']))),
-              const SizedBox(width: 14),
-              Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text('${me['name'] ?? ''}', maxLines: 1, overflow: TextOverflow.ellipsis, style: hs(20, w: w8, color: Colors.white)),
-                Text('ডেলিভারি ম্যান · ${me['partner'] ?? ''}', maxLines: 1, overflow: TextOverflow.ellipsis, style: hs(12.5, color: HC.onSky)),
-              ])),
-              GlassBtn(icon: icLogout, label: 'সাইন আউট', onTap: () => signOut(context)),
-            ]),
-          ),
-          HCard(
-            lift: true, radius: 22,
-            onTap: today == null ? () => Navigator.of(context).push<bool>(MaterialPageRoute(builder: (_) => const AttendancePage(scan: true))).then((v) => v == true ? reload() : null) : null,
-            child: Row(children: [
-              NumDot(today == null ? 'QR' : '✓', bg: today == null ? HC.soft : HC.blue, fg: today == null ? HC.blue : Colors.white, size: 44),
+        void scan() => Navigator.of(context).push<bool>(MaterialPageRoute(builder: (_) => const AttendancePage(scan: true))).then((v) => v == true ? reload() : null);
+        Widget wageRow(String k, String v, {Color c = HC.ink, double size = 14, bool first = false}) => Container(
+              padding: const EdgeInsets.symmetric(vertical: 9),
+              decoration: BoxDecoration(border: first ? null : const Border(top: BorderSide(color: HC.line))),
+              child: Row(children: [
+                Expanded(child: Text(k, style: hs(14, color: HC.muted, num: true))),
+                Text(v, style: hs(size, w: w7, color: c, num: true)),
+              ]),
+            );
+        final name = '${me['name'] ?? ''}';
+        return SkyBox(
+          height: 270,
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Row(children: [
+              me['photo'] != null
+                  ? LetterAvatar(name, size: 54, radius: 27, image: NetImage(ApiClient.asset(me['photo'])))
+                  : Container(
+                      width: 54, height: 54, alignment: Alignment.center,
+                      decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle),
+                      child: Text(String.fromCharCodes('$name '.runes.take(1)), style: hs(22, w: w8, color: HC.blue)),
+                    ),
               const SizedBox(width: 12),
               Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(today == null ? 'আজ হাজিরা দিন' : 'হাজিরা · ${timeBn(today['checked_in_at']?.toString())}', style: hs(15, w: w7, num: true)),
-                Text(today == null ? 'গুদামের QR কোডে ক্যামেরা ধরুন' : (late ? '${bn(today['late_min'])} মিনিট দেরি' : 'সময়মতো এসেছেন'), style: hs(12, color: late ? HC.red : HC.muted, num: true)),
+                Text(name, maxLines: 1, overflow: TextOverflow.ellipsis, style: hs(19, w: w7, color: Colors.white)),
+                Text('ডেলিভারি ম্যান · ${me['partner'] ?? ''}', maxLines: 1, overflow: TextOverflow.ellipsis, style: hs(12, color: HC.onSky)),
               ])),
-              if (today == null) HBtn('স্ক্যান', expand: false, height: 40, radius: 12, fontSize: 13, onTap: () => Navigator.of(context).push<bool>(MaterialPageRoute(builder: (_) => const AttendancePage(scan: true))).then((v) => v == true ? reload() : null)),
             ]),
-          ),
-          gap12,
-          GestureDetector(
-            onTap: () => openSettlement(context),
-            child: Container(
-              padding: const EdgeInsets.fromLTRB(18, 16, 16, 16),
-              decoration: BoxDecoration(color: HC.ink, borderRadius: BorderRadius.circular(22)),
+            const SizedBox(height: 14),
+            Container(
+              padding: const EdgeInsets.fromLTRB(16, 12, 12, 12),
+              decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(20), boxShadow: HC.liftSm),
               child: Row(children: [
+                Container(
+                  width: 44, height: 44, alignment: Alignment.center,
+                  decoration: BoxDecoration(color: today == null ? HC.soft : const Color(0xFFE7F6EE), borderRadius: BorderRadius.circular(14)),
+                  child: Svg(today == null ? '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3zM20 14v.01M14 20h.01M17 20h4"/>' : '<polyline points="20 6 9 17 4 12"/>',
+                      size: 21, color: today == null ? HC.blue : const Color(0xFF12805C), stroke: 2),
+                ),
+                const SizedBox(width: 12),
                 Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text('আজ হাতে নগদ · পার্টনারকে জমা দিন', style: hs(12.5, color: HC.onDark)),
-                  Text(tk(sum['net_pay'] ?? 0), style: hs(26, w: w8, color: Colors.white, num: true, h: 1.2)),
+                  Text(today == null ? 'আজ হাজিরা দিন' : 'হাজিরা হয়েছে · ${timeBn(today['checked_in_at']?.toString())}', style: hs(15, w: w7, num: true)),
+                  Text(today == null ? 'গুদামের QR কোডে ক্যামেরা ধরুন' : (late ? '${bn(today['late_min'])} মিনিট দেরি' : 'সময়মতো এসেছেন'),
+                      style: hs(12, color: late ? HC.red : HC.muted, num: true)),
                 ])),
-                const Svg('<path d="m9 18 6-6-6-6"/>', size: 20, color: Colors.white, stroke: 2.2),
+                if (today == null) HBtn('স্ক্যান', kind: HBtnKind.dark, expand: false, height: 40, radius: 12, fontSize: 13, onTap: scan),
               ]),
             ),
-          ),
-          gap16,
-          HCard(radius: 22, child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            Row(children: [
-              Expanded(child: Text('হাজিরা · ${months[month.month - 1]}', style: hs(15, w: w7))),
-              Text('${bn(came)} দিন এসেছি', style: hs(12.5, w: w6, color: HC.blue, num: true)),
+            gap12,
+            GestureDetector(
+              onTap: () => openSettlement(context),
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
+                decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(24), boxShadow: HC.liftSm),
+                child: Row(children: [
+                  Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text('আজ হাতে নগদ · পার্টনারকে জমা দিন', style: hs(12, color: HC.muted)),
+                    Text(tk(sum['net_pay'] ?? 0), style: hs(30, w: w8, num: true, h: 1.2)),
+                  ])),
+                  Container(
+                    width: 48, height: 48, alignment: Alignment.center,
+                    decoration: BoxDecoration(color: HC.soft, borderRadius: BorderRadius.circular(16)),
+                    child: const Svg('<rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/>', size: 22, color: HC.blue, stroke: 1.9),
+                  ),
+                ]),
+              ),
+            ),
+            gap12,
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+              decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(22), border: Border.all(color: HC.line)),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                Row(children: [
+                  Expanded(child: Text('হাজিরা · ${months[month.month - 1]}', style: hs(15, w: w7))),
+                  Text('${bn(came)} দিন এসেছি', style: hs(12, color: HC.muted, num: true)),
+                ]),
+                const SizedBox(height: 8),
+                _Calendar(month: month, days: days),
+              ]),
+            ),
+            if (wage != null) ...[
+              gap12,
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+                decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(22), border: Border.all(color: HC.line)),
+                child: Column(children: [
+                  wageRow('পাওনা (${bn(numTrim(wage['worked']))} দিন × ${tk(wage['daily_wage'])})', tk(wage['wage']), first: true),
+                  if (num0(wage['over']) > 0) wageRow('ওভার (টাকা বেশি)', '+${tk(wage['over'])}', c: HC.blue),
+                  if (num0(wage['advance']) > 0) wageRow('অ্যাডভান্স নিয়েছি', '−${tk(wage['advance'])}', c: HC.red),
+                  if (num0(wage['short']) > 0) wageRow('শর্ট (টাকা কম)', '−${tk(wage['short'])}', c: HC.red),
+                  if (num0(wage['paid']) > 0) wageRow('বেতন পেয়েছি', '−${tk(wage['paid'])}', c: HC.red),
+                  wageRow('মাস শেষে পাবো', tk(wage['net']), c: const Color(0xFF12805C), size: 16),
+                ]),
+              ),
+            ],
+            gap12,
+            HList(children: [
+              _menu(context, '<path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z"/><path d="M8 7h8M8 11h8"/>', 'আজকের খরচ', () => openExpenses(context)),
+              _menu(context, '<circle cx="12" cy="12" r="9"/><path d="M12 8v4l3 2"/>', 'হাজিরার বিস্তারিত', () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AttendancePage()))),
             ]),
-            gap12,
-            _Calendar(month: month, days: days),
-          ])),
-          if (wage != null) ...[
-            gap12,
-            HCard(radius: 22, child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              HKv('পাওনা (${bn(numTrim(wage['worked']))} দিন × ${tk(wage['daily_wage'])})', tk(wage['wage'])),
-              if (num0(wage['over']) > 0) ...[const SizedBox(height: 8), HKv('ওভার (টাকা বেশি)', '+${tk(wage['over'])}', valueColor: HC.blue)],
-              if (num0(wage['advance']) > 0) ...[const SizedBox(height: 8), HKv('অ্যাডভান্স নিয়েছি', '−${tk(wage['advance'])}', valueColor: HC.red)],
-              if (num0(wage['short']) > 0) ...[const SizedBox(height: 8), HKv('শর্ট (টাকা কম)', '−${tk(wage['short'])}', valueColor: HC.red)],
-              if (num0(wage['paid']) > 0) ...[const SizedBox(height: 8), HKv('বেতন পেয়েছি', '−${tk(wage['paid'])}', valueColor: HC.red)],
-              const SizedBox(height: 10),
-              const HDashed(),
-              const SizedBox(height: 10),
-              HKv('মাস শেষে পাবো', tk(wage['net']), big: true),
-            ])),
-          ],
-          gap16,
-          HList(children: [
-            _menu(context, '<rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20"/>', 'হিসাব মিলাও (সেটেলমেন্ট)', () => openSettlement(context)),
-            _menu(context, '<path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z"/><path d="M8 7h8M8 11h8"/>', 'আজকের খরচ', () => openExpenses(context)),
-            _menu(context, '<circle cx="12" cy="12" r="9"/><path d="M12 8v4l3 2"/>', 'হাজিরার বিস্তারিত', () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AttendancePage()))),
+            Center(
+              child: TextButton(
+                onPressed: () => signOut(context),
+                child: Text('লগআউট', style: hs(13, w: w6, color: HC.ink2)),
+              ),
+            ),
           ]),
-          gap12,
-          const AccountCard(),
-        ]);
+        );
       },
     );
   }
@@ -454,29 +487,31 @@ class _Calendar extends StatelessWidget {
     final lead = (first.weekday + 1) % 7; // Sat = 0
     const heads = ['শনি', 'রবি', 'সোম', 'মঙ্গল', 'বুধ', 'বৃহঃ', 'শুক্র'];
     final cells = <Widget>[
-      for (final h in heads) Center(child: Text(h, style: hs(11, w: w6, color: HC.muted))),
+      for (final h in heads) Center(child: Text(h, style: hs(10, color: HC.muted))),
       for (var i = 0; i < lead; i++) const SizedBox(),
       for (var day = 1; day <= count; day++)
         Builder(builder: (_) {
           final st = byDay[day] ?? 'future';
+          final isToday = DateTime.now().year == month.year && DateTime.now().month == month.month && DateTime.now().day == day;
           final (bg, fg) = switch (st) {
             'present' => (HC.blue, Colors.white),
             'half' => (HC.lilac, HC.ink),
             'absent' => (HC.redSoft, HC.red),
             'holiday' => (HC.chip, HC.muted),
-            'pending' => (HC.soft, HC.blue),
-            _ => (Colors.transparent, HC.faint),
+            'pending' => (Colors.white, HC.blue),
+            _ => (HC.bg, HC.muted),
           };
           return Container(
             margin: const EdgeInsets.all(2.5),
-            decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(10)),
+            decoration: BoxDecoration(color: isToday && st != 'present' ? Colors.white : bg, borderRadius: BorderRadius.circular(8),
+                border: isToday ? Border.all(color: HC.blue, width: 2) : null),
             alignment: Alignment.center,
-            child: Text(bn(day), style: hs(12.5, w: w6, color: fg, num: true)),
+            child: Text(bn(day), style: hs(12, w: w7, color: isToday && st != 'present' ? HC.blue : fg, num: true)),
           );
         }),
     ];
     return GridView.count(
-      crossAxisCount: 7, shrinkWrap: true, physics: const NeverScrollableScrollPhysics(), childAspectRatio: 1.05,
+      crossAxisCount: 7, shrinkWrap: true, physics: const NeverScrollableScrollPhysics(), childAspectRatio: 1.5,
       children: cells,
     );
   }

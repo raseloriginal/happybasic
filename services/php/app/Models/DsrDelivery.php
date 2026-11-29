@@ -116,7 +116,10 @@ final class DsrDelivery
                     (SELECT COALESCE(SUM(oi.delivered_pcs), 0) FROM order_items oi JOIN orders o ON o.id = oi.order_id
                      WHERE o.trip_id = v.trip_id AND oi.product_id = v.product_id AND o.is_ready_sale = 1) AS ready_sold,
                     (SELECT COALESCE(SUM(oi.delivery_oc), 0) FROM order_items oi JOIN orders o ON o.id = oi.order_id
-                     WHERE o.trip_id = v.trip_id AND oi.product_id = v.product_id AND o.status <> 'cancelled') AS delivery_oc
+                     WHERE o.trip_id = v.trip_id AND oi.product_id = v.product_id AND o.status <> 'cancelled') AS delivery_oc,
+                    (SELECT COALESCE(SUM(GREATEST(oi.ordered_pcs - oi.delivered_pcs, 0)), 0) FROM order_items oi JOIN orders o ON o.id = oi.order_id
+                     WHERE o.trip_id = v.trip_id AND oi.product_id = v.product_id AND o.status <> 'pending' AND o.is_ready_sale = 0) AS returned,
+                    (SELECT COALESCE(SUM(dd.qty_pcs), 0) FROM delivery_damages dd WHERE dd.trip_id = v.trip_id AND dd.product_id = v.product_id) AS damaged
              FROM trip_van_stocks v
              JOIN products p ON p.id = v.product_id
              JOIN companies c ON c.id = p.company_id
@@ -142,6 +145,8 @@ final class DsrDelivery
                 'ready_sold_pcs' => (int) $r['ready_sold'],
                 'available_pcs' => $dispatched - $delivered,
                 'delivery_oc' => round((float) $r['delivery_oc'], 2),
+                'returned_pcs' => (int) $r['returned'],
+                'damage_pcs' => (int) $r['damaged'],
             ];
         }
 
@@ -243,6 +248,7 @@ final class DsrDelivery
                     'paid_amount' => 0.0,
                     'due_amount' => 0.0,
                     'cancel_reason' => '',
+                    'loaded_at' => $trip['dispatched_at'] ?? null,
                 ];
             }
             $st = &$stops[$rid];
@@ -260,6 +266,8 @@ final class DsrDelivery
                 'status_key' => $o['status'],
                 'cancelled' => $o['status'] === 'cancelled',
                 'cancel_reason' => $o['cancel_reason'],
+                'ordered_at' => $o['created_at'],
+                'delivered_at' => $o['delivered_at'],
                 'items' => array_map(static function (array $it) use ($resolved, $van): array {
                     $pid = (int) $it['product_id'];
                     $stock = ($van[$pid]['available_pcs'] ?? 0) + ($resolved ? (int) $it['delivered_pcs'] : 0);

@@ -42,9 +42,12 @@ class _Order {
         company = '${j['name']}',
         sr = '${j['sr']}',
         cancelled = j['cancelled'] == true,
+        orderedAt = j['ordered_at']?.toString(),
+        deliveredAt = j['delivered_at']?.toString(),
         items = (j['items'] as List).map((e) => _Item(_m(e), pending)).toList();
   final int id;
   final String code, company, sr;
+  final String? orderedAt, deliveredAt;
   bool cancelled;
   final List<_Item> items;
   double get gross => cancelled ? 0 : items.fold(0, (a, i) => a + i.qty * i.srRate);
@@ -171,7 +174,7 @@ class _StopPageState extends State<StopPage> {
   }
 
   /// DM7 — what was ordered vs. taken and the cash.
-  void _invoice(double paid) => showHSheet(context, builder: (_) => _InvoiceSheet(stop: _s, orders: _orders, paid: paid));
+  void _invoice(double paid) => Navigator.of(context).push(MaterialPageRoute(builder: (_) => _InvoiceSheet(stop: _s, orders: _orders, paid: paid)));
 
   /// Cancels every company of the stop with one reason (design: "বাতিল" next to পরিশোধ).
   Future<void> _cancelAll() async {
@@ -704,40 +707,132 @@ class _DeliveredPageState extends State<_DeliveredPage> {
   }
 }
 
-/// DM7 — ordered vs. taken per product, and the cash.
+/// DM7 — ইনভয়েস ও ট্র্যাকিং: ordered vs. taken per product, the cash, and an automatic history timeline.
 class _InvoiceSheet extends StatelessWidget {
   const _InvoiceSheet({required this.stop, required this.orders, required this.paid});
   final Map<String, dynamic> stop;
   final List<_Order> orders;
   final double paid;
+
+  String _when(String? at) {
+    final t = DateTime.tryParse(at ?? '');
+    if (t == null) return '';
+    final now = DateTime.now();
+    final day = DateTime(t.year, t.month, t.day), today = DateTime(now.year, now.month, now.day);
+    if (day == today) return timeBn(at);
+    if (today.difference(day).inDays == 1) return 'গতকাল';
+    return dateBn('${t.year}-${t.month.toString().padLeft(2, '0')}-${t.day.toString().padLeft(2, '0')}');
+  }
+
   @override
   Widget build(BuildContext context) {
+    final top = MediaQuery.of(context).padding.top;
     final items = [for (final o in orders) for (final i in o.items) (i: i, cancelled: o.cancelled)];
-    Widget cell(String t, {int flex = 2, bool head = false, TextAlign align = TextAlign.right, Color color = HC.ink}) =>
-        Expanded(flex: flex, child: Text(t, textAlign: align, style: hs(head ? 11.5 : 13, w: head ? w6 : w5, color: head ? HC.muted : color, num: true)));
-    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
-      Text('কী অর্ডার · কী নিয়েছে · কত টাকা', style: hs(12.5, color: HC.muted)),
-      Text('${stop['retailer_name']}', style: hs(18, w: w8)),
-      gap12,
-      Row(children: [cell('পণ্য', flex: 5, head: true, align: TextAlign.left), cell('অর্ডার', head: true), cell('নিয়েছে', head: true), cell('টাকা', flex: 3, head: true)]),
-      const Divider(color: HC.line),
-      for (final x in items)
-        Padding(
-          padding: const EdgeInsets.symmetric(vertical: 7),
-          child: Row(children: [
-            cell(x.i.name, flex: 5, align: TextAlign.left),
-            cell(bn(x.i.ordered)),
-            cell(bn(x.cancelled ? 0 : x.i.qty), color: (x.cancelled ? 0 : x.i.qty) < x.i.ordered ? HC.red : HC.ink),
-            cell(tk(x.cancelled ? 0 : x.i.qty * x.i.srRate), flex: 3),
+    final allCancelled = orders.isNotEmpty && orders.every((o) => o.cancelled);
+    final full = items.every((x) => !x.cancelled && x.i.qty >= x.i.ordered);
+    final deliveredAt = orders.map((o) => o.deliveredAt).whereType<String>().fold<String?>(null, (a, b) => a == null || b.compareTo(a) > 0 ? b : a);
+    final orderedAt = orders.map((o) => o.orderedAt).whereType<String>().fold<String?>(null, (a, b) => a == null || b.compareTo(a) < 0 ? b : a);
+    final srs = orders.map((o) => o.sr).toSet().join(', ');
+    final events = <(Color, String, String, String)>[
+      if (deliveredAt != null)
+        (allCancelled ? HC.red : const Color(0xFF12805C), allCancelled ? 'অর্ডার বাতিল' : 'ডেলিভারি সম্পন্ন',
+            allCancelled ? '${stop['cancel_reason'] ?? ''}' : '${full ? 'পুরো মাল নিয়েছে' : 'আংশিক মাল নিয়েছে'} · নগদ ${tk(paid)}', _when(deliveredAt)),
+      if ('${stop['loaded_at'] ?? ''}'.isNotEmpty) (HC.ink, 'ভ্যানে লোড', 'পার্টনারের গুদাম', _when('${stop['loaded_at']}')),
+      if (orderedAt != null) (HC.ink, 'অর্ডার', 'SR $srs', _when(orderedAt)),
+    ];
+    Widget cell(String t, int flex, {TextStyle? s, TextAlign a = TextAlign.right}) => Expanded(flex: flex, child: Text(t, textAlign: a, style: s));
+    return SkyStatusBar(
+      child: Scaffold(
+        backgroundColor: HC.bg,
+        body: ListView(padding: EdgeInsets.fromLTRB(18, top + 14, 18, 24), children: [
+          SkyBox(
+            height: 200,
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              SkyHead(leading: const SkyBack(), kicker: 'কী অর্ডার · কী নিয়েছে · কত টাকা', title: '${stop['retailer_name']}'),
+              const SizedBox(height: 14),
+              Container(
+                padding: const EdgeInsets.fromLTRB(18, 12, 18, 14),
+                decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(24), boxShadow: HC.lift),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 6),
+                    child: Row(children: [
+                      cell('পণ্য', 24, s: hs(11, color: HC.muted), a: TextAlign.left),
+                      cell('অর্ডার', 10, s: hs(11, color: HC.muted)),
+                      cell('নিয়েছে', 10, s: hs(11, color: HC.muted)),
+                      cell('টাকা', 13, s: hs(11, color: HC.muted)),
+                    ]),
+                  ),
+                  for (var k = 0; k < items.length; k++)
+                    Container(
+                      padding: const EdgeInsets.symmetric(vertical: 9),
+                      decoration: BoxDecoration(border: k == 0 ? null : const Border(top: BorderSide(color: HC.line))),
+                      child: Builder(builder: (_) {
+                        final x = items[k];
+                        final took = x.cancelled ? 0 : x.i.qty;
+                        return Row(children: [
+                          cell(x.i.name, 24, s: hs(13, w: w6), a: TextAlign.left),
+                          cell(bn(x.i.ordered), 10, s: hs(13, color: HC.muted, num: true)),
+                          cell(bn(took), 10, s: hs(13, w: w7, color: took < x.i.ordered ? HC.red : HC.ink, num: true)),
+                          cell(tk(took * x.i.srRate), 13, s: hs(13, w: w7, num: true)),
+                        ]);
+                      }),
+                    ),
+                  Container(
+                    margin: const EdgeInsets.only(top: 4), padding: const EdgeInsets.only(top: 10),
+                    decoration: const BoxDecoration(border: Border(top: BorderSide(color: HC.line))),
+                    child: Row(children: [
+                      Expanded(child: Text('নগদ দিয়েছে', style: hs(13, color: HC.muted))),
+                      Text(tk(paid), style: hs(22, w: w8, color: const Color(0xFF12805C), num: true)),
+                    ]),
+                  ),
+                ]),
+              ),
+            ]),
+          ),
+          const SizedBox(height: 14),
+          Row(children: [
+            Expanded(child: Text('হিস্ট্রি', style: hs(16, w: w7))),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+              decoration: BoxDecoration(color: HC.soft, borderRadius: BorderRadius.circular(999)),
+              child: Text('অটো', style: hs(11, w: w7, color: HC.blue)),
+            ),
           ]),
-        ),
-      const HDashed(),
-      const SizedBox(height: 10),
-      Row(children: [
-        Expanded(child: Text('নগদ দিয়েছে', style: hs(14, w: w6))),
-        Text(tk(paid), style: hs(20, w: w8, num: true)),
-      ]),
-    ]);
+          const SizedBox(height: 10),
+          Container(
+            padding: const EdgeInsets.fromLTRB(16, 14, 16, 4),
+            decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(22), border: Border.all(color: HC.line)),
+            child: Column(children: [
+              for (var k = 0; k < events.length; k++)
+                IntrinsicHeight(
+                  child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                    Column(children: [
+                      Container(width: 12, height: 12, margin: const EdgeInsets.only(top: 4), decoration: BoxDecoration(color: events[k].$1, shape: BoxShape.circle)),
+                      if (k < events.length - 1) Expanded(child: Container(width: 2, constraints: const BoxConstraints(minHeight: 28), color: HC.line)),
+                    ]),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Padding(
+                        padding: const EdgeInsets.only(bottom: 12),
+                        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                            Text(events[k].$2, style: hs(14, w: w6)),
+                            if (events[k].$3.isNotEmpty) Text(events[k].$3, style: hs(12, color: HC.muted, num: true)),
+                          ])),
+                          const SizedBox(width: 8),
+                          Text(events[k].$4, style: hs(12, color: HC.muted, num: true)),
+                        ]),
+                      ),
+                    ),
+                  ]),
+                ),
+              if (events.isEmpty) Padding(padding: const EdgeInsets.only(bottom: 10), child: Text('এখনো কোনো হিস্ট্রি নেই', style: hs(13, color: HC.muted))),
+            ]),
+          ),
+        ]),
+      ),
+    );
   }
 }
 
