@@ -32,7 +32,11 @@ class HC {
   static const liftSm = [BoxShadow(color: Color(0x260A1640), blurRadius: 16, offset: Offset(0, 6))];
 }
 
-const kFont = 'HindSiliguri';
+/// Design font; the SR app switches it to Noto Sans Bengali (design artifact) while it is open.
+String kFont = 'HindSiliguri';
+
+/// Monospace font of the paper receipts (SR6b).
+const kMono = 'JetBrainsMono';
 
 /// Text style in the design font. Digits stay tabular so amounts line up.
 TextStyle hs(double size, {FontWeight w = FontWeight.w400, Color color = HC.ink, double h = 1.35, double? ls, bool num = false}) => TextStyle(

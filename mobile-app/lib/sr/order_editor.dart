@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import '../core/api.dart';
 import '../core/format.dart';
 import '../core/offline.dart';
+import '../core/store.dart';
 import '../ui/common.dart';
 import '../ui/hkit.dart';
 import '../ui/pwa_kit.dart';
@@ -87,7 +88,6 @@ class _OrderEditorPageState extends State<OrderEditorPage> {
   final _search = TextEditingController();
   String _q = '';
   String? _cat;
-  bool _list = false;
   int? _orderId; // set once saved online, so a second save updates the same order
 
   bool get _editing => _orderId != null;
@@ -96,6 +96,7 @@ class _OrderEditorPageState extends State<OrderEditorPage> {
   @override
   void initState() {
     super.initState();
+    _recent = (LocalStore.getString(_recentKey) ?? '').split('\n').where((x) => x.isNotEmpty).toList();
     if (widget.existing != null) {
       _orderId = int0(widget.existing!['id']);
       for (final it in (widget.existing!['items'] as List? ?? const [])) {
@@ -134,6 +135,7 @@ class _OrderEditorPageState extends State<OrderEditorPage> {
     final key = '${p['id']}';
     final res = await showHSheet<_Line>(context, builder: (_) => _ProductSheet(line: _cart[key] ?? _Line(p), existing: _cart.containsKey(key)));
     if (!mounted || res == null) return;
+    if (res.pcs > 0) _remember('${p['name']}');
     setState(() => res.pcs <= 0 ? _cart.remove(key) : _cart[key] = res);
   }
 
@@ -194,6 +196,18 @@ class _OrderEditorPageState extends State<OrderEditorPage> {
     }
   }
 
+  static const _icSearch = '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>';
+  static const _icClose = '<path d="M18 6 6 18M6 6l12 12"/>';
+  static const _recentKey = 'sr_recent_products';
+  bool _searchOpen = false;
+  List<String> _recent = [];
+
+  /// "সম্প্রতি": the last 3 product names added to an order on this phone.
+  void _remember(String name) {
+    _recent = [name, ..._recent.where((x) => x != name)].take(3).toList();
+    LocalStore.setString(_recentKey, _recent.join('\n'));
+  }
+
   @override
   Widget build(BuildContext context) {
     final q = _q.trim().toLowerCase();
@@ -211,77 +225,23 @@ class _OrderEditorPageState extends State<OrderEditorPage> {
         body: Stack(children: [
           CustomScrollView(slivers: [
             SliverPadding(
-              padding: EdgeInsets.fromLTRB(18, MediaQuery.of(context).padding.top + 14, 18, 8),
+              padding: EdgeInsets.fromLTRB(18, MediaQuery.of(context).padding.top + 14, 18, 0),
               sliver: SliverToBoxAdapter(
-              child: SkyBox(
-                height: _cart.isEmpty ? 150 : 176,
-                child: Padding(
-                  padding: EdgeInsets.zero,
+                child: SkyBox(
+                  height: 128,
                   child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                     SkyHead(
                       leading: const SkyBack(),
                       kicker: _editing ? 'অর্ডার সম্পাদনা' : (dist == null ? 'নতুন অর্ডার' : 'নতুন অর্ডার · $dist'),
                       title: '${widget.shop['name']}',
-                      trailing: GlassBtn(
-                        icon: _list
-                            ? '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>'
-                            : '<path d="M8 6h13M8 12h13M8 18h13"/><circle cx="3.5" cy="6" r="1"/><circle cx="3.5" cy="12" r="1"/><circle cx="3.5" cy="18" r="1"/>',
-                        label: _list ? 'গ্রিড ভিউ' : 'লিস্ট ভিউ',
-                        onTap: () => setState(() => _list = !_list),
-                      ),
+                      trailing: GlassBtn(icon: _icSearch, label: 'পণ্য খুঁজুন', onTap: () => setState(() => _searchOpen = !_searchOpen)),
                     ),
-                    const SizedBox(height: 14),
-                    Container(
-                      height: 48, padding: const EdgeInsets.symmetric(horizontal: 14),
-                      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(16), boxShadow: HC.liftSm),
-                      child: Row(children: [
-                        const Svg('<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>', size: 18, color: HC.muted),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: TextField(
-                            controller: _search, onChanged: (v) => setState(() => _q = v), textInputAction: TextInputAction.search,
-                            style: hs(14.5), decoration: InputDecoration(hintText: 'পণ্য খুঁজুন…', hintStyle: hs(14.5, color: HC.faint), border: InputBorder.none, enabledBorder: InputBorder.none, focusedBorder: InputBorder.none, isDense: true, filled: false, contentPadding: EdgeInsets.zero),
-                          ),
-                        ),
-                        if (_q.isNotEmpty)
-                          Semantics(button: true, label: 'মুছুন', child: GestureDetector(
-                            onTap: () => setState(() {
-                              _search.clear();
-                              _q = '';
-                            }),
-                            child: const Padding(padding: EdgeInsets.all(6), child: Svg('<path d="M18 6 6 18M6 6l12 12"/>', size: 16, color: HC.muted, stroke: 2.2)),
-                          )),
-                      ]),
-                    ),
-                    if (_cart.isNotEmpty) ...[
-                      const SizedBox(height: 10),
-                      Text('কার্টে: ${_lines.map((l) => '${l.p['name']}').join(' · ')}', maxLines: 1, overflow: TextOverflow.ellipsis, style: hs(12.5, w: w5, color: HC.onSky)),
-                    ],
+                    if (_searchOpen || _q.isNotEmpty) ...[gap12, _searchPanel()],
                   ]),
                 ),
               ),
-            )),
-            if (cats.length > 1)
-              SliverToBoxAdapter(
-                child: SizedBox(
-                  height: 54,
-                  child: ListView(scrollDirection: Axis.horizontal, padding: const EdgeInsets.fromLTRB(18, 10, 18, 6), children: [
-                    for (final c in [null, ...cats])
-                      Padding(
-                        padding: const EdgeInsets.only(right: 8),
-                        child: Semantics(button: true, selected: _cat == c, child: GestureDetector(
-                          onTap: () => setState(() => _cat = c),
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 16),
-                            alignment: Alignment.center,
-                            decoration: BoxDecoration(color: _cat == c ? HC.ink : Colors.white, borderRadius: BorderRadius.circular(99), border: Border.all(color: _cat == c ? HC.ink : HC.line)),
-                            child: Text(c ?? 'সব', style: hs(13.5, w: w6, color: _cat == c ? Colors.white : HC.ink2)),
-                          ),
-                        )),
-                      ),
-                  ]),
-                ),
-              ),
+            ),
+            if (cats.length > 1) SliverToBoxAdapter(child: _rail(cats)),
             if (_locked)
               SliverToBoxAdapter(
                 child: Padding(
@@ -289,27 +249,22 @@ class _OrderEditorPageState extends State<OrderEditorPage> {
                   child: HCard(color: HC.redSoft, border: false, child: Text('এই অর্ডার ট্রিপে চলে গেছে — আর পরিবর্তন করা যাবে না।', style: hs(13, w: w6, color: HC.red))),
                 ),
               ),
-            SliverToBoxAdapter(child: Padding(padding: const EdgeInsets.fromLTRB(18, 12, 18, 10), child: HSec(_cat ?? 'সব পণ্য', trailing: '${bn(shown.length)}টি'))),
+            const SliverToBoxAdapter(child: SizedBox(height: 12)),
             if (shown.isEmpty)
               const SliverToBoxAdapter(child: Padding(padding: EdgeInsets.symmetric(horizontal: 18), child: HEmpty('কোনো পণ্য পাওয়া যায়নি', body: 'অন্য নামে খুঁজুন বা "সব" বাছুন।')))
-            else if (_list)
-              SliverPadding(
-                padding: EdgeInsets.fromLTRB(18, 0, 18, 110 + bottom),
-                sliver: SliverList.separated(itemCount: shown.length, separatorBuilder: (_, _) => gap8, itemBuilder: (_, i) => _listCard(shown[i])),
-              )
             else
               SliverPadding(
                 padding: EdgeInsets.fromLTRB(18, 0, 18, 110 + bottom),
                 sliver: SliverGrid.builder(
                   itemCount: shown.length,
-                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 2, mainAxisSpacing: 12, crossAxisSpacing: 12, mainAxisExtent: 206),
+                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 2, mainAxisSpacing: 10, crossAxisSpacing: 10, mainAxisExtent: 150),
                   itemBuilder: (_, i) => _gridCard(shown[i]),
                 ),
               ),
           ]),
           if (count > 0)
             Positioned(
-              left: 14, right: 14, bottom: 12 + bottom,
+              left: 18, right: 18, bottom: 12 + bottom,
               child: _CartBar(count: count, pcs: _pcs, sum: _sum, label: _editing ? 'আপডেট' : 'অর্ডার পাঠান', onTap: _locked ? null : _review),
             ),
         ]),
@@ -317,95 +272,175 @@ class _OrderEditorPageState extends State<OrderEditorPage> {
     );
   }
 
+  /// White search card: input + close, then "সম্প্রতি" chips.
+  Widget _searchPanel() => Container(
+        padding: const EdgeInsets.all(10),
+        decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(20), boxShadow: HC.lift),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Container(
+            height: 46, padding: const EdgeInsets.fromLTRB(14, 0, 6, 0),
+            decoration: BoxDecoration(color: HC.bg, borderRadius: BorderRadius.circular(14)),
+            child: Row(children: [
+              const Svg(_icSearch, size: 18, color: HC.muted),
+              const SizedBox(width: 10),
+              Expanded(
+                child: TextField(
+                  controller: _search, autofocus: _q.isEmpty, onChanged: (v) => setState(() => _q = v), textInputAction: TextInputAction.search,
+                  style: hs(14), decoration: InputDecoration(hintText: 'পণ্যের নাম লিখুন…', hintStyle: hs(14, color: HC.faint), border: InputBorder.none, enabledBorder: InputBorder.none, focusedBorder: InputBorder.none, isDense: true, filled: false, contentPadding: EdgeInsets.zero),
+                ),
+              ),
+              Semantics(button: true, label: 'বন্ধ করুন', child: GestureDetector(
+                onTap: () => setState(() {
+                  _search.clear();
+                  _q = '';
+                  _searchOpen = false;
+                }),
+                child: Container(width: 34, height: 34, decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(10)),
+                    child: const Center(child: Svg(_icClose, size: 16, color: HC.ink, stroke: 2.2))),
+              )),
+            ]),
+          ),
+          if (_recent.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            Wrap(spacing: 6, runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
+              Text('সম্প্রতি:', style: hs(11, color: HC.muted)),
+              for (final r in _recent)
+                GestureDetector(
+                  onTap: () => setState(() {
+                    _search.text = r;
+                    _q = r;
+                  }),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+                    decoration: BoxDecoration(color: HC.soft, borderRadius: BorderRadius.circular(999)),
+                    child: Text(r, style: hs(12, w: w6, color: HC.blue)),
+                  ),
+                ),
+            ]),
+          ],
+        ]),
+      );
+
+  /// Category rail: round 54px buttons, the chosen one navy with a ring.
+  Widget _rail(List<String> cats) => SizedBox(
+        height: 104,
+        child: ListView(scrollDirection: Axis.horizontal, padding: const EdgeInsets.fromLTRB(18, 18, 18, 6), children: [
+          for (final c in [null, ...cats])
+            Padding(
+              padding: const EdgeInsets.only(right: 6),
+              child: Semantics(button: true, selected: _cat == c, child: GestureDetector(
+                onTap: () => setState(() => _cat = c),
+                child: SizedBox(
+                  width: 60,
+                  child: Column(children: [
+                    Container(
+                      width: 54, height: 54, alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        color: _cat == c ? HC.ink : Colors.white, shape: BoxShape.circle,
+                        border: _cat == c ? null : Border.all(color: HC.line),
+                        boxShadow: _cat == c ? const [BoxShadow(color: HC.bg, spreadRadius: 3), BoxShadow(color: HC.ink, spreadRadius: 5)] : null,
+                      ),
+                      child: Text(c == null ? 'সব' : c.characters.first, style: hs(15, w: w8, color: _cat == c ? Colors.white : HC.ink2)),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(c ?? 'সব', maxLines: 1, overflow: TextOverflow.ellipsis, style: hs(11, w: _cat == c ? w7 : w5)),
+                  ]),
+                ),
+              )),
+            ),
+        ]),
+      );
+
   ({String text, bool low}) _stock(Map<String, dynamic> p) {
     final avail = int0(p['available_pcs']);
     final low = avail <= int0(p['qty_per_unit']).clamp(1, 100000) * 2;
     return (text: 'স্টক ${bn(avail < 0 ? 0 : avail)}${low ? ' · কম' : ''}', low: low);
   }
 
-  Widget _badge(_Line l) => Container(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-        decoration: BoxDecoration(color: HC.blue, borderRadius: BorderRadius.circular(99)),
-        child: Text(l.badge, style: hs(11, w: w7, color: Colors.white, h: 1.3)),
-      );
-
+  /// SR3 card: 84px picture box (pieces badge when in the order), name, piece price, stock.
   Widget _gridCard(Map<String, dynamic> p) {
     final inCart = _cart['${p['id']}'];
     final st = _stock(p);
-    final unit = unitBn('${p['unit_type']}');
-    return HCard(
-      padding: EdgeInsets.zero, radius: 20, onTap: () => _openProduct(p), border: inCart == null,
-      child: Container(
-        decoration: inCart == null ? null : BoxDecoration(borderRadius: BorderRadius.circular(20), border: Border.all(color: HC.blue, width: 2)),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Container(
-            height: 104, margin: const EdgeInsets.all(6), padding: const EdgeInsets.all(8),
-            decoration: BoxDecoration(color: _tint(p['tint']), borderRadius: BorderRadius.circular(15)),
-            child: Stack(children: [
-              Positioned.fill(child: NetImage(ApiClient.asset(p['image']), fit: BoxFit.contain, fallback: Center(child: Text('${p['code'] ?? ''}', style: hs(15, w: w8, color: HC.ink2))))),
-              if (inCart != null) Positioned(top: 0, left: 0, child: _badge(inCart)),
-            ]),
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(12, 2, 12, 10),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('${p['name']}', maxLines: 2, overflow: TextOverflow.ellipsis, style: hs(13.5, w: w6, h: 1.3)),
-              const SizedBox(height: 4),
-              Row(children: [
-                Text(tk(p['pc_price']), style: hs(15, w: w8, num: true)),
-                Text(' /পিস', style: hs(11, color: HC.muted)),
+    return Material(
+      color: Colors.white,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20), side: BorderSide(color: inCart == null ? Colors.transparent : HC.blue, width: 1.5)),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: () => _openProduct(p),
+        child: Padding(
+          padding: const EdgeInsets.all(8),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Container(
+              height: 84,
+              decoration: BoxDecoration(color: HC.bg, borderRadius: BorderRadius.circular(14)),
+              clipBehavior: Clip.antiAlias,
+              child: Stack(children: [
+                Positioned.fill(child: Padding(
+                  padding: const EdgeInsets.all(6),
+                  child: NetImage(ApiClient.asset(p['image']), fit: BoxFit.contain, fallback: Center(child: Text('${p['code'] ?? ''}', style: hs(15, w: w8, color: HC.ink2)))),
+                )),
+                if (inCart != null)
+                  Positioned(right: 8, top: 8, child: Container(
+                    height: 22, padding: const EdgeInsets.symmetric(horizontal: 8), alignment: Alignment.center,
+                    decoration: BoxDecoration(color: HC.blue, borderRadius: BorderRadius.circular(11)),
+                    child: Text('${bn(inCart.pcs)} পিস', style: hs(11, w: w7, color: Colors.white, h: 1)),
+                  )),
               ]),
-              Text('${tk(p['unit_price'])}/$unit · ${st.text}', maxLines: 1, overflow: TextOverflow.ellipsis, style: hs(11.5, color: st.low ? HC.red : HC.muted, num: true)),
-            ]),
-          ),
-        ]),
+            ),
+            const SizedBox(height: 8),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 4),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                Text('${p['name']}', maxLines: 1, overflow: TextOverflow.ellipsis, style: hs(13, w: w6, h: 1.25)),
+                const SizedBox(height: 2),
+                Row(children: [
+                  Expanded(child: Text(tk(p['pc_price']), style: hs(15, w: w7, num: true))),
+                  Text(st.text, style: hs(11, w: st.low ? w7 : FontWeight.w400, color: st.low ? HC.red : HC.muted, num: true)),
+                ]),
+              ]),
+            ),
+          ]),
+        ),
       ),
-    );
-  }
-
-  Widget _listCard(Map<String, dynamic> p) {
-    final inCart = _cart['${p['id']}'];
-    final st = _stock(p);
-    final unit = unitBn('${p['unit_type']}');
-    return HCard(
-      padding: const EdgeInsets.all(10), radius: 18, onTap: () => _openProduct(p),
-      child: Row(children: [
-        _thumb(p, 56, 14),
-        const SizedBox(width: 12),
-        Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text('${p['name']}', maxLines: 1, overflow: TextOverflow.ellipsis, style: hs(14, w: w6)),
-          Text('${tk(p['pc_price'])}/পিস · ${tk(p['unit_price'])}/$unit', style: hs(12, color: HC.muted, num: true)),
-          Text(st.text, style: hs(11.5, color: st.low ? HC.red : HC.muted, num: true)),
-        ])),
-        if (inCart != null) _badge(inCart) else const Svg('<path d="M12 5v14M5 12h14"/>', size: 20, color: HC.blue, stroke: 2.4),
-      ]),
     );
   }
 }
 
-/// Floating dark cart bar (SR3).
+/// Floating dark cart bar (SR3): cart icon with count, pieces · products, total, white "অর্ডার পাঠান".
 class _CartBar extends StatelessWidget {
   const _CartBar({required this.count, required this.pcs, required this.sum, required this.label, required this.onTap});
   final int count, pcs;
   final double sum;
   final String label;
   final VoidCallback? onTap;
+  static const _icCart = '<circle cx="9" cy="20" r="1.5"/><circle cx="18" cy="20" r="1.5"/><path d="M3 4h2l2.4 11h11L21 8H6.2"/>';
   @override
   Widget build(BuildContext context) => Container(
-        padding: const EdgeInsets.fromLTRB(10, 10, 10, 10),
-        decoration: BoxDecoration(color: HC.ink, borderRadius: BorderRadius.circular(22), boxShadow: HC.lift),
+        padding: const EdgeInsets.fromLTRB(16, 12, 12, 12),
+        decoration: BoxDecoration(
+          color: const Color(0xEB0A1640), borderRadius: BorderRadius.circular(24),
+          border: Border.all(color: const Color(0x14FFFFFF)),
+          boxShadow: const [BoxShadow(color: Color(0x590A1640), blurRadius: 40, offset: Offset(0, 18))],
+        ),
         child: Row(children: [
-          Container(
-            width: 44, height: 44, alignment: Alignment.center,
-            decoration: BoxDecoration(color: const Color(0x1FFFFFFF), borderRadius: BorderRadius.circular(14)),
-            child: Text(bn(count), style: hs(17, w: w8, color: Colors.white, num: true)),
-          ),
+          Stack(clipBehavior: Clip.none, children: [
+            Container(
+              width: 40, height: 40, alignment: Alignment.center,
+              decoration: BoxDecoration(color: const Color(0x1FFFFFFF), borderRadius: BorderRadius.circular(12)),
+              child: const Svg(_icCart, size: 20, color: Colors.white, stroke: 1.8),
+            ),
+            Positioned(top: -6, right: -6, child: Container(
+              constraints: const BoxConstraints(minWidth: 20), height: 20, padding: const EdgeInsets.symmetric(horizontal: 4), alignment: Alignment.center,
+              decoration: BoxDecoration(color: HC.lilac, borderRadius: BorderRadius.circular(10)),
+              child: Text(bn(count), style: hs(11, w: w8, color: HC.ink, h: 1)),
+            )),
+          ]),
           const SizedBox(width: 12),
           Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
             Text('${bn(pcs)} পিস · ${bn(count)}টি পণ্য', style: hs(12, color: HC.onDark, num: true)),
-            Text(tk(sum), maxLines: 1, overflow: TextOverflow.ellipsis, style: hs(19, w: w8, color: Colors.white, num: true, h: 1.2)),
+            FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text(tk(sum), style: hs(20, w: w8, color: Colors.white, num: true, h: 1.2))),
           ])),
-          HBtn(label, kind: HBtnKind.white, expand: false, height: 46, radius: 15, fontSize: 14, trailingIcon: '<path d="M5 12h14M13 6l6 6-6 6"/>', onTap: onTap),
+          HBtn(label, kind: HBtnKind.white, expand: false, height: 50, radius: 16, fontSize: 15, trailingIcon: '<path d="M9 5l7 7-7 7"/>', onTap: onTap),
         ]),
       );
 }
@@ -686,9 +721,9 @@ class _SuccessPage extends StatelessWidget {
           Expanded(
             child: ListView(padding: EdgeInsets.fromLTRB(18, top + 14, 18, 16), children: [
               SkyBox(
-                height: 260,
+                height: 230,
                 child: Padding(
-                  padding: const EdgeInsets.only(top: 10),
+                  padding: const EdgeInsets.only(top: 14),
                   child: Column(children: [
                     Container(
                       width: 68, height: 68,
@@ -698,15 +733,9 @@ class _SuccessPage extends StatelessWidget {
                           : const Svg('<polyline points="20 6 9 17 4 12"/>', size: 32, color: HC.blue, stroke: 3)),
                     ),
                     const SizedBox(height: 14),
-                    Text(queued ? 'অর্ডার ফোনে সংরক্ষিত' : 'অর্ডার পাঠানো হয়েছে', style: hs(22, w: w8, color: Colors.white)),
+                    Text(queued ? 'অর্ডার ফোনে সংরক্ষিত' : 'অর্ডার পাঠানো হয়েছে', style: hs(26, w: w8, color: Colors.white)),
                     const SizedBox(height: 4),
                     Text('${shop['name']}${code == null ? '' : ' · মেমো #${bn(code)}'} · আজ', style: hs(13, color: HC.onSky, num: true)),
-                    const SizedBox(height: 12),
-                    Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-                      HChip('${bn(lines.length)}টি পণ্য', bg: const Color(0x26FFFFFF), fg: Colors.white),
-                      const SizedBox(width: 8),
-                      HChip(queued ? 'নেট এলে পাঠানো হবে' : 'ডেলিভারিতে নগদ', bg: const Color(0x26FFFFFF), fg: Colors.white),
-                    ]),
                   ]),
                 ),
               ),
@@ -716,23 +745,34 @@ class _SuccessPage extends StatelessWidget {
                   padding: EdgeInsets.zero,
                   child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                     HCard(
-                      lift: true, radius: 24, padding: const EdgeInsets.fromLTRB(16, 6, 16, 16),
+                      lift: true, radius: 24, padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
                       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 4),
+                          child: Row(children: [
+                            Expanded(child: Text('${bn(lines.length)}টি পণ্য', style: hs(15, w: w7))),
+                            HChip(queued ? 'নেট এলে পাঠানো হবে' : 'ডেলিভারি কাল', size: 12),
+                          ]),
+                        ),
                         for (var i = 0; i < lines.length; i++) ...[
                           if (i > 0) const Divider(height: 1, color: HC.line),
                           Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 11),
+                            padding: const EdgeInsets.symmetric(vertical: 10),
                             child: Row(children: [
-                              LetterAvatar('${lines[i].p['name']}', size: 38, radius: 12, bg: HC.soft, fg: HC.blue, fontSize: 15),
+                              LetterAvatar('${lines[i].p['name']}', size: 38, radius: 11, bg: i % 3 == 2 ? HC.soft : HC.chip, fg: i % 3 == 2 ? HC.blue : HC.ink2, fontSize: 15),
                               const SizedBox(width: 12),
                               Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                                 Text('${lines[i].p['name']}', maxLines: 1, overflow: TextOverflow.ellipsis, style: hs(14, w: w6)),
-                                Text('${bn(lines[i].pcs)} × ${tk(lines[i].perPc)}', style: hs(12, color: HC.muted, num: true)),
+                                Row(children: [
+                                  Text('${bn(lines[i].pcs)} × ${tk(lines[i].perPc)}', style: hs(12, color: HC.muted, num: true)),
+                                  if (lines[i].oc.abs() > 0.009)
+                                    Container(
+                                      margin: const EdgeInsets.only(left: 4), padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                                      decoration: BoxDecoration(color: lines[i].oc > 0 ? HC.soft : HC.redSoft, borderRadius: BorderRadius.circular(6)),
+                                      child: Text(sMoney(lines[i].oc), style: hs(10, w: w7, color: lines[i].oc > 0 ? HC.blue : HC.red, num: true)),
+                                    ),
+                                ]),
                               ])),
-                              if (lines[i].oc.abs() > 0.009) ...[
-                                HChip(sMoney(lines[i].oc), bg: lines[i].oc > 0 ? HC.soft : HC.redSoft, fg: lines[i].oc > 0 ? HC.blue : HC.red, size: 11),
-                                const SizedBox(width: 8),
-                              ],
                               Text(tk(lines[i].total), style: hs(14, w: w7, num: true)),
                             ]),
                           ),
@@ -740,7 +780,7 @@ class _SuccessPage extends StatelessWidget {
                         const HDashed(),
                         const SizedBox(height: 12),
                         Row(children: [
-                          Expanded(child: Text('মোট · ডেলিভারিতে নগদ', style: hs(13.5, w: w6, color: HC.ink2))),
+                          Expanded(child: Text('মোট · ডেলিভারিতে নগদ', style: hs(13, color: HC.muted))),
                           Text(tk(total), style: hs(24, w: w8, num: true)),
                         ]),
                       ]),

@@ -8,6 +8,8 @@ import '../core/printer.dart';
 import '../ui/common.dart';
 import '../ui/hkit.dart';
 import '../ui/pwa_kit.dart';
+import 'sr_pages.dart' show SrDaySummary;
+import 'sr_report.dart';
 
 Map<String, dynamic> _m(Object? v) => Map<String, dynamic>.from((v ?? {}) as Map);
 List<Map<String, dynamic>> _items(Map o) => ((o['items'] as List?) ?? const []).map(_m).toList();
@@ -84,107 +86,172 @@ class SrHistoryPage extends StatefulWidget {
   State<SrHistoryPage> createState() => _SrHistoryPageState();
 }
 
+/// SR5 (design): "অর্ডার হিস্ট্রি" + date button, tabs সামারি (net + products) · অর্ডার হিস্ট্রি (total + memos).
 class _SrHistoryPageState extends State<SrHistoryPage> {
+  static const _icCal = '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>';
   String? _date;
+  int _tab = 0;
+
+  Future<void> _pick(String current, String? today) async {
+    final last = DateTime.tryParse(today ?? '') ?? DateTime.now();
+    final init = DateTime.tryParse(current) ?? last;
+    final d = await showDatePicker(context: context, initialDate: init.isAfter(last) ? last : init, firstDate: DateTime(2024), lastDate: last);
+    if (d != null) setState(() => _date = ymd(d));
+  }
 
   @override
   Widget build(BuildContext context) {
+    final summary = _tab == 0;
     return AsyncBody(
-      key: ValueKey(_date),
+      key: ValueKey('$_tab$_date'),
       sky: true,
-      padding: EdgeInsets.zero,
-      load: () => loadCached('sr_history_${_date ?? 'last'}', () => ApiClient.get('/sr/history', query: {'date': _date})),
+      load: () => summary
+          ? loadCached('sr_profile_${_date ?? 'last'}', () => ApiClient.get('/sr/profile', query: {'date': _date}))
+          : loadCached('sr_history_${_date ?? 'last'}', () => ApiClient.get('/sr/history', query: {'date': _date})),
       builder: (context, d, reload) {
         final date = d['date'].toString();
-        final orders = ((d['orders'] as List?) ?? const []).map(_m).toList();
-        final active = orders.where((o) => o['status_key'] != 'cancelled').toList();
-        final total = active.fold<double>(0, (a, o) => a + num0(o['sr_total']));
-        final shops = orders.map((o) => '${o['retailer_id']}').toSet().length;
-        final wd = DateTime.tryParse(date);
-        final weekday = wd == null ? '' : const ['সোমবার', 'মঙ্গলবার', 'বুধবার', 'বৃহস্পতিবার', 'শুক্রবার', 'শনিবার', 'রবিবার'][wd.weekday - 1];
-        return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          SkyBox(
-            height: 156,
-            child: Padding(
-              padding: EdgeInsets.zero,
-              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                Text('অর্ডার হিস্ট্রি', style: hs(22, w: w8, color: Colors.white)),
-                const SizedBox(height: 14),
-                SkyDateBar(
-                  date: date, today: d['today']?.toString(), onChange: (v) => setState(() => _date = v),
-                  sub: '$weekday · ${bn(shops)}টি দোকানে গেছি',
+        return SkyBox(
+          height: 250,
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Row(children: [
+              Expanded(child: Text('অর্ডার হিস্ট্রি', style: hs(20, w: w7, color: Colors.white))),
+              Semantics(
+                button: true, label: 'তারিখ বাছুন',
+                child: GestureDetector(
+                  onTap: () => _pick(date, d['today']?.toString()),
+                  child: Container(
+                    height: 40, padding: const EdgeInsets.symmetric(horizontal: 12),
+                    decoration: BoxDecoration(color: const Color(0x24FFFFFF), border: Border.all(color: const Color(0x38FFFFFF)), borderRadius: BorderRadius.circular(12)),
+                    child: Row(mainAxisSize: MainAxisSize.min, children: [
+                      const Svg(_icCal, size: 16, color: Colors.white, stroke: 1.8),
+                      const SizedBox(width: 6),
+                      Text(date == (d['today'] ?? todayYmd()) ? 'আজ, ${dateBn(date)}' : dateBn(date), style: hs(13, w: w6, color: Colors.white, num: true)),
+                    ]),
+                  ),
                 ),
-              ]),
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.only(top: 18),
-            child: Padding(
-              padding: EdgeInsets.zero,
-              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                HCard(
-                  lift: true, radius: 22,
-                  child: Row(children: [
-                    Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Text('মোট অর্ডার', style: hs(12, color: HC.muted)),
-                      Text(tk(total), style: hs(24, w: w8, num: true, h: 1.2)),
-                    ])),
-                    _mini(bn(active.length), 'মেমো'),
-                    const SizedBox(width: 18),
-                    _mini(bn(orders.length - active.length), 'বাতিল', color: orders.length > active.length ? HC.red : HC.ink),
-                  ]),
-                ),
-                gap16,
-                if (orders.isEmpty)
-                  const HEmpty('এই দিনে কোনো অর্ডার নেই', body: 'আগের দিন দেখতে ‹ চাপুন।')
-                else
-                  HList(children: [
-                    for (final o in orders) _row(context, o, date),
-                  ]),
-              ]),
-            ),
-          ),
-        ]);
+              ),
+            ]),
+            gap12,
+            _Tabs(index: _tab, onTap: (i) => setState(() => _tab = i)),
+            gap12,
+            if (summary) ...[
+              SrDaySummary(_m(d['day_summary'])),
+              gap12,
+              HBtn('দিনের রিপোর্ট দেখুন', kind: HBtnKind.dark, height: 52,
+                  onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => SrDayReportPage(date: date)))),
+            ] else ..._history(context, d, date),
+          ]),
+        );
       },
     );
   }
 
-  Widget _mini(String v, String label, {Color color = HC.ink}) => Column(children: [
-        Text(v, style: hs(20, w: w8, color: color, num: true, h: 1.2)),
-        Text(label, style: hs(11.5, color: HC.muted)),
-      ]);
+  List<Widget> _history(BuildContext context, Map<String, dynamic> d, String date) {
+    final orders = ((d['orders'] as List?) ?? const []).map(_m).toList();
+    final active = orders.where((o) => o['status_key'] != 'cancelled').toList();
+    final total = active.fold<double>(0, (a, o) => a + num0(o['sr_total']));
+    final cancelled = orders.length - active.length;
+    return [
+      HCard(
+        lift: true, padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
+        child: Row(children: [
+          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('মোট অর্ডার', style: hs(12, color: HC.muted)),
+            FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text(tk(total), style: hs(28, w: w8, num: true, h: 1.1))),
+          ])),
+          _mini(bn(active.length), 'মেমো', HC.soft, HC.blue),
+          const SizedBox(width: 6),
+          _mini(bn(cancelled), 'বাতিল', HC.chip, HC.ink2),
+        ]),
+      ),
+      gap12,
+      if (orders.isEmpty)
+        const HEmpty('এই দিনে কোনো অর্ডার নেই', body: 'অন্য দিন দেখতে "তারিখ" চাপুন।')
+      else
+        HCard(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+          child: Column(children: [
+            for (var i = 0; i < orders.length; i++)
+              Container(
+                decoration: BoxDecoration(border: i == 0 ? null : const Border(top: BorderSide(color: HC.line))),
+                child: _row(context, orders[i], date),
+              ),
+          ]),
+        ),
+    ];
+  }
+
+  Widget _mini(String v, String label, Color bg, Color fg) => Container(
+        constraints: const BoxConstraints(minWidth: 44),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+        decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(14)),
+        child: Column(children: [
+          Text(v, style: hs(17, w: w8, color: fg, num: true, h: 1.2)),
+          Text(label, style: hs(10, color: HC.muted)),
+        ]),
+      );
 
   Widget _row(BuildContext context, Map<String, dynamic> o, String date) {
     final cancelled = '${o['status_key']}' == 'cancelled';
     final oc = _ocSplit(o);
     final s = _state(o);
+    TextSpan money(double v, Color c) => TextSpan(text: v == 0 ? '৳০' : sMoney(v), style: v == 0 ? null : hs(12, w: w7, color: c, num: true));
     return InkWell(
       onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => SrOrderDetailPage(order: o, date: date))),
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 12),
         child: Row(children: [
-          LetterAvatar('${o['retailer']}', size: 42, radius: 13, bg: cancelled ? HC.chip : HC.soft, fg: cancelled ? HC.muted : HC.blue, fontSize: 16),
+          LetterAvatar('${o['retailer']}', size: 42, radius: 14, bg: cancelled ? HC.chip : HC.soft, fg: cancelled ? HC.muted : HC.blue, fontSize: 16),
           const SizedBox(width: 12),
           Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text('${o['retailer']}', maxLines: 1, overflow: TextOverflow.ellipsis, style: hs(14.5, w: w6, color: cancelled ? HC.muted : HC.ink)),
-            Text('মেমো #${bn(o['code'])}', maxLines: 1, overflow: TextOverflow.ellipsis, style: hs(12, color: HC.muted, num: true)),
+            Text('${o['retailer']}', maxLines: 1, overflow: TextOverflow.ellipsis, style: hs(15, w: w6, color: cancelled ? HC.muted : HC.ink)),
             Text.rich(TextSpan(style: hs(12, color: HC.muted, num: true), children: [
-              const TextSpan(text: 'ওভার '),
-              TextSpan(text: sMoney(oc.over), style: hs(12, w: w7, color: oc.over > 0 ? HC.blue : HC.muted, num: true)),
+              TextSpan(text: 'মেমো #${bn(o['code'])} · ওভার '),
+              money(oc.over, HC.blue),
               const TextSpan(text: ' · কমিশন '),
-              TextSpan(text: sMoney(oc.comm), style: hs(12, w: w7, color: oc.comm < 0 ? HC.red : HC.muted, num: true)),
-            ]), maxLines: 1, overflow: TextOverflow.ellipsis),
+              money(oc.comm, HC.red),
+            ]), maxLines: 2, overflow: TextOverflow.ellipsis),
           ])),
           const SizedBox(width: 8),
           Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
             Text(tk(o['sr_total']), style: hs(15, w: w7, num: true).copyWith(decoration: cancelled ? TextDecoration.lineThrough : null)),
             const SizedBox(height: 3),
-            HChip(s.text, bg: s.bg, fg: s.fg, size: 10.5),
+            Text(s.text, style: hs(11, w: w7, color: s.fg == HC.ink2 ? HC.blue : s.fg)),
           ]),
         ]),
       ),
     );
   }
+}
+
+/// Glass segmented switch on the sky (SR5: white pill on the active tab).
+class _Tabs extends StatelessWidget {
+  const _Tabs({required this.index, required this.onTap});
+  final int index;
+  final ValueChanged<int> onTap;
+  @override
+  Widget build(BuildContext context) => Container(
+        padding: const EdgeInsets.all(4),
+        decoration: BoxDecoration(color: const Color(0x29FFFFFF), borderRadius: BorderRadius.circular(16)),
+        child: Row(children: [
+          for (final (i, t) in const ['সামারি', 'অর্ডার হিস্ট্রি'].indexed)
+            Expanded(
+              child: Semantics(
+                button: true, selected: i == index,
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () => onTap(i),
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 180),
+                    height: 42, alignment: Alignment.center,
+                    decoration: BoxDecoration(color: i == index ? Colors.white : Colors.transparent, borderRadius: BorderRadius.circular(12)),
+                    child: Text(t, style: hs(14, w: w7, color: i == index ? HC.ink : const Color(0xFFDCE5FF))),
+                  ),
+                ),
+              ),
+            ),
+        ]),
+      );
 }
 
 /// SR6 (আমার কপি: items with O/C, total, dark "আমার হিসাব") and SR6b (দোকানের কপি: cash memo without O/C).
@@ -306,16 +373,15 @@ class _SrOrderDetailPageState extends State<SrOrderDetailPage> {
             Container(
               padding: EdgeInsets.fromLTRB(18, 10, 18, 12 + MediaQuery.of(context).padding.bottom),
               color: HC.bg,
-              child: Row(children: [
-                Expanded(flex: 10, child: HBtn('প্রিন্ট', kind: HBtnKind.line, height: 52, icon: Ic.print, onTap: _print)),
-                const SizedBox(width: 10),
-                Expanded(
-                  flex: 14,
-                  child: _shop
-                      ? HBtn('দোকানে পাঠান', height: 52, icon: '<path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4z"/>', onTap: _send)
-                      : HBtn('দোকানের কপি', height: 52, onTap: () => setState(() => _shop = true)),
-                ),
-              ]),
+              child: _shop
+                  ? Row(children: [
+                      Expanded(child: HBtn('প্রিন্ট', kind: HBtnKind.white, height: 52, onTap: _print)),
+                      const SizedBox(width: 10),
+                      Expanded(child: HBtn('দোকানে পাঠান', kind: HBtnKind.dark, height: 52, onTap: _send)),
+                    ])
+                  : HBtn('দোকানদারের কপি তৈরি করুন', kind: HBtnKind.dark, height: 54,
+                      icon: '<path d="M6 2h12v20l-3-2-3 2-3-2-3 2z"/><path d="M9 7h6M9 11h6M9 15h4"/>',
+                      onTap: () => setState(() => _shop = true)),
             ),
           ]),
         ),
@@ -370,73 +436,140 @@ class _SrOrderDetailPageState extends State<SrOrderDetailPage> {
     ]);
   }
 
+  /// SR6b: thermal-paper cash memo (zigzag edges, table, words, signatures, barcode).
   Widget _shopCopy() {
     final partner = '${o['partner'] ?? o['company'] ?? ''}';
     final items = _items(o);
-    return HCard(
-      lift: true, radius: 24, padding: const EdgeInsets.fromLTRB(18, 18, 18, 18),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Row(children: [
-          LetterAvatar(partner, size: 44, radius: 14, bg: HC.ink, fg: Colors.white, fontSize: 18),
-          const SizedBox(width: 12),
-          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(partner, maxLines: 1, overflow: TextOverflow.ellipsis, style: hs(16, w: w8)),
-            Text('${o['company'] ?? ''}', maxLines: 1, overflow: TextOverflow.ellipsis, style: hs(12, color: HC.muted)),
-          ])),
-          Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
-            Text('ক্যাশ মেমো', style: hs(11, color: HC.muted)),
-            Text('#${bn(o['code'])}', style: hs(15, w: w8, num: true)),
-          ]),
-        ]),
-        const SizedBox(height: 14),
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-          decoration: BoxDecoration(color: HC.bg, borderRadius: BorderRadius.circular(14)),
+    TextStyle mono(TextStyle s) => s.copyWith(fontFamily: kMono, fontFamilyFallback: [kFont]);
+    final t = mono(hs(12, color: HC.ink, num: true));
+    final m = mono(hs(11, color: HC.muted, num: true));
+    Widget kv(String k, String v, {bool bold = false}) => Padding(
+          padding: const EdgeInsets.symmetric(vertical: 1.5),
           child: Row(children: [
-            Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('${o['retailer']}', maxLines: 1, overflow: TextOverflow.ellipsis, style: hs(14, w: w7)),
-              if ('${o['retailer_address'] ?? ''}'.isNotEmpty) Text('${o['retailer_address']}', maxLines: 1, overflow: TextOverflow.ellipsis, style: hs(11.5, color: HC.muted)),
-            ])),
-            Text(dateBn(_date), style: hs(12.5, w: w6, color: HC.ink2, num: true)),
+            Text(k, style: m),
+            const Spacer(),
+            Text(v, style: bold ? hs(12.5, w: w7, num: true) : m),
           ]),
-        ),
-        const SizedBox(height: 6),
-        for (final it in items)
+        );
+    Widget row(List<String> c, TextStyle s) => Padding(
+          padding: const EdgeInsets.symmetric(vertical: 3),
+          child: Row(children: [
+            Expanded(flex: 9, child: Text(c[0], maxLines: 1, overflow: TextOverflow.ellipsis, style: s)),
+            Expanded(flex: 3, child: Text(c[1], textAlign: TextAlign.right, style: s)),
+            Expanded(flex: 4, child: Text(c[2], textAlign: TextAlign.right, style: s)),
+            Expanded(flex: 5, child: Text(c[3], textAlign: TextAlign.right, style: s)),
+          ]),
+        );
+    return ClipPath(
+      clipper: const _Zigzag(),
+      child: Container(
+        color: Colors.white,
+        padding: const EdgeInsets.fromLTRB(16, 26, 16, 26),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Center(
+            child: Image.asset('assets/images/logo_black.jpg', width: 48, height: 48, fit: BoxFit.contain,
+                errorBuilder: (_, _, _) => const SizedBox()),
+          ),
+          const SizedBox(height: 8),
+          Text(partner, textAlign: TextAlign.center, style: hs(16, w: w8)),
+          if ('${o['partner_address'] ?? ''}'.isNotEmpty) Text('${o['partner_address']}', textAlign: TextAlign.center, style: m),
+          const SizedBox(height: 8),
+          Center(
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+              decoration: BoxDecoration(border: Border.all(color: HC.ink, width: 1.4), borderRadius: BorderRadius.circular(3)),
+              child: Text('ক্যাশ মেমো · দোকানের কপি', style: hs(12, w: w7)),
+            ),
+          ),
+          const SizedBox(height: 12),
+          kv('দোকান', '${o['retailer']}', bold: true),
+          kv('মেমো', '#${bn(o['code'])}'),
+          kv('তারিখ', dateBn(_date)),
+          kv('SR', '${o['sr'] ?? ''}'),
+          const SizedBox(height: 6),
+          const HDashed(),
+          row(['পণ্য', 'পিস', 'দর', 'টাকা'], m),
+          const HDashed(),
+          const SizedBox(height: 4),
+          for (final it in items) row(['${it['name']}', bn(it['pcs']), tk(_rate(it)), tk(it['total'])], t),
+          const SizedBox(height: 6),
+          Container(height: 1.6, color: HC.ink),
           Padding(
-            padding: const EdgeInsets.symmetric(vertical: 9),
+            padding: const EdgeInsets.symmetric(vertical: 8),
             child: Row(children: [
-              Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text('${it['name']}', style: hs(14, w: w6)),
-                Text('${bn(it['pcs'])} × ${tk(_rate(it))}', style: hs(12, color: HC.muted, num: true)),
-              ])),
-              Text(tk(it['total']), style: hs(14, w: w7, num: true)),
+              Text('মোট', style: hs(15, w: w8)),
+              const Spacer(),
+              Text(tk(o['sr_total']), style: hs(22, w: w8, num: true)),
             ]),
           ),
-        const SizedBox(height: 4),
-        const HDashed(),
-        const SizedBox(height: 12),
-        Row(children: [
-          Expanded(child: Text('মোট', style: hs(16, w: w8))),
-          Text(tk(o['sr_total']), style: hs(24, w: w8, num: true)),
-        ]),
-        const SizedBox(height: 4),
-        Text('কথায়: ${takaWords(o['sr_total'])}', style: hs(12, color: HC.ink2)),
-        const SizedBox(height: 26),
-        Row(children: [
-          for (final t in ['দোকানদার', 'SR · ${o['sr'] ?? ''}']) ...[
-            if (!t.startsWith('দোকান')) const SizedBox(width: 20),
-            Expanded(
-              child: Container(
-                padding: const EdgeInsets.only(top: 6),
-                decoration: const BoxDecoration(border: Border(top: BorderSide(color: HC.line2))),
-                child: Text(t, maxLines: 1, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center, style: hs(11.5, w: w6, color: HC.muted)),
+          Container(height: 1.6, color: HC.ink),
+          const SizedBox(height: 6),
+          Text('কথায়: ${takaWords(o['sr_total'])}', textAlign: TextAlign.center, style: hs(11.5, color: HC.ink2)),
+          const SizedBox(height: 28),
+          Row(children: [
+            for (final (i, s) in ['দোকানদার', 'SR · ${o['sr'] ?? ''}'].indexed) ...[
+              if (i > 0) const SizedBox(width: 28),
+              Expanded(
+                child: Container(
+                  padding: const EdgeInsets.only(top: 5),
+                  decoration: const BoxDecoration(border: Border(top: BorderSide(color: HC.line2))),
+                  child: Text(s, maxLines: 1, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center, style: m),
+                ),
               ),
-            ),
-          ],
+            ],
+          ]),
+          const SizedBox(height: 14),
+          Center(child: CustomPaint(size: const Size(150, 34), painter: _Barcode('${o['code']}'))),
+          const SizedBox(height: 6),
+          Text('ধন্যবাদ · Happy Bangladesh', textAlign: TextAlign.center, style: m),
         ]),
-        const SizedBox(height: 14),
-        Text('ধন্যবাদ · $partner', textAlign: TextAlign.center, style: hs(12, color: HC.muted)),
-      ]),
+      ),
     );
   }
+}
+
+/// Paper edge: small zigzag teeth on top and bottom.
+class _Zigzag extends CustomClipper<Path> {
+  const _Zigzag();
+  @override
+  Path getClip(Size s) {
+    const w = 10.0, h = 6.0;
+    final p = Path()..moveTo(0, h);
+    for (var x = 0.0; x < s.width; x += w) {
+      p
+        ..lineTo(x + w / 2, 0)
+        ..lineTo(x + w, h);
+    }
+    p.lineTo(s.width, s.height - h);
+    for (var x = s.width; x > 0; x -= w) {
+      p
+        ..lineTo(x - w / 2, s.height)
+        ..lineTo(x - w, s.height - h);
+    }
+    return p..close();
+  }
+
+  @override
+  bool shouldReclip(covariant CustomClipper<Path> old) => false;
+}
+
+/// Decorative barcode derived from the memo code (stable per memo).
+class _Barcode extends CustomPainter {
+  const _Barcode(this.code);
+  final String code;
+  @override
+  void paint(Canvas c, Size s) {
+    final paint = Paint()..color = HC.ink;
+    var seed = code.codeUnits.fold<int>(7, (a, u) => (a * 31 + u) & 0x7fffffff);
+    var x = 0.0;
+    while (x < s.width) {
+      seed = (seed * 1103515245 + 12345) & 0x7fffffff;
+      final bw = 1.0 + (seed % 3);
+      if ((seed >> 4).isEven) c.drawRect(Rect.fromLTWH(x, 0, bw, s.height), paint);
+      x += bw + 1;
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _Barcode old) => old.code != code;
 }

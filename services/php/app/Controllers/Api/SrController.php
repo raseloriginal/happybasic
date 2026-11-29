@@ -54,8 +54,36 @@ final class SrController extends Controller
                 'today' => SrStats::range($sr['id'], $today, $today),
                 'month' => SrStats::range($sr['id'], date('Y-m-01'), $today),
                 'day_completed' => Order::isDayCompleted($sr['id'], $today),
+                'unread' => \App\Models\SrNotifications::unread($sr['id'], $this->seenAt($sr)),
             ];
         });
+    }
+
+    /** Bell list: van left, delivered / less taken, cancelled at the shop (last 14 days). */
+    public function notifications(): Response
+    {
+        return $this->action(function (): array {
+            $sr = SrAuthMiddleware::sr();
+            $events = \App\Models\SrNotifications::forSr($sr['id'], $this->seenAt($sr));
+
+            return ['events' => $events, 'unread' => count(array_filter($events, static fn(array $e): bool => $e['unread']))];
+        });
+    }
+
+    public function markSeen(): Response
+    {
+        return $this->action(function (): array {
+            Database::getInstance()->execute('UPDATE users SET notif_seen_at = NOW() WHERE id = ?', [SrAuthMiddleware::sr()['user_id']]);
+
+            return [];
+        });
+    }
+
+    private function seenAt(array $sr): ?string
+    {
+        $row = Database::getInstance()->fetch('SELECT notif_seen_at FROM users WHERE id = ?', [$sr['user_id']]);
+
+        return $row['notif_seen_at'] ?? null;
     }
 
     public function history(Request $request): Response

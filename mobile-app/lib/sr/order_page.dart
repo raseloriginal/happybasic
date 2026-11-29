@@ -378,7 +378,6 @@ class _OrderPageState extends State<OrderPage> {
 
   /// SR2 bottom sheet: "কাছের দোকান", numbered list nearest first, order / edit button per shop.
   Widget _sheet(List<Map<String, dynamic>> shown, List orders, List retailers, List products, bool completed, bool searching, Map<String, int> numbers) {
-    final pending = shown.where((r) => _orderFor(orders, r['id']) == null).length;
     final maxH = MediaQuery.of(context).size.height * .42;
     return Container(
       decoration: const BoxDecoration(color: Colors.white, borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
@@ -396,13 +395,7 @@ class _OrderPageState extends State<OrderPage> {
             Center(child: Container(width: 40, height: 5, margin: const EdgeInsets.only(bottom: 10), decoration: BoxDecoration(color: HC.line2, borderRadius: BorderRadius.circular(3)))),
             Row(children: [
               Text(searching ? 'খোঁজার ফলাফল' : 'কাছের দোকান', style: hs(17, w: w7)),
-              const SizedBox(width: 8),
-              Expanded(child: Text(
-                shown.isEmpty ? '' : (searching ? '${bn(shown.length)}টি পাওয়া গেছে' : '${bn(pending)}টি বাকি · দূরত্ব অনুযায়ী'),
-                maxLines: 1, overflow: TextOverflow.ellipsis, style: hs(12, color: HC.muted, num: true),
-              )),
-              HChip(searching || _lat == null ? 'সকল এলাকা' : '৫০ মি.', size: 11),
-              const SizedBox(width: 6),
+              const Spacer(),
               Semantics(
                 button: true, label: 'আমার অবস্থানে আনুন',
                 child: GestureDetector(
@@ -440,10 +433,7 @@ class _OrderPageState extends State<OrderPage> {
     final st = '${o?['status_key'] ?? ''}'.toLowerCase();
     final cancelled = st == 'cancelled';
     final focused = '${r['id']}' == _focusedId;
-    final status = o == null
-        ? (num0(r['due']) > 0 ? 'যাওয়া বাকি · আগের বাকি ${tk(r['due'])}' : 'যাওয়া বাকি')
-        : (st == 'pending' ? 'আজ অর্ডার নেওয়া হয়েছে · ${tk(o['sr_total'])}' : statusBnKey(st.isEmpty ? '${o['status']}' : st));
-    final editable = o == null || (o['editable'] == true && !cancelled);
+    final status = o == null ? '' : (st == 'pending' ? 'আজ অর্ডার নেওয়া হয়েছে' : statusBnKey(st.isEmpty ? '${o['status']}' : st));
     void open() {
       if (completed) {
         toast(context, 'আজকের অর্ডার সম্পন্ন হয়েছে। পরিবর্তন করতে "আজ" থেকে দিনটি পুনরায় খুলুন।', error: true);
@@ -465,32 +455,38 @@ class _OrderPageState extends State<OrderPage> {
           setState(() => _focusedId = '${r['id']}');
           final lat = num0(r['lat']);
           if (lat != 0) _moveTo(lat, num0(r['lng']), 18);
+          if (o != null) open(); // ordered shop: the row itself opens the order (edit / view)
         },
-        child: Container(
-          constraints: const BoxConstraints(minHeight: 58),
+        child: Opacity(
+          opacity: o == null ? 1 : .6,
+          child: Container(
+          constraints: const BoxConstraints(minHeight: 56),
           padding: EdgeInsets.symmetric(horizontal: focused ? 8 : 0, vertical: 8),
           decoration: BoxDecoration(border: first || focused ? null : const Border(top: BorderSide(color: HC.line))),
           child: Row(children: [
-            NumDot(number != null ? bn(number) : (cancelled ? '×' : '✓'),
-                bg: number != null ? HC.soft : (cancelled ? HC.chip : HC.ink), fg: number != null ? HC.blue : (cancelled ? HC.ink2 : Colors.white)),
+            NumDot(number != null ? bn(number) : (cancelled ? '×' : '✓'), bg: number != null ? HC.soft : HC.bg, fg: number != null ? HC.blue : HC.muted),
             const SizedBox(width: 12),
             Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text('${r['name']}', maxLines: 1, overflow: TextOverflow.ellipsis, style: hs(15, w: w6)),
-              Text('${_distText(r['_d'] as double?)} · $status', maxLines: 1, overflow: TextOverflow.ellipsis, style: hs(12, color: HC.muted, num: true)),
+              Text(status.isEmpty ? _distText(r['_d'] as double?) : '${_distText(r['_d'] as double?)} · $status', maxLines: 1, overflow: TextOverflow.ellipsis, style: hs(12, color: HC.muted, num: true)),
             ])),
             const SizedBox(width: 8),
-            Semantics(
-              button: true,
-              child: GestureDetector(
-                onTap: open,
-                child: Container(
-                  height: 36, padding: const EdgeInsets.symmetric(horizontal: 14), alignment: Alignment.center,
-                  decoration: BoxDecoration(color: o == null ? HC.blue : HC.chip, borderRadius: BorderRadius.circular(12)),
-                  child: Text(o == null ? 'অর্ডার' : (editable && !completed ? 'এডিট' : 'দেখুন'), style: hs(13, w: w7, color: o == null ? Colors.white : HC.ink2)),
+            if (o == null)
+              Semantics(
+                button: true,
+                child: GestureDetector(
+                  onTap: open,
+                  child: Container(
+                    height: 36, padding: const EdgeInsets.symmetric(horizontal: 14), alignment: Alignment.center,
+                    decoration: BoxDecoration(color: HC.blue, borderRadius: BorderRadius.circular(12)),
+                    child: Text('অর্ডার', style: hs(13, w: w7, color: Colors.white)),
+                  ),
                 ),
-              ),
-            ),
+              )
+            else
+              Svg(cancelled ? '<path d="M6 6l12 12M18 6L6 18"/>' : '<path d="M5 12l5 5 9-10"/>', size: 20, color: HC.muted, stroke: 2.2),
           ]),
+        ),
         ),
       ),
     );

@@ -10,7 +10,7 @@ import 'sr_history.dart';
 import 'sr_pages.dart';
 
 const _icHome = '<path d="M4 11l8-6 8 6v8a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1z"/>';
-const _icOrder = '<path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><path d="M12 7v6M9 10h6"/>';
+const _icOrder = '<circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/>';
 const _icHistory = '<path d="M8 6h12M8 12h12M8 18h12"/><circle cx="4" cy="6" r="1"/><circle cx="4" cy="12" r="1"/><circle cx="4" cy="18" r="1"/>';
 const _icMe = '<circle cx="12" cy="8" r="4"/><path d="M4 20a8 8 0 0 1 16 0"/>';
 
@@ -28,10 +28,17 @@ class _SrHomeState extends State<SrHome> {
   @override
   void initState() {
     super.initState();
+    kFont = 'NotoSansBengali';
     WidgetsBinding.instance.addPostFrameCallback((_) {
       UpdateChecker.check(context);
       if (!Tracker.instance.running) Tracker.instance.start('sr');
     });
+  }
+
+  @override
+  void dispose() {
+    kFont = 'HindSiliguri';
+    super.dispose();
   }
 
   void _go(int i) => setState(() {
@@ -44,7 +51,10 @@ class _SrHomeState extends State<SrHome> {
     final top = MediaQuery.of(context).padding.top;
     // Tabs are built the first time they are opened, then kept alive (map and lists keep their state).
     Widget lazy(int i, Widget Function() b) => _visited.contains(i) ? b() : const SizedBox.shrink();
-    return PopScope(
+    final theme = Theme.of(context);
+    return Theme(
+      data: theme.copyWith(textTheme: theme.textTheme.apply(fontFamily: kFont)),
+      child: PopScope(
       canPop: _tab == 0,
       onPopInvokedWithResult: (did, _) {
         if (!did) _go(0); // Android back from a tab goes to আজ first
@@ -80,6 +90,7 @@ class _SrHomeState extends State<SrHome> {
           ),
         ),
       ),
+    ),
     );
   }
 }
