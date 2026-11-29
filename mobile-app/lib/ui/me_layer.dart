@@ -108,11 +108,11 @@ class _MeLayerState extends State<MeLayer> with SingleTickerProviderStateMixin {
         builder: (_, _) {
           final p = _shown;
           if (p == null) return const SizedBox.shrink();
-          return Stack(children: [
+          return IgnorePointer(child: Stack(children: [
             if (widget.scopeMetres != null)
               CircleLayer(circles: [CircleMarker(point: p, radius: widget.scopeMetres!, useRadiusInMeter: true, color: const Color(0x1A1F4FE0), borderColor: const Color(0x8C1F4FE0), borderStrokeWidth: 1.5)]),
-            MarkerLayer(markers: [Marker(point: p, width: 64, height: 64, child: IgnorePointer(child: _dot()))]),
-          ]);
+            MarkerLayer(markers: [Marker(point: p, width: 64, height: 64, child: _dot())]),
+          ]));
         },
       );
 

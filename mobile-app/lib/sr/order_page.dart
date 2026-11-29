@@ -204,7 +204,7 @@ class _OrderPageState extends State<OrderPage> {
     return ListenableBuilder(
       listenable: OfflineQueue.instance,
       builder: (context, _) => Stack(children: [
-        Positioned.fill(child: _buildMap(shown, orders, numbers)),
+        Positioned.fill(child: _buildMap(shown, orders, numbers, retailers, products, completed)),
         Positioned(
           top: top + 14, left: 18, right: 18,
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -318,7 +318,7 @@ class _OrderPageState extends State<OrderPage> {
     );
   }
 
-  Widget _buildMap(List<Map<String, dynamic>> shown, List orders, Map<String, int> numbers) {
+  Widget _buildMap(List<Map<String, dynamic>> shown, List orders, Map<String, int> numbers, List retailers, List products, bool completed) {
     final first = shown.firstWhere((r) => num0(r['lat']) != 0, orElse: () => {});
     final center = _lat != null ? LatLng(_lat!, _lng!) : (first.isNotEmpty ? LatLng(num0(first['lat']), num0(first['lng'])) : const LatLng(23.8103, 90.4125));
     return Container(
@@ -334,18 +334,23 @@ class _OrderPageState extends State<OrderPage> {
         ),
         children: [
           if (kMapTiles) const BaseMapLayer(),
+          // Below the shop pins: the 50 m circle must not cover them or eat their taps.
+          MeLayer(map: _map, active: widget.active, follow: _follow, scopeMetres: _scopeMetres, initial: _lat == null ? null : LatLng(_lat!, _lng!)),
           MarkerLayer(markers: [
             for (final r in shown)
               if (num0(r['lat']) != 0)
                 Marker(
                   point: LatLng(num0(r['lat']), num0(r['lng'])), width: 180, height: 54, alignment: Alignment.topCenter,
                   child: GestureDetector(
-                    onTap: () => setState(() => _focusedId = '${r['id']}'),
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () {
+                      setState(() => _focusedId = '${r['id']}');
+                      _openShop(r, orders, retailers, products, completed);
+                    },
                     child: _pin('${r['name']}', numbers['${r['id']}'], '${r['id']}' == _focusedId),
                   ),
                 ),
           ]),
-          MeLayer(map: _map, active: widget.active, follow: _follow, scopeMetres: _scopeMetres, initial: _lat == null ? null : LatLng(_lat!, _lng!)),
         ],
       ),
     );
@@ -402,23 +407,28 @@ class _OrderPageState extends State<OrderPage> {
     );
   }
 
+  /// Opens the product page for a shop: new order, or its editable order today.
+  void _openShop(Map<String, dynamic> r, List orders, List retailers, List products, bool completed) {
+    final o = _orderFor(orders, r['id']);
+    final cancelled = '${o?['status_key'] ?? ''}'.toLowerCase() == 'cancelled';
+    if (completed) {
+      toast(context, 'আজকের অর্ডার সম্পন্ন হয়েছে। পরিবর্তন করতে "আজ" থেকে দিনটি পুনরায় খুলুন।', error: true);
+      return;
+    }
+    if (o != null && o['editable'] != true && !cancelled) {
+      toast(context, '${r['name']}-এর অর্ডারটি ইতিমধ্যেই ট্রিপে দেওয়া হয়েছে।', error: true);
+      return;
+    }
+    _openEditor(retailers, products, r['id'], existing: o != null && !cancelled ? o : null);
+  }
+
   Widget _shopRow(Map<String, dynamic> r, bool first, int? number, List orders, List retailers, List products, bool completed) {
     final o = _orderFor(orders, r['id']);
     final st = '${o?['status_key'] ?? ''}'.toLowerCase();
     final cancelled = st == 'cancelled';
     final focused = '${r['id']}' == _focusedId;
     final status = o == null ? '' : (st == 'pending' ? 'আজ অর্ডার নেওয়া হয়েছে' : statusBnKey(st.isEmpty ? '${o['status']}' : st));
-    void open() {
-      if (completed) {
-        toast(context, 'আজকের অর্ডার সম্পন্ন হয়েছে। পরিবর্তন করতে "আজ" থেকে দিনটি পুনরায় খুলুন।', error: true);
-        return;
-      }
-      if (o != null && o['editable'] != true && !cancelled) {
-        toast(context, '${r['name']}-এর অর্ডারটি ইতিমধ্যেই ট্রিপে দেওয়া হয়েছে।', error: true);
-        return;
-      }
-      _openEditor(retailers, products, r['id'], existing: o != null && !cancelled ? o : null);
-    }
+    void open() => _openShop(r, orders, retailers, products, completed);
 
     return Material(
       color: focused ? HC.soft : Colors.transparent,

@@ -229,7 +229,8 @@ class _OrderEditorPageState extends State<OrderEditorPage> {
               sliver: SliverToBoxAdapter(
                 child: SkyBox(
                   height: 128,
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  // The sky paints below the head; keep the box that tall so products start under it.
+                  child: ConstrainedBox(constraints: const BoxConstraints(minHeight: 124), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                     SkyHead(
                       leading: const SkyBack(),
                       kicker: _editing ? 'অর্ডার সম্পাদনা' : (dist == null ? 'নতুন অর্ডার' : 'নতুন অর্ডার · $dist'),
@@ -237,7 +238,7 @@ class _OrderEditorPageState extends State<OrderEditorPage> {
                       trailing: GlassBtn(icon: _icSearch, label: 'পণ্য খুঁজুন', onTap: () => setState(() => _searchOpen = !_searchOpen)),
                     ),
                     if (_searchOpen || _q.isNotEmpty) ...[gap12, _searchPanel()],
-                  ]),
+                  ])),
                 ),
               ),
             ),
