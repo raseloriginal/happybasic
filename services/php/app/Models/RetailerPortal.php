@@ -114,6 +114,7 @@ final class RetailerPortal
             'tone' => $tone,
             'time' => $o['delivered_at'] ? date('g:i', strtotime((string) $o['delivered_at'])) : null,
             'delivered_at' => $o['delivered_at'],
+            'dispatched_at' => $o['dispatched_at'],
             'date' => $o['trip_date'] ?? $o['order_date'],
             'bill' => $arrived ? $total : (float) $o['order_sr_total'],
             'shop' => ['name' => $o['shop_name'], 'address' => $o['shop_address'], 'phone' => $o['shop_phone'] ? Phone::format((string) $o['shop_phone']) : ''],
@@ -161,8 +162,16 @@ final class RetailerPortal
                 'srs' => array_values(array_unique(array_map(static fn(array $o): string => ($o['sr'] === 'রেডি সেল' ? 'রেডি সেল' : 'SR ' . $o['sr']) . ' · ' . $o['company'], $g))),
                 'total' => $sum,
                 'first' => $g[0]['id'],
+                'companies' => $companies,
+                'time' => match (true) {
+                    $stage === 'arrived' && (bool) $latest => Bn::digits(date('g:i', strtotime($latest))),
+                    $stage === 'onway' && !empty($g[0]['dispatched_at']) => Bn::digits(date('g:i', strtotime((string) $g[0]['dispatched_at']))),
+                    default => null,
+                },
             ];
         }
+        $rank = ['arrived' => 0, 'onway' => 1, 'later' => 2];
+        usort($cards, static fn(array $a, array $b): int => $rank[$a['stage']] <=> $rank[$b['stage']]);
 
         $srs = array_unique(array_filter(array_column($orders, 'sr'), static fn(string $n): bool => $n !== 'রেডি সেল'));
 
@@ -170,19 +179,38 @@ final class RetailerPortal
     }
 
     /** @return list<array<string, mixed>> */
-    public static function history(array $ids): array
+    public static function history(array $ids, ?string $from = null, ?string $to = null): array
     {
         $in = self::in($ids);
+        $where = '';
+        $params = [];
+        if ($from !== null && $to !== null) {
+            $where = ' AND ' . self::DAY_SQL . ' BETWEEN ? AND ?';
+            $params = [$from, $to];
+        }
         $rows = self::db()->fetchAll(
             'SELECT ' . self::DAY_SQL . ' AS d, COUNT(DISTINCT COALESCE(o.trip_id, 0)) AS deliveries,
-                    COUNT(DISTINCT o.sr_id) AS srs, SUM(' . self::BILL_SQL . ") AS total
-             FROM orders o LEFT JOIN trips t ON t.id = o.trip_id
-             WHERE o.retailer_id IN ({$in}) AND o.status <> 'cancelled'
-             GROUP BY d ORDER BY d DESC LIMIT 60"
+                    COUNT(DISTINCT o.sr_id) AS srs, SUM(' . self::BILL_SQL . ") AS total,
+                    GROUP_CONCAT(DISTINCT c.name ORDER BY c.name SEPARATOR ' · ') AS companies
+             FROM orders o LEFT JOIN trips t ON t.id = o.trip_id JOIN companies c ON c.id = o.company_id
+             WHERE o.retailer_id IN ({$in}) AND o.status <> 'cancelled'{$where}
+             GROUP BY d ORDER BY d DESC LIMIT 60",
+            $params
         );
+        $profit = [];
+        foreach (self::db()->fetchAll(
+            'SELECT ' . self::DAY_SQL . " AS d, SUM((CASE WHEN o.status IN ('delivered', 'due', 'partial') THEN oi.delivered_pcs ELSE oi.ordered_pcs END) * (oi.mrp_pc - oi.sr_rate_pc)) AS v
+             FROM order_items oi JOIN orders o ON o.id = oi.order_id LEFT JOIN trips t ON t.id = o.trip_id
+             WHERE o.retailer_id IN ({$in}) AND o.status <> 'cancelled' AND oi.mrp_pc IS NOT NULL{$where}
+             GROUP BY d",
+            $params
+        ) as $p) {
+            $profit[$p['d']] = round((float) $p['v'], 2);
+        }
         $today = date('Y-m-d');
+        $days = [0 => 'রবিবার', 'সোমবার', 'মঙ্গলবার', 'বুধবার', 'বৃহস্পতিবার', 'শুক্রবার', 'শনিবার'];
 
-        return array_map(static function (array $r) use ($today): array {
+        return array_map(static function (array $r) use ($today, $profit, $days): array {
             $ts = strtotime((string) $r['d']);
             $isToday = $r['d'] === $today;
             $sub = Bn::digits((int) $r['deliveries']) . 'টি ডেলিভারি';
@@ -193,8 +221,20 @@ final class RetailerPortal
             return [
                 'date' => $r['d'], 'day' => Bn::digits(date('d', $ts)), 'month' => self::MONTHS[(int) date('n', $ts)],
                 'total' => (float) $r['total'], 'sub' => $sub, 'today' => $isToday,
+                'title' => $isToday ? 'আজ' : $days[(int) date('w', $ts)],
+                'companies' => (string) $r['companies'], 'deliveries' => (int) $r['deliveries'],
+                'profit' => $profit[$r['d']] ?? null,
             ];
         }, $rows);
+    }
+
+    /** Month name + year in Bangla, e.g. "নভেম্বর ২০২৬". */
+    public static function monthLabel(string $ymd): string
+    {
+        $full = [1 => 'জানুয়ারি', 'ফেব্রুয়ারি', 'মার্চ', 'এপ্রিল', 'মে', 'জুন', 'জুলাই', 'আগস্ট', 'সেপ্টেম্বর', 'অক্টোবর', 'নভেম্বর', 'ডিসেম্বর'];
+        $ts = strtotime($ymd);
+
+        return $full[(int) date('n', $ts)] . ' ' . Bn::digits(date('Y', $ts));
     }
 
     /** Last 7 days (today included): bought total and profit at MRP. @return array{bought: float, profit: float|null} */

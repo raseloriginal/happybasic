@@ -49,10 +49,17 @@ class _DsrHomeState extends State<DsrHome> {
   @override
   void initState() {
     super.initState();
+    kFont = 'NotoSansBengali';
     WidgetsBinding.instance.addPostFrameCallback((_) {
       UpdateChecker.check(context);
       if (!Tracker.instance.running) Tracker.instance.start('dsr');
     });
+  }
+
+  @override
+  void dispose() {
+    kFont = 'HindSiliguri';
+    super.dispose();
   }
 
   void _go(int i) => setState(() {
@@ -70,6 +77,7 @@ class _DsrHomeState extends State<DsrHome> {
         if (!did) _go(0);
       },
       child: SkyStatusBar(
+        light: _tab != 1,
         child: Scaffold(
           backgroundColor: HC.outer,
           body: Frame(
@@ -79,11 +87,11 @@ class _DsrHomeState extends State<DsrHome> {
               child: Stack(children: [
                 IndexedStack(index: _tab, children: [
                   _TodayPage(onShops: () => _go(1)),
-                  lazy(1, () => DeliveryPage(active: _tab == 1)),
+                  lazy(1, () => DeliveryPage(active: _tab == 1, onBack: () => _go(0))),
                   lazy(2, () => const VanStockPage()),
                   lazy(3, () => const _MePage()),
                 ]),
-                Positioned(top: top + 6, left: 0, right: 0, child: const Center(child: SyncChip())),
+                if (_tab != 1) Positioned(top: top + 6, left: 0, right: 0, child: const Center(child: SyncChip())),
               ]),
             ),
           ),
@@ -166,48 +174,65 @@ class _TodayPageState extends State<_TodayPage> {
         final sum = d['settlement'] == null ? <String, dynamic>{} : _m(d['settlement']);
         final att = d['attendance'] == null ? null : _m(d['attendance']);
         final stops = ((del['orders'] as List?) ?? const []).map(_m).toList();
-        final numbered = {for (var i = 0; i < stops.length; i++) '${stops[i]['id']}': i + 1};
         final pending = stops.where((s) => s['status'] == 'Pending').toList()..sort((a, b) => _dist(a).compareTo(_dist(b)));
-        final done = stops.length - pending.length;
         final cash = stops.fold<double>(0, (a, s) => a + stopCash(s));
-        final next = pending.isEmpty ? null : pending.first;
-        final rest = pending.skip(1).toList();
         final editable = trip != null && trip['editable'] == true;
         final scanned = att != null && att['checked_in_at'] != null;
-        Future<void> open(Map<String, dynamic> s) async {
-          final v = await openStop(context, s, del);
-          if (v == true) reload();
-        }
+
+        final due = stops.where((s) => s['status'] == 'Due' || s['status'] == 'Partial').length;
+        final cancelled = stops.where((s) => s['status'] == 'Cancelled').length;
+        Widget tile(int n, String label, Color bg, Color fg) => Container(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+              decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(16)),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(bn(n), style: hs(26, w: w8, color: fg, num: true, h: 1.1)),
+                Text(label, style: hs(13, w: w6)),
+              ]),
+            );
 
         return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           SkyBox(
-            height: 210,
+            height: 290,
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               Row(children: [
-                LetterAvatar('${me['name'] ?? 'D'}', size: 48, radius: 16, image: me['photo'] == null ? null : NetImage(ApiClient.asset(me['photo']))),
+                me['photo'] != null
+                    ? LetterAvatar('${me['name'] ?? 'D'}', size: 44, radius: 22, image: NetImage(ApiClient.asset(me['photo'])))
+                    : Container(
+                        width: 44, height: 44, alignment: Alignment.center,
+                        decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle),
+                        child: Text('${me['name'] ?? 'D'}'.isEmpty ? 'D' : String.fromCharCodes('${me['name']}'.runes.take(1)),
+                            style: hs(17, w: w8, color: HC.blue)),
+                      ),
                 const SizedBox(width: 12),
                 Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text('ডেলিভারি · ${me['partner'] ?? ''}', maxLines: 1, overflow: TextOverflow.ellipsis, style: hs(12.5, color: HC.onSky)),
-                  Text('${me['name'] ?? ''}', maxLines: 1, overflow: TextOverflow.ellipsis, style: hs(20, w: w8, color: Colors.white)),
+                  Text('আসসালামু আলাইকুম', style: hs(12, color: HC.onSky, h: 1.2)),
+                  Text('${me['name'] ?? ''}', maxLines: 1, overflow: TextOverflow.ellipsis, style: hs(18, w: w7, color: Colors.white, h: 1.2)),
                 ])),
               ]),
-              const SizedBox(height: 18),
-              HCard(
-                lift: true, radius: 24,
+              const SizedBox(height: 16),
+              Container(
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(24), boxShadow: HC.lift),
                 child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                  Text(trip == null ? 'আজ কোনো ট্রিপ নেই' : 'আজকের ডেলিভারি · ট্রিপ ${bn('${trip['code']}')}', style: hs(12.5, color: HC.muted)),
-                  const SizedBox(height: 6),
-                  Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
-                    Text(bn(done), style: hs(34, w: w8, num: true, h: 1)),
-                    Padding(padding: const EdgeInsets.only(bottom: 4, left: 4), child: Text('/ ${bn(stops.length)} দোকান', style: hs(14, w: w6, color: HC.muted, num: true))),
-                    const Spacer(),
-                    Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
-                      Text('হাতে নগদ', style: hs(12, color: HC.muted)),
-                      Text(tk(cash), style: hs(20, w: w8, color: HC.blue, num: true, h: 1.2)),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 2),
+                    child: Row(children: [
+                      Expanded(child: Text('আজকের সামারি', style: hs(16, w: w7))),
+                      Text(dateBn(trip?['date']?.toString() ?? todayYmd()), style: hs(12, color: HC.muted, num: true)),
                     ]),
-                  ]),
+                  ),
                   const SizedBox(height: 12),
-                  DProgress(stops.isEmpty ? 0 : done / stops.length * 100, complete: stops.isNotEmpty && done == stops.length),
+                  Row(children: [
+                    Expanded(child: tile(stops.length, 'ডেলিভারি দিতে হবে', HC.soft, HC.blue)),
+                    const SizedBox(width: 10),
+                    Expanded(child: tile(due, 'বাকি আদায়', const Color(0xFFFFF4E5), const Color(0xFFA35A00))),
+                  ]),
+                  const SizedBox(height: 10),
+                  Row(children: [
+                    Expanded(child: tile(pending.length, 'পেন্ডিং', HC.bg, HC.ink)),
+                    const SizedBox(width: 10),
+                    Expanded(child: tile(cancelled, 'ক্যান্সেল', const Color(0xFFFFE9E6), HC.red)),
+                  ]),
                 ]),
               ),
             ]),
@@ -234,8 +259,8 @@ class _TodayPageState extends State<_TodayPage> {
             ),
           ],
           gap16,
-          if (next != null)
-            _NextCard(stop: next, number: numbered['${next['id']}'] ?? 1, editable: editable, onOpen: () => open(next))
+          if (pending.isNotEmpty)
+            _RestRow(shops: pending, onTap: widget.onShops)
           else if (trip != null && stops.isNotEmpty)
             HCard(
               lift: true, radius: 24,
@@ -248,75 +273,48 @@ class _TodayPageState extends State<_TodayPage> {
             )
           else
             const HEmpty('আজ কোনো ডেলিভারি নেই', body: 'পার্টনার ট্রিপ দিলে এখানে দোকানগুলো আসবে।'),
-          if (rest.isNotEmpty) ...[
-            gap16,
-            HSec('এরপর', trailing: 'মোট বিল ${tk(rest.fold<double>(0, (a, s) => a + stopBill(s)))}'),
-            gap8,
-            HList(children: [
-              for (final s in rest.take(6))
-                InkWell(
-                  onTap: () => open(s),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 11),
-                    child: Row(children: [
-                      NumDot(bn(numbered['${s['id']}'] ?? 0), bg: HC.chip, fg: HC.ink2, size: 34),
-                      const SizedBox(width: 12),
-                      Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                        Text('${s['retailer_name']}', maxLines: 1, overflow: TextOverflow.ellipsis, style: hs(14.5, w: w6)),
-                        Text([if ('${s['address'] ?? ''}'.isNotEmpty) '${s['address']}', if (stopMemo(s).isNotEmpty) 'মেমো ${bn(stopMemo(s))}'].join(' · '), maxLines: 1, overflow: TextOverflow.ellipsis, style: hs(12, color: HC.muted, num: true)),
-                      ])),
-                      Text(tk(stopBill(s)), style: hs(14, w: w7, num: true)),
-                    ]),
-                  ),
-                ),
-            ]),
-            if (rest.length > 6) ...[gap8, HBtn('সব দোকান দেখুন', kind: HBtnKind.line, height: 46, onTap: widget.onShops)],
-          ],
         ]);
       },
     );
   }
 }
 
-class _NextCard extends StatelessWidget {
-  const _NextCard({required this.stop, required this.number, required this.editable, required this.onOpen});
-  final Map<String, dynamic> stop;
-  final int number;
-  final bool editable;
-  final VoidCallback onOpen;
+/// "আরও Nটি দোকান বাকি · সব দেখুন" with the first shops' initials stacked.
+class _RestRow extends StatelessWidget {
+  const _RestRow({required this.shops, required this.onTap});
+  final List<Map<String, dynamic>> shops;
+  final VoidCallback onTap;
+  static const _tints = [(HC.soft, HC.blue), (Color(0xFFE7F6EE), Color(0xFF12805C)), (Color(0xFFFFF4E5), Color(0xFFA35A00))];
+
   @override
   Widget build(BuildContext context) {
-    final memo = stopMemo(stop);
-    return HCard(
-      lift: true, radius: 26, padding: const EdgeInsets.all(18),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Row(children: [
-          const HChip('পরের দোকান', dot: true, size: 11.5),
-          const SizedBox(width: 10),
-          Expanded(child: Text(memo.isEmpty ? '' : 'মেমো ${bn(memo)}', textAlign: TextAlign.right, maxLines: 1, overflow: TextOverflow.ellipsis, style: hs(12, color: HC.muted, num: true))),
+    final first = shops.take(3).toList();
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        constraints: const BoxConstraints(minHeight: 60),
+        padding: const EdgeInsets.symmetric(horizontal: 18),
+        decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(20), border: Border.all(color: HC.line)),
+        child: Row(children: [
+          SizedBox(
+            width: 30 + (first.length - 1) * 21.0, height: 30,
+            child: Stack(children: [
+              for (var i = 0; i < first.length; i++)
+                Positioned(
+                  left: i * 21.0,
+                  child: Container(
+                    width: 30, height: 30, alignment: Alignment.center,
+                    decoration: BoxDecoration(shape: BoxShape.circle, color: _tints[i].$1, border: Border.all(color: Colors.white, width: 2)),
+                    child: Text(String.fromCharCodes('${first[i]['retailer_name']} '.runes.take(1)), style: hs(12, w: w8, color: _tints[i].$2, h: 1)),
+                  ),
+                ),
+            ]),
+          ),
+          const SizedBox(width: 12),
+          Expanded(child: Text('আরও ${bn(shops.length)}টি দোকান বাকি', style: hs(15, w: w6))),
+          Text('সব দেখুন', style: hs(14, w: w7, color: HC.blue)),
         ]),
-        const SizedBox(height: 14),
-        Row(children: [
-          LetterAvatar('${stop['retailer_name']}', size: 52, radius: 16, bg: HC.soft, fg: HC.blue, fontSize: 21),
-          const SizedBox(width: 14),
-          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text('${stop['retailer_name']}', maxLines: 1, overflow: TextOverflow.ellipsis, style: hs(19, w: w8)),
-            Text([if ('${stop['address'] ?? ''}'.isNotEmpty) '${stop['address']}', '${bn(stopItems(stop))}টি পণ্য'].join(' · '), maxLines: 1, overflow: TextOverflow.ellipsis, style: hs(12.5, color: HC.muted)),
-          ])),
-          NumDot(bn(number), bg: HC.ink, fg: Colors.white, size: 30),
-        ]),
-        const SizedBox(height: 14),
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-          decoration: BoxDecoration(color: HC.bg, borderRadius: BorderRadius.circular(16)),
-          child: Row(children: [
-            Expanded(child: Text('টাকা নিতে হবে', style: hs(13.5, w: w6, color: HC.ink2))),
-            Text(tk(stopBill(stop)), style: hs(22, w: w8, num: true)),
-          ]),
-        ),
-        const SizedBox(height: 14),
-        HBtn(editable ? 'ডেলিভারি শুরু' : 'দেখুন', trailingIcon: '<path d="M5 12h14M13 6l6 6-6 6"/>', onTap: onOpen),
-      ]),
+      ),
     );
   }
 }

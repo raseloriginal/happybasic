@@ -791,3 +791,70 @@ String sMoney(Object? v) {
 
 /// Money without decimals when whole: ৳১,২০০.
 String tk(Object? v) => '৳${numTrim(num0(v))}';
+
+/// Bottom sheet over a map: starts low (peek), drag the top part (finger or mouse) to pull it up; snaps to
+/// peek / half / full. Tap the handle to toggle. Used by SR "কাছের দোকান" and DSR "রুটের দোকান".
+class MapSheet extends StatefulWidget {
+  const MapSheet({super.key, required this.header, required this.children, this.peek = 170, this.maxFraction = .82, this.onRefresh});
+  final Widget header;
+  final List<Widget> children;
+  final double peek;
+  final double maxFraction;
+  final Future<void> Function()? onRefresh;
+  @override
+  State<MapSheet> createState() => _MapSheetState();
+}
+
+class _MapSheetState extends State<MapSheet> {
+  double? _h;
+  bool _dragging = false;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(builder: (context, box) {
+        final max = box.maxHeight * widget.maxFraction;
+        final mid = (box.maxHeight * .48).clamp(widget.peek, max);
+        final h = (_h ?? widget.peek).clamp(widget.peek, max);
+        void snap(double v) {
+          final target = v.abs() > 300
+              ? (v < 0 ? (h < mid ? mid : max) : (h > mid ? mid : widget.peek))
+              : ([widget.peek, mid, max]..sort((a, b) => (a - h).abs().compareTo((b - h).abs()))).first;
+          setState(() {
+            _dragging = false;
+            _h = target;
+          });
+        }
+
+        final list = ListView(padding: const EdgeInsets.fromLTRB(18, 0, 18, 16), children: widget.children);
+        return Align(
+          alignment: Alignment.bottomCenter,
+          child: AnimatedContainer(
+            duration: _dragging ? Duration.zero : const Duration(milliseconds: 240),
+            curve: Curves.easeOutCubic,
+            height: h,
+            decoration: const BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+              boxShadow: [BoxShadow(color: Color(0x240A1640), blurRadius: 30, offset: Offset(0, -12))],
+            ),
+            child: Column(children: [
+              GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () => setState(() => _h = h > widget.peek + 1 ? widget.peek : mid),
+                onVerticalDragStart: (_) => setState(() => _dragging = true),
+                onVerticalDragUpdate: (d) => setState(() => _h = (h - d.delta.dy).clamp(widget.peek, max)),
+                onVerticalDragEnd: (d) => snap(d.primaryVelocity ?? 0),
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(18, 10, 18, 6),
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                    Center(child: Container(width: 40, height: 5, margin: const EdgeInsets.only(bottom: 10),
+                        decoration: BoxDecoration(color: HC.line2, borderRadius: BorderRadius.circular(3)))),
+                    widget.header,
+                  ]),
+                ),
+              ),
+              Expanded(child: widget.onRefresh == null ? list : RefreshIndicator(onRefresh: widget.onRefresh!, child: list)),
+            ]),
+          ),
+        );
+      });
+}

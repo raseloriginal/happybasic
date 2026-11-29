@@ -33,12 +33,40 @@ final class RetailerApiController extends Controller
         });
     }
 
-    public function history(): Response
+    /** Day rows; `range` = 7 | 30 | month (with `month` = Y-m, default this month). No range = last 60 days (old apps). */
+    public function history(Request $request): Response
     {
-        return $this->action(function (): array {
+        return $this->action(function () use ($request): array {
             $ids = RetailerAuthMiddleware::retailer()['ids'];
+            $range = (string) $request->query('range', '');
+            if ($range === '') {
+                return ['rows' => RetailerPortal::history($ids), 'week' => RetailerPortal::weekSummary($ids)];
+            }
+            $today = date('Y-m-d');
+            if ($range === 'month') {
+                $m = (string) $request->query('month', date('Y-m'));
+                $d = \DateTime::createFromFormat('!Y-m', $m);
+                if ($d === false || $d->format('Y-m') !== $m) {
+                    throw new HttpError('মাস সঠিক নয়।', 422);
+                }
+                $from = $d->format('Y-m-01');
+                $to = min($d->format('Y-m-t'), $today);
+            } else {
+                $from = date('Y-m-d', strtotime('-' . ($range === '30' ? 29 : 6) . ' days'));
+                $to = $today;
+            }
+            $rows = RetailerPortal::history($ids, $from, $to);
+            $profits = array_filter(array_column($rows, 'profit'), static fn($v): bool => $v !== null);
 
-            return ['rows' => RetailerPortal::history($ids), 'week' => RetailerPortal::weekSummary($ids)];
+            return [
+                'rows' => $rows,
+                'range' => $range,
+                'month' => substr($from, 0, 7),
+                'month_label' => RetailerPortal::monthLabel($range === 'month' ? $from : $today),
+                'bought' => round(array_sum(array_column($rows, 'total')), 2),
+                'profit' => $profits ? round(array_sum($profits), 2) : null,
+                'deliveries' => array_sum(array_column($rows, 'deliveries')),
+            ];
         });
     }
 

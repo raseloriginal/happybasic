@@ -40,7 +40,6 @@ class _OrderPageState extends State<OrderPage> {
   final _map = MapController();
   double? _lat, _lng;
   String _q = '';
-  bool _collapsed = false;
   String? _focusedId;
   bool _follow = true; // the camera glides with me until I drag the map
 
@@ -228,7 +227,7 @@ class _OrderPageState extends State<OrderPage> {
               )),
           ]),
         ),
-        Positioned(left: 0, right: 0, bottom: 0, child: _sheet(shown, orders, retailers, products, completed, searching, numbers)),
+        Positioned.fill(child: _sheet(shown, orders, retailers, products, completed, searching, numbers)),
       ]),
     );
   }
@@ -378,53 +377,28 @@ class _OrderPageState extends State<OrderPage> {
 
   /// SR2 bottom sheet: "কাছের দোকান", numbered list nearest first, order / edit button per shop.
   Widget _sheet(List<Map<String, dynamic>> shown, List orders, List retailers, List products, bool completed, bool searching, Map<String, int> numbers) {
-    final maxH = MediaQuery.of(context).size.height * .42;
-    return Container(
-      decoration: const BoxDecoration(color: Colors.white, borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
-          boxShadow: [BoxShadow(color: Color(0x240A1640), blurRadius: 30, offset: Offset(0, -12))]),
-      padding: const EdgeInsets.fromLTRB(18, 10, 18, 4),
-      child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: () => setState(() => _collapsed = !_collapsed),
-          onVerticalDragEnd: (d) {
-            final v = d.primaryVelocity ?? 0;
-            if (v.abs() > 120) setState(() => _collapsed = v > 0);
-          },
-          child: Column(children: [
-            Center(child: Container(width: 40, height: 5, margin: const EdgeInsets.only(bottom: 10), decoration: BoxDecoration(color: HC.line2, borderRadius: BorderRadius.circular(3)))),
-            Row(children: [
-              Text(searching ? 'খোঁজার ফলাফল' : 'কাছের দোকান', style: hs(17, w: w7)),
-              const Spacer(),
-              Semantics(
-                button: true, label: 'আমার অবস্থানে আনুন',
-                child: GestureDetector(
-                  onTap: () {
-                    if (_lat != null) _moveTo(_lat!, _lng!, 18);
-                    setState(() => _follow = true);
-                  },
-                  child: Container(width: 34, height: 34, decoration: const BoxDecoration(color: HC.bg, shape: BoxShape.circle),
-                      child: const Icon(Icons.my_location_rounded, size: 18, color: HC.ink)),
-                ),
-              ),
-            ]),
-          ]),
-        ),
-        AnimatedSize(
-          duration: const Duration(milliseconds: 200), curve: Curves.easeOut,
-          child: _collapsed
-              ? const SizedBox(width: double.infinity, height: 6)
-              : ConstrainedBox(
-                  constraints: BoxConstraints(maxHeight: maxH),
-                  child: shown.isEmpty
-                      ? Padding(padding: const EdgeInsets.symmetric(vertical: 16), child: Text(searching ? '"${_q.trim()}"-এর সাথে মিলে যাওয়া কোনো দোকান পাওয়া যায়নি।' : 'আপনার ৫০ মিটারের মধ্যে কোনো দোকান নেই। খুঁজে নিন বা নতুন দোকান যোগ করুন।', textAlign: TextAlign.center, style: hs(13, color: HC.muted)))
-                      : ListView.builder(
-                          shrinkWrap: true, padding: const EdgeInsets.only(top: 4, bottom: 6), itemCount: shown.length,
-                          itemBuilder: (_, i) => _shopRow(shown[i], i == 0, numbers['${shown[i]['id']}'], orders, retailers, products, completed),
-                        ),
-                ),
+    return MapSheet(
+      header: Row(children: [
+        Text(searching ? 'খোঁজার ফলাফল' : 'কাছের দোকান', style: hs(17, w: w7)),
+        const Spacer(),
+        Semantics(
+          button: true, label: 'আমার অবস্থানে আনুন',
+          child: GestureDetector(
+            onTap: () {
+              if (_lat != null) _moveTo(_lat!, _lng!, 18);
+              setState(() => _follow = true);
+            },
+            child: Container(width: 34, height: 34, decoration: const BoxDecoration(color: HC.bg, shape: BoxShape.circle),
+                child: const Icon(Icons.my_location_rounded, size: 18, color: HC.ink)),
+          ),
         ),
       ]),
+      children: [
+        if (shown.isEmpty)
+          Padding(padding: const EdgeInsets.symmetric(vertical: 16), child: Text(searching ? '"${_q.trim()}"-এর সাথে মিলে যাওয়া কোনো দোকান পাওয়া যায়নি।' : 'আপনার ৫০ মিটারের মধ্যে কোনো দোকান নেই। খুঁজে নিন বা নতুন দোকান যোগ করুন।', textAlign: TextAlign.center, style: hs(13, color: HC.muted)))
+        else
+          for (var i = 0; i < shown.length; i++) _shopRow(shown[i], i == 0, numbers['${shown[i]['id']}'], orders, retailers, products, completed),
+      ],
     );
   }
 

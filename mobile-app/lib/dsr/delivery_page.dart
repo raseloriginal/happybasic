@@ -87,7 +87,8 @@ Future<bool?> openStop(BuildContext context, Map<String, dynamic> s, Map<String,
 
 /// DM2 — today's shops: sky header (done / cash), route map with numbered pins, the route list.
 class DeliveryPage extends StatefulWidget {
-  const DeliveryPage({super.key, this.active = true});
+  const DeliveryPage({super.key, this.active = true, this.onBack});
+  final VoidCallback? onBack;
   /// The tab is on screen: live GPS runs only then.
   final bool active;
   @override
@@ -241,90 +242,101 @@ class _DeliveryPageState extends State<DeliveryPage> {
       listenable: OfflineQueue.instance,
       builder: (context, _) {
         final pend = _pendingStops;
-        return RefreshIndicator(
-          edgeOffset: top,
-          onRefresh: () => _load(silent: true),
-          child: ListView(
-            physics: const AlwaysScrollableScrollPhysics(),
-            padding: EdgeInsets.fromLTRB(18, top + 14, 18, 24),
-            children: [
-              SkyBox(
-                height: 200,
-                child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                  SkyHead(
-                    kicker: trip == null ? 'ট্রিপ নেই' : 'ট্রিপ ${bn('${trip['code']}')}',
-                    title: 'আজকের দোকান',
-                    trailing: GlassBtn(
-                      icon: Ic.plus, label: 'রেডি সেল',
-                      onTap: editable ? () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => ReadySalePage(vanStock: vanStock))).then((v) => v == true ? _load(silent: true) : null) : () => toast(context, 'খোলা ট্রিপ ছাড়া রেডি সেল করা যাবে না।', error: true),
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text('${bn(done)}/${bn(stops.length)} · নগদ ${tk(cash)}', style: hs(13, color: HC.onSky, num: true)),
-                  const SizedBox(height: 12),
-                  SkyDateBar(date: date, onChange: (v) {
-                    setState(() => _date = v == todayYmd() ? null : v);
-                    _load();
-                  }),
-                ]),
+        Widget round(Widget child, {VoidCallback? onTap, String? label, Color bg = Colors.white}) => Semantics(
+              button: true, label: label,
+              child: GestureDetector(
+                onTap: onTap,
+                child: Container(
+                  width: 46, height: 46,
+                  decoration: BoxDecoration(color: bg, shape: BoxShape.circle,
+                      boxShadow: const [BoxShadow(color: Color(0x260A1640), blurRadius: 16, offset: Offset(0, 6))]),
+                  child: Center(child: child),
+                ),
               ),
-              if (banner != null) Padding(padding: const EdgeInsets.only(top: 12), child: DBanner(banner, returned: returned, muted: trip == null)),
-              if (_stale) const Padding(padding: EdgeInsets.only(top: 8), child: OfflineBanner()),
-              gap12,
-              if (stops.any((s) => num0(s['lat']) != 0) || _lat != null)
-                Container(
-                  height: 230,
-                  decoration: BoxDecoration(borderRadius: BorderRadius.circular(24), boxShadow: HC.liftSm),
-                  clipBehavior: Clip.antiAlias,
-                  child: Stack(children: [
-                    Positioned.fill(child: _buildMap(stops)),
-                    Positioned(
-                      right: 10, top: 10,
-                      child: Semantics(button: true, label: 'সব দোকান দেখুন', child: GestureDetector(
-                        onTap: () {
-                          setState(() => _follow = false);
-                          _fitAll(stops);
-                        },
-                        child: Container(
-                          width: 40, height: 40,
-                          decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle, boxShadow: HC.liftSm),
-                          child: const Center(child: Svg('<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/>', size: 18, color: HC.ink)),
-                        ),
-                      )),
-                    ),
-                    Positioned(
-                      right: 10, top: 58,
-                      child: Semantics(button: true, label: 'আমার অবস্থানে আনুন', child: GestureDetector(
-                        onTap: _followMe,
-                        child: Container(
-                          width: 40, height: 40,
-                          decoration: BoxDecoration(color: _follow ? HC.blue : Colors.white, shape: BoxShape.circle, boxShadow: HC.liftSm),
-                          child: Icon(Icons.my_location_rounded, size: 18, color: _follow ? Colors.white : HC.ink),
-                        ),
-                      )),
-                    ),
-                    const Positioned(left: 0, right: 0, bottom: 4, child: MapCredit()),
+            );
+        return Stack(children: [
+          Positioned.fill(child: _buildMap(stops)),
+          Positioned(
+            left: 18, right: 18, top: top + 12,
+            child: Row(children: [
+              if (widget.onBack != null) ...[
+                round(const Svg('<path d="M15 18l-6-6 6-6"/>', size: 20, color: HC.ink, stroke: 2.4), onTap: widget.onBack, label: 'ফিরে যান'),
+                const SizedBox(width: 10),
+              ],
+              Expanded(
+                child: Container(
+                  height: 46, padding: const EdgeInsets.symmetric(horizontal: 16),
+                  decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(23),
+                      boxShadow: const [BoxShadow(color: Color(0x260A1640), blurRadius: 16, offset: Offset(0, 6))]),
+                  child: Row(children: [
+                    Expanded(child: Text('আজকের দোকান', maxLines: 1, overflow: TextOverflow.ellipsis, style: hs(15, w: w7))),
+                    Text('${bn(done)}/${bn(stops.length)} · নগদ ${tk(cash)}', style: hs(12, color: HC.muted, num: true)),
                   ]),
                 ),
-              gap16,
-              HSec('রুটের দোকান', trailing: '${bn(pending)}টি বাকি · মোট ${tk(bill)}'),
-              gap8,
-              if (stops.isEmpty)
-                HEmpty(trip == null ? 'কোনো ট্রিপ নেই' : 'এই ট্রিপে কোনো অর্ডার নেই', body: 'পার্টনার ট্রিপ দিলে এখানে দোকানগুলো আসবে।')
-              else
-                HList(children: [
-                  for (var i = 0; i < stops.length; i++) _row(stops[i], i + 1, pend.contains('${stops[i]['id']}'), editable),
-                ]),
-            ],
+              ),
+              const SizedBox(width: 10),
+              round(const Svg('<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>', size: 19, color: HC.ink, stroke: 1.9),
+                  label: 'তারিখ বাছুন', onTap: () async {
+                final last = DateTime.now();
+                final init = DateTime.tryParse(date) ?? last;
+                final p = await showDatePicker(context: context, initialDate: init.isAfter(last) ? last : init, firstDate: DateTime(2024), lastDate: last);
+                if (p == null) return;
+                final v = '${p.year}-${p.month.toString().padLeft(2, '0')}-${p.day.toString().padLeft(2, '0')}';
+                setState(() => _date = v == todayYmd() ? null : v);
+                _load();
+              }),
+            ]),
           ),
-        );
+          Positioned(
+            right: 18, top: top + 70,
+            child: Column(children: [
+              round(Icon(Icons.my_location_rounded, size: 19, color: _follow ? Colors.white : HC.ink), bg: _follow ? HC.blue : Colors.white, onTap: _followMe, label: 'আমার অবস্থানে আনুন'),
+              const SizedBox(height: 10),
+              round(const Svg('<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/>', size: 18, color: HC.ink), label: 'সব দোকান দেখুন', onTap: () {
+                setState(() => _follow = false);
+                _fitAll(stops);
+              }),
+              const SizedBox(height: 10),
+              round(Svg(Ic.plus, size: 20, color: editable ? HC.blue : HC.faint, stroke: 2.4), label: 'রেডি সেল',
+                  onTap: editable
+                      ? () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => ReadySalePage(vanStock: vanStock))).then((v) => v == true ? _load(silent: true) : null)
+                      : () => toast(context, 'খোলা ট্রিপ ছাড়া রেডি সেল করা যাবে না।', error: true)),
+            ]),
+          ),
+          Positioned.fill(
+            child: MapSheet(
+              onRefresh: () => _load(silent: true),
+              header: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                Row(children: [
+                  Expanded(child: Text('রুটের দোকান', style: hs(17, w: w7))),
+                  Text('${bn(pending)}টি বাকি · মোট ${tk(bill)}', style: hs(12, color: HC.muted, num: true)),
+                ]),
+                if (date != todayYmd()) Text(dateBn(date), style: hs(12, w: w6, color: HC.blue, num: true)),
+              ]),
+              children: [
+                if (banner != null) Padding(padding: const EdgeInsets.only(bottom: 10), child: DBanner(banner, returned: returned, muted: trip == null)),
+                if (_stale) const Padding(padding: EdgeInsets.only(bottom: 8), child: OfflineBanner()),
+                if (stops.isEmpty)
+                  HEmpty(trip == null ? 'কোনো ট্রিপ নেই' : 'এই ট্রিপে কোনো অর্ডার নেই', body: 'পার্টনার ট্রিপ দিলে এখানে দোকানগুলো আসবে।')
+                else
+                  for (var i = 0; i < stops.length; i++)
+                    Container(
+                      decoration: BoxDecoration(border: i == 0 ? null : const Border(top: BorderSide(color: HC.line))),
+                      child: _row(stops[i], i + 1, pend.contains('${stops[i]['id']}'), editable),
+                    ),
+              ],
+            ),
+          ),
+        ]);
       },
     );
   }
 
+  static const _green = Color(0xFF12805C);
+  static const _amber = Color(0xFFF59E0B);
+
   Widget _row(Map<String, dynamic> s, int number, bool queued, bool editable) {
     final st = '${s['status']}';
-    final dot = stopDot(s, number);
     final pending = st == 'Pending';
     final note = '${s['cancel_reason'] ?? ''}';
     final dist = _dist(s);
@@ -332,37 +344,90 @@ class _DeliveryPageState extends State<DeliveryPage> {
         ? note
         : [
             if ('${s['address'] ?? ''}'.isNotEmpty) '${s['address']}',
-            if (dist != null) (dist < 1000 ? '${bn(dist.round())} মি' : '${bn((dist / 1000).toStringAsFixed(1))} কিমি'),
+            if (dist != null && pending) (dist < 1000 ? '${bn(dist.round())} মি' : '${bn((dist / 1000).toStringAsFixed(1))} কিমি'),
             tk(pending ? stopBill(s) : stopCash(s)),
           ].join(' · ');
     final (chipText, chipBg, chipFg) = queued
         ? ('সিঙ্ক বাকি', HC.chip, HC.ink2)
         : switch (st) {
-            'Delivered' => ('✓ দেওয়া', HC.soft, HC.blue),
-            'Partial' => ('আংশিক', HC.redSoft, HC.red),
-            'Due' => ('বাকি ${tk(s['due_amount'])}', HC.redSoft, HC.red),
-            'Cancelled' => ('বাতিল', HC.chip, HC.muted),
+            'Delivered' => ('✓ দেওয়া', const Color(0xFFE7F6EE), _green),
+            'Partial' => ('আংশিক', const Color(0xFFFFF4E5), const Color(0xFFA35A00)),
+            'Due' => ('বাকি ${tk(s['due_amount'])}', const Color(0xFFFFF4E5), const Color(0xFFA35A00)),
+            'Cancelled' => ('বাতিল', const Color(0xFFFFE9E6), HC.red),
             _ => ('', HC.chip, HC.ink),
           };
     return InkWell(
       onTap: () => _open(s),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 11),
-        child: Row(children: [
-          NumDot(dot.text, bg: dot.bg, fg: dot.fg, size: 36),
-          const SizedBox(width: 12),
-          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text('${s['retailer_name']}', maxLines: 1, overflow: TextOverflow.ellipsis, style: hs(14.5, w: w6)),
-            Text(sub, maxLines: 1, overflow: TextOverflow.ellipsis, style: hs(12, color: HC.muted, num: true)),
-          ])),
-          const SizedBox(width: 8),
-          if (pending && !queued)
-            HBtn('দিন', expand: false, height: 36, radius: 12, fontSize: 13, onTap: editable ? () => _open(s) : null)
-          else
-            HChip(chipText, bg: chipBg, fg: chipFg, size: 11),
-        ]),
+      child: Opacity(
+        opacity: st == 'Delivered' ? .65 : 1,
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 56),
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          child: Row(children: [
+            Container(
+              width: 30, height: 30, alignment: Alignment.center,
+              decoration: BoxDecoration(shape: BoxShape.circle, color: pending ? HC.soft : HC.bg),
+              child: Text(bn(number), style: hs(13, w: w7, color: pending ? HC.blue : HC.muted, num: true, h: 1)),
+            ),
+            const SizedBox(width: 12),
+            Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('${s['retailer_name']}', maxLines: 1, overflow: TextOverflow.ellipsis, style: hs(15, w: w6)),
+              Text(sub, maxLines: 1, overflow: TextOverflow.ellipsis, style: hs(12, color: HC.muted, num: true)),
+            ])),
+            const SizedBox(width: 8),
+            if (pending && !queued)
+              GestureDetector(
+                onTap: editable ? () => _open(s) : null,
+                child: Container(
+                  height: 36, padding: const EdgeInsets.symmetric(horizontal: 14), alignment: Alignment.center,
+                  decoration: BoxDecoration(color: editable ? HC.blue : HC.faint, borderRadius: BorderRadius.circular(12)),
+                  child: Text('দিন', style: hs(13, w: w7, color: Colors.white)),
+                ),
+              )
+            else
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+                decoration: BoxDecoration(color: chipBg, borderRadius: BorderRadius.circular(999)),
+                child: Text(chipText, style: hs(12, w: w7, color: chipFg, num: true)),
+              ),
+          ]),
+        ),
       ),
     );
+  }
+
+  /// Map pin (design DM2): white pill with a status badge + shop name, a stem and a dot.
+  Widget _pin(Map<String, dynamic> s, int number, bool next) {
+    final st = '${s['status']}';
+    final (badge, color) = switch (st) {
+      'Delivered' => ('✓', _green),
+      'Due' || 'Partial' => ('!', _amber),
+      'Cancelled' => ('×', HC.red),
+      _ => (bn(number), HC.blue),
+    };
+    return Column(mainAxisSize: MainAxisSize.min, children: [
+      Container(
+        padding: const EdgeInsets.fromLTRB(4, 4, 10, 4),
+        decoration: BoxDecoration(
+          color: next ? HC.blue : Colors.white, borderRadius: BorderRadius.circular(999),
+          boxShadow: const [BoxShadow(color: Color(0x380A1640), blurRadius: 16, offset: Offset(0, 6))],
+        ),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          Container(
+            width: 22, height: 22, alignment: Alignment.center,
+            decoration: BoxDecoration(shape: BoxShape.circle, color: next ? Colors.white : color),
+            child: Text(badge, style: hs(11, w: w8, color: next ? HC.blue : Colors.white, h: 1)),
+          ),
+          const SizedBox(width: 6),
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 110),
+            child: Text('${s['retailer_name']}', maxLines: 1, overflow: TextOverflow.ellipsis, style: hs(12, w: w7, color: next ? Colors.white : HC.ink, h: 1.1)),
+          ),
+        ]),
+      ),
+      Container(width: 2, height: 10, color: next ? HC.blue : color),
+      Container(width: 10, height: 10, decoration: BoxDecoration(shape: BoxShape.circle, color: next ? HC.blue : color, border: Border.all(color: Colors.white, width: 2))),
+    ]);
   }
 
   Widget _buildMap(List<Map<String, dynamic>> stops) {
@@ -390,17 +455,11 @@ class _DeliveryPageState extends State<DeliveryPage> {
             for (var i = 0; i < stops.length; i++)
               if (num0(stops[i]['lat']) != 0)
                 Marker(
-                  point: LatLng(num0(stops[i]['lat']), num0(stops[i]['lng'])), width: 34, height: 34,
+                  point: LatLng(num0(stops[i]['lat']), num0(stops[i]['lng'])), width: 170, height: 56,
+                  alignment: Alignment.topCenter,
                   child: GestureDetector(
                     onTap: () => _open(stops[i]),
-                    child: Builder(builder: (_) {
-                      final dot = stopDot(stops[i], i + 1);
-                      return Container(
-                        decoration: BoxDecoration(color: dot.bg, shape: BoxShape.circle, border: Border.all(color: Colors.white, width: 2.5), boxShadow: HC.liftSm),
-                        alignment: Alignment.center,
-                        child: Text(dot.text, style: hs(13, w: w8, color: dot.fg, h: 1)),
-                      );
-                    }),
+                    child: _pin(stops[i], i + 1, identical(stops[i], stops.firstWhere((x) => x['status'] == 'Pending', orElse: () => const {}))),
                   ),
                 ),
           ]),
