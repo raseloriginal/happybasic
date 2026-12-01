@@ -28,8 +28,8 @@ final class CompanyLedgerController extends PartnerController
         }
 
         return $this->view('partner.company-ledger', [
-            'title' => 'কোম্পানি খাতা',
-            'activeNav' => 'company-ledger',
+            'title' => 'লেজার স্টেটমেন্ট',
+            'activeNav' => 'bank',
             'summary' => $summary,
             'companyId' => $statement !== null ? $companyId : null,
             'from' => $from,
@@ -46,8 +46,14 @@ final class CompanyLedgerController extends PartnerController
                 'type' => 'required|in:payment,adjustment',
                 'side' => 'nullable|in:debit,credit',
                 'amount' => 'required|numeric',
-                'note' => 'nullable|string|max:255',
+                'note' => 'nullable|string|max:200',
+                'lot_id' => 'nullable|integer',
+                'method' => 'nullable|in:bank,bkash,cash',
             ]);
+            $note = trim((string) ($data['note'] ?? ''));
+            if (!empty($data['method'])) {
+                $note = CompanyLedger::METHODS[$data['method']] . ($note !== '' ? ' · ' . $note : '');
+            }
             $date = $this->dateInput($request, 'date');
             if ($date > date('Y-m-d')) {
                 throw new HttpError('তারিখ ভবিষ্যতের হতে পারবে না।', 422, ['date' => ['ভবিষ্যতের তারিখ।']]);
@@ -58,7 +64,8 @@ final class CompanyLedgerController extends PartnerController
                 'side' => (string) ($data['side'] ?? 'credit'),
                 'amount' => round((float) $data['amount'], 2),
                 'date' => $date,
-                'note' => $data['note'] ?: null,
+                'note' => $note !== '' ? $note : null,
+                'lot_id' => !empty($data['lot_id']) ? (int) $data['lot_id'] : null,
             ]);
             $this->log('Created', 'Company Ledger', "Partner recorded a {$data['type']} of ৳{$data['amount']}");
 

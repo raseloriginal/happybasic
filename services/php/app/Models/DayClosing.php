@@ -393,6 +393,15 @@ final class DayClosing
         $expenseTotal = round($expenseTotal, 2);
         $platformFeeTotal = round($platformFeeTotal, 2);
         $fifoCostTotal = round($fifoCostTotal, 2);
+        // Warehouse ready sales: cash the partner took at the godown counts as both expected and received
+        $warehouse = $db->fetch(
+            'SELECT COUNT(*) AS n, COALESCE(SUM(total), 0) AS total, COALESCE(SUM(paid), 0) AS paid, COALESCE(SUM(due), 0) AS due
+             FROM ready_sales WHERE partner_id = ? AND sale_date = ?',
+            [$partnerId, $date]
+        );
+        $warehouse = ['count' => (int) $warehouse['n'], 'total' => round((float) $warehouse['total'], 2), 'paid' => round((float) $warehouse['paid'], 2), 'due' => round((float) $warehouse['due'], 2)];
+        $expectedCashTotal += $warehouse['paid'];
+        $receivedCashTotal += $warehouse['paid'];
         $expectedCashTotal = round($expectedCashTotal, 2);
         $receivedCashTotal = round($receivedCashTotal, 2);
         $unsubmittedCash = round($unsubmittedCash, 2);
@@ -496,6 +505,7 @@ final class DayClosing
                 'delivered_base' => $deliveredBase,
                 'notes' => $notesList,
             ],
+            'warehouse' => $warehouse,
             'trips' => $trips,
             'sr_oc' => $srRows,
             'pnl' => [
@@ -586,5 +596,78 @@ final class DayClosing
         }
 
         return $out;
+    }
+
+    public const GAP_FIXES = ['dm' => 'DM-এর নামে লেখা হয়েছে', 'loss' => 'খরচ হিসেবে লেখা হয়েছে', 'baki' => 'আগের বাকি থেকে এসেছে', 'adv' => 'দোকানের অগ্রিম', 'none' => ''];
+
+    /** @return array<string, mixed>|null the lock row of that day */
+    public static function lock(int $partnerId, string $date): ?array
+    {
+        return self::db()->fetch('SELECT * FROM day_closings WHERE partner_id = ? AND close_date = ?', [$partnerId, $date]);
+    }
+
+    /**
+     * Closes the day. Needs every trip of the day settled. A short gap must be written to the DM
+     * (one "short" row per DM in their wage ledger) or counted as a loss; an excess gap gets a reason.
+     */
+    public static function close(int $partnerId, string $date, string $fix, int $userId): void
+    {
+        if (!isset(self::GAP_FIXES[$fix])) {
+            throw new \App\Support\HttpError('গরমিলের একটা সমাধান বাছুন।', 422);
+        }
+        if ($date > date('Y-m-d')) {
+            throw new \App\Support\HttpError('ভবিষ্যতের দিন বন্ধ করা যায় না।', 422);
+        }
+        $c = self::forDate($partnerId, $date);
+        $cnt = $c['counts'];
+        if ($cnt['trips'] === 0) {
+            throw new \App\Support\HttpError('এই দিনে কোনো ট্রিপ নেই।', 422);
+        }
+        if ($cnt['in_review'] > 0 || $cnt['dispatched'] > 0 || $cnt['pending_trips'] > 0) {
+            throw new \App\Support\HttpError('আগে এই দিনের সব ভ্যানের হিসাব কনফার্ম করুন।', 422);
+        }
+        $gap = round((float) $c['cash']['diff'], 2);
+        $allowed = $gap < -0.004 ? ['dm', 'loss'] : ($gap > 0.004 ? ['baki', 'adv'] : ['none']);
+        if (!in_array($fix, $allowed, true)) {
+            throw new \App\Support\HttpError('এই গরমিলের জন্য এই সমাধান চলে না।', 422);
+        }
+
+        self::db()->transaction(static function (Database $db) use ($partnerId, $date, $fix, $gap, $c, $userId): void {
+            if ($db->fetch('SELECT id FROM day_closings WHERE partner_id = ? AND close_date = ? FOR UPDATE', [$partnerId, $date]) !== null) {
+                throw new \App\Support\HttpError('এই দিন আগেই বন্ধ হয়েছে।', 422);
+            }
+            $refs = [];
+            if ($fix === 'dm') {
+                foreach ($c['trips'] as $t) {
+                    if ($t['cash_diff'] !== null && $t['cash_diff'] < -0.004) {
+                        $dsr = $db->fetch('SELECT dsr_id FROM trips WHERE id = ? AND partner_id = ?', [$t['id'], $partnerId]);
+                        $db->execute(
+                            "INSERT INTO dsr_adjustments (partner_id, dsr_id, kind, amount, adj_date, note, created_by) VALUES (?, ?, 'short', ?, ?, ?, ?)",
+                            [$partnerId, $dsr['dsr_id'], round(abs((float) $t['cash_diff']), 2), $date, 'ডে-ক্লোজিং গরমিল · ' . $t['code'], $userId]
+                        );
+                        $refs[] = (int) $db->lastInsertId();
+                    }
+                }
+            }
+            $db->execute(
+                'INSERT INTO day_closings (partner_id, close_date, gap_amount, gap_fix, fix_refs, closed_by) VALUES (?, ?, ?, ?, ?, ?)',
+                [$partnerId, $date, $gap, $fix, $refs !== [] ? implode(',', $refs) : null, $userId]
+            );
+        });
+    }
+
+    /** Opens a closed day again; the DM "short" rows it created are removed. */
+    public static function reopen(int $partnerId, string $date): void
+    {
+        self::db()->transaction(static function (Database $db) use ($partnerId, $date): void {
+            $row = $db->fetch('SELECT * FROM day_closings WHERE partner_id = ? AND close_date = ? FOR UPDATE', [$partnerId, $date]);
+            if ($row === null) {
+                throw new \App\Support\HttpError('এই দিন বন্ধ করা হয়নি।', 422);
+            }
+            foreach (array_filter(array_map('intval', explode(',', (string) $row['fix_refs']))) as $id) {
+                $db->execute('DELETE FROM dsr_adjustments WHERE id = ? AND partner_id = ?', [$id, $partnerId]);
+            }
+            $db->execute('DELETE FROM day_closings WHERE id = ?', [$row['id']]);
+        });
     }
 }

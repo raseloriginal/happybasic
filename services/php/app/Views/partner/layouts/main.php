@@ -1,19 +1,36 @@
 <?php
-$navItems = [
-    ['key' => 'dashboard',      'label' => 'ড্যাশবোর্ড',       'path' => '/partner/dashboard',      'icon' => '<rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/>'],
-    ['key' => 'trips',          'label' => 'ট্রিপ',            'path' => '/partner/trips',          'icon' => '<rect x="1" y="3" width="15" height="13" rx="1.5"/><path d="M16 8h4l3 3v5h-7V8z"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/>'],
-    ['key' => 'settlements',    'label' => 'ট্রিপ সেটেলমেন্ট',  'path' => '/partner/settlements',    'icon' => '<path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/>'],
-    ['key' => 'day-closing',    'label' => 'ডে ক্লোজিং',        'path' => '/partner/day-closing',    'icon' => '<path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/><rect x="9" y="3" width="6" height="4" rx="1"/><path d="m9 14 2 2 4-4"/>'],
-    ['key' => 'lots',           'label' => 'লট ও স্টক',        'path' => '/partner/lots',           'icon' => '<path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5M12 22V12"/>'],
-    ['key' => 'products',       'label' => 'পণ্য',             'path' => '/partner/products',       'icon' => '<path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z"/><path d="M3 6h18"/><path d="M16 10a4 4 0 0 1-8 0"/>'],
-    ['key' => 'company-ledger', 'label' => 'কোম্পানি খাতা',    'path' => '/partner/company-ledger', 'icon' => '<path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/>'],
-    ['key' => 'orders',         'label' => 'অর্ডার',           'path' => '/partner/orders',         'icon' => '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M16 13H8M16 17H8M10 9H8"/>'],
-    ['key' => 'live', 'label' => 'লাইভ লোকেশন', 'path' => '/partner/live', 'icon' => '<path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/>'],
-    ['key' => 'dues', 'label' => 'বাকি', 'path' => '/partner/dues', 'icon' => '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>'],
-    ['key' => 'dsr-monitor',    'label' => 'ডেলিভারি ম্যান হিসাব', 'path' => '/partner/dsr-monitor',    'icon' => '<path d="M3 3v18h18"/><path d="m7 15 4-4 3 3 5-6"/>'],
-    ['key' => 'attendance',     'label' => 'হাজিরা ও QR',      'path' => '/partner/attendance',     'icon' => '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3zM20 14v.01M14 20v.01M20 20h-3v-3"/>'],
-    ['key' => 'delivery-men',   'label' => 'ডেলিভারিম্যান (DSR)', 'path' => '/partner/delivery-men',   'icon' => '<circle cx="12" cy="7" r="4"/><path d="M5.5 21a6.5 6.5 0 0 1 13 0"/>'],
+use App\Models\PartnerNav;
+use App\Support\Bn;
+
+$nav = PartnerNav::state((int) ($currentPartner['id'] ?? 0));
+$navMemo = ['key' => 'orders', 'label' => 'মেমো', 'path' => '/partner/orders', 'icon' => '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M16 13H8M16 17H8M10 9H8"/>'];
+$navGroups = [
+    'মাল' => [
+        ['key' => 'ready-sell', 'label' => 'রেডি সেল (গুদাম বিক্রি)', 'path' => '/partner/ready-sell', 'icon' => '<path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/><path d="M3 6h18M16 10a4 4 0 0 1-8 0"/>'],
+        ['key' => 'stock', 'label' => 'স্টক', 'path' => '/partner/stock', 'icon' => '<path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5M12 22V12"/>'],
+        ['key' => 'products', 'label' => 'পণ্য', 'path' => '/partner/products', 'icon' => '<path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z"/><path d="M3 6h18"/><path d="M16 10a4 4 0 0 1-8 0"/>'],
+        ['key' => 'lots', 'label' => 'লট (মাল আসা)', 'path' => '/partner/lots', 'icon' => '<rect x="1" y="3" width="15" height="13" rx="1.5"/><path d="M16 8h4l3 3v5h-7V8z"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/>'],
+        ['key' => 'damage', 'label' => 'ড্যামেজ', 'path' => '/partner/damage', 'badge' => $nav['damage'], 'icon' => '<path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4M12 17h.01"/>'],
+    ],
+    'টাকা' => [
+        ['key' => 'bank', 'label' => 'ব্যাংক জমা', 'path' => '/partner/bank', 'icon' => '<path d="M19 7V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-3"/><path d="M15 12h6v4h-6a2 2 0 0 1 0-4z"/>'],
+        ['key' => 'dues', 'label' => 'বাকি', 'path' => '/partner/dues', 'badge' => $nav['dues'], 'icon' => '<circle cx="12" cy="7" r="4"/><path d="M5.5 21a6.5 6.5 0 0 1 13 0"/>'],
+    ],
+    'মানুষ ও সেটিংস' => [
+        ['key' => 'delivery-men', 'label' => 'ডেলিভারি ম্যান', 'path' => '/partner/delivery-men', 'icon' => '<rect x="1" y="3" width="15" height="13" rx="1.5"/><path d="M16 8h4l3 3v5h-7V8z"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/>'],
+        ['key' => 'settings', 'label' => 'সেটিংস', 'path' => '/partner/settings', 'icon' => '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>'],
+    ],
 ];
+$vanLeft = $nav['trips'] - $nav['dispatched'];
+$navSteps = [
+    ['key' => 'trips', 'when' => 'সকাল', 'label' => 'আউট ফর ডেলিভারি', 'path' => '/partner/trips', 'bad' => false,
+     'sub' => $nav['trips'] === 0 ? 'মাল তুলে ভ্যান রওনা' : ($vanLeft > 0 ? Bn::digits($vanLeft) . 'টি ভ্যান রওনা বাকি' : Bn::digits($nav['dispatched']) . 'টি ভ্যান রওনা হয়েছে')],
+    ['key' => 'settlements', 'when' => 'সন্ধ্যা', 'label' => 'ভ্যানের হিসাব', 'path' => '/partner/settlements', 'bad' => $nav['unsettled'] > 0,
+     'sub' => $nav['unsettled'] > 0 ? Bn::digits($nav['unsettled']) . 'টি ভ্যান ফেরা বাকি' : 'ভ্যান ফিরলে হিসাব মেলান'],
+    ['key' => 'day-closing', 'when' => 'রাত', 'label' => 'ডে-ক্লোজিং', 'path' => '/partner/day-closing', 'bad' => false, 'sub' => 'সব মিলিয়ে দিন বন্ধ'],
+];
+$navIcon = static fn(string $paths): string => '<svg class="nav-ico" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' . $paths . '</svg>';
+$navOn = static fn(string $key): string => ($activeNav ?? '') === $key ? ' is-active' : '';
 ?>
 <!DOCTYPE html>
 <html lang="bn">
@@ -23,6 +40,9 @@ $navItems = [
     <?= csrf_meta() ?>
     <title><?= e($title ?? 'ড্যাশবোর্ড') ?> — <?= e(config('app.name', 'HappyBasic')) ?> পার্টনার</title>
     <link rel="icon" type="image/jpeg" href="<?= e(asset('images/logo.jpg')) ?>">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+Bengali:wght@400;500;600;700;800&family=Inter:wght@500;600;700&display=swap">
     <link rel="stylesheet" href="<?= e(asset('partner/css/partner.css')) ?>">
     <noscript><style>#appBootLoader{display:none!important;}</style></noscript>
 </head>
@@ -44,8 +64,8 @@ $navItems = [
             <a href="<?= e(url('/partner/dashboard')) ?>" class="brand-link">
                 <span class="brand-mark" aria-hidden="true"><img src="<?= e(asset('images/logo.jpg')) ?>" alt="<?= e(config('app.name', 'HappyBasic')) ?>"></span>
                 <span class="brand-text">
-                    <strong><?= e(config('app.name', 'HappyBasic')) ?></strong>
-                    <small>পার্টনার প্যানেল</small>
+                    <strong><?= e($currentPartner['name'] ?? config('app.name', 'HappyBasic')) ?></strong>
+                    <small class="brand-chip">PARTNER</small>
                 </span>
             </a>
             <button type="button" class="icon-btn mobile-only" data-sidebar-close aria-label="মেনু বন্ধ করুন">
@@ -53,13 +73,38 @@ $navItems = [
             </button>
         </div>
 
-        <nav class="sidebar-nav" aria-label="পার্টনার নেভিগেশন">
-            <span class="nav-label">অপারেশনস</span>
-            <?php foreach ($navItems as $item): ?>
-                <a href="<?= e(url($item['path'])) ?>" class="nav-item <?= ($activeNav ?? '') === $item['key'] ? 'is-active' : '' ?>" data-nav-key="<?= e($item['key']) ?>">
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><?= $item['icon'] ?></svg>
-                    <span><?= e($item['label']) ?></span>
+        <nav class="sidebar-nav" aria-label="প্রধান মেনু">
+            <span class="nav-label">এখন</span>
+            <a href="<?= e(url($navMemo['path'])) ?>" class="nav-item<?= $navOn('orders') ?>" data-nav-key="orders">
+                <?= $navIcon($navMemo['icon']) ?>
+                <span class="nav-text"><?= e($navMemo['label']) ?></span>
+            </a>
+
+            <span class="nav-steps-head">দিনের কাজ · ধাপে ধাপে<em><?= Bn::digits($nav['step']) ?>/৩</em></span>
+            <span class="nav-steps-bar"><i style="width: <?= round($nav['step'] / 3 * 100) ?>%"></i></span>
+            <?php foreach ($navSteps as $i => $st): $n = $i + 1; ?>
+                <a href="<?= e(url($st['path'])) ?>" class="nav-item nav-step<?= $navOn($st['key']) ?>" data-nav-key="<?= e($st['key']) ?>">
+                    <span class="nav-step-rail">
+                        <i class="nav-step-dot<?= $n < $nav['step'] ? ' is-done' : ($n === $nav['step'] ? ' is-run' : '') ?>"><?= $n < $nav['step'] ? '✓' : Bn::digits($n) ?></i>
+                        <?php if ($n < 3): ?><i class="nav-step-line"></i><?php endif; ?>
+                    </span>
+                    <span class="nav-step-body">
+                        <small><?= e($st['when']) ?></small>
+                        <b><?= e($st['label']) ?></b>
+                        <u class="<?= $st['bad'] ? 'is-bad' : '' ?>"><?= e($st['sub']) ?></u>
+                    </span>
                 </a>
+            <?php endforeach; ?>
+
+            <?php foreach ($navGroups as $group => $items): ?>
+                <span class="nav-label"><?= e($group) ?></span>
+                <?php foreach ($items as $item): ?>
+                    <a href="<?= e(url($item['path'])) ?>" class="nav-item<?= $navOn($item['key']) ?>" data-nav-key="<?= e($item['key']) ?>">
+                        <?= $navIcon($item['icon']) ?>
+                        <span class="nav-text"><?= e($item['label']) ?></span>
+                        <?php if (!empty($item['badge'])): ?><span class="nav-badge"><?= Bn::digits((int) $item['badge']) ?></span><?php endif; ?>
+                    </a>
+                <?php endforeach; ?>
             <?php endforeach; ?>
         </nav>
 
@@ -104,7 +149,7 @@ $navItems = [
 <div class="toast-stack" id="toastStack" aria-live="polite"></div>
 
 <script src="<?= e(asset('partner/js/partner.js')) ?>"></script>
-<?php foreach (['trips', 'settlements', 'products', 'lots', 'delivery-men', 'orders-ledger', 'attendance', 'dsr-monitor', 'dues', 'live'] as $pageJs): ?>
+<?php foreach (['trips', 'settlements', 'products', 'lots', 'delivery-men', 'orders-ledger', 'attendance', 'dsr-monitor', 'dues', 'live', 'stock', 'bank', 'day-closing', 'settings', 'ready-sell'] as $pageJs): ?>
 <script src="<?= e(asset("partner/js/pages/{$pageJs}.js")) ?>"></script>
 <?php endforeach; ?>
 </body>

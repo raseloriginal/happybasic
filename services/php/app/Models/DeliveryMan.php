@@ -43,6 +43,7 @@ final class DeliveryMan
             'daily_wage' => (float) $r['daily_wage'],
             'photo' => !empty($r['photo_path']) ? url((string) $r['photo_path']) : null,
             'status' => Format::status($r['status']),
+            'status_key' => $r['status'],
             'trips' => (int) ($r['trips'] ?? 0),
             'open_trips' => (int) ($r['open_trips'] ?? 0),
         ];

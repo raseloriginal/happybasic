@@ -53,6 +53,17 @@ final class ProductController extends PartnerController
         });
     }
 
+    /** চালু / বন্ধ: a switched-off product is hidden from the SR order list. */
+    public function toggle(int $id): Response
+    {
+        return $this->action(function () use ($id): array {
+            $row = Product::findOrFail($this->partnerId(), $id);
+            $p = Product::present(Product::setStatus($this->partnerId(), $id, $row['status'] === 'active' ? 'inactive' : 'active'));
+            $this->log('Updated', 'Product', "Partner switched product \"{$p['name']}\" " . ($row['status'] === 'active' ? 'off' : 'on'));
+            return ['message' => "\"{$p['name']}\" " . ($row['status'] === 'active' ? 'বন্ধ করা হয়েছে।' : 'চালু করা হয়েছে।'), 'product' => $p];
+        });
+    }
+
     public function destroy(int $id): Response
     {
         return $this->action(function () use ($id): array {
@@ -72,7 +83,8 @@ final class ProductController extends PartnerController
             'category_id' => 'required|integer',
             'unit_type' => 'required|string|max:30',
             'quantity_per_unit' => 'required|integer',
-            'profit_margin' => 'required|numeric',
+            'buy_price' => 'nullable|numeric',
+            'sell_price' => 'required|numeric',
             'mrp' => 'nullable|numeric',
         ], ['company_id.required' => 'অনুগ্রহ করে কোম্পানি নির্বাচন করুন।', 'category_id.required' => 'অনুগ্রহ করে ক্যাটাগরি নির্বাচন করুন।']);
 
@@ -80,9 +92,13 @@ final class ProductController extends PartnerController
         if ($qpu < 1 || $qpu > 100000) {
             throw new HttpError('প্রতি ইউনিটে পিস সংখ্যা কমপক্ষে ১ হতে হবে।', 422, ['quantity_per_unit' => ['কমপক্ষে ১ হতে হবে।']]);
         }
-        $margin = (float) $data['profit_margin'];
-        if ($margin < 0 || $margin > 999) {
-            throw new HttpError('ডিলার মার্জিন ০ থেকে ৯৯৯%-এর মধ্যে হতে হবে।', 422, ['profit_margin' => ['সঠিক মার্জিন দিন।']]);
+        $buy = round((float) ($data['buy_price'] ?? 0), 4);
+        $sell = round((float) $data['sell_price'], 2);
+        if ($sell <= 0 || $sell > 9999999) {
+            throw new HttpError('বিক্রি দর সঠিক দিন (প্রতি পিস)।', 422, ['sell_price' => ['সঠিক দর দিন।']]);
+        }
+        if ($buy < 0 || $buy > 9999999) {
+            throw new HttpError('কেনা দর সঠিক দিন (প্রতি পিস)।', 422, ['buy_price' => ['সঠিক দর দিন।']]);
         }
 
         $mrp = ($data['mrp'] ?? '') === '' || $data['mrp'] === null ? null : round((float) $data['mrp'], 2);
@@ -97,7 +113,8 @@ final class ProductController extends PartnerController
             'category_id' => (int) $data['category_id'],
             'unit_type' => (string) $data['unit_type'],
             'qty_per_unit' => $qpu,
-            'dealer_margin' => round($margin, 2),
+            'buy_price' => $buy,
+            'sell_price' => $sell,
             'mrp' => $mrp,
         ];
     }

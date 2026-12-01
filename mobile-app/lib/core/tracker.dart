@@ -118,6 +118,7 @@ class Tracker extends ChangeNotifier {
     last = p;
     if (p.isMocked) return; // fake-GPS apps are ignored
     _updateFix(p);
+    if (p.accuracy > 60) return; // Wi-Fi/cell guess: would make the partner's trail jump
     // The server trail keeps its old density (a point at most every 20 s and 20 m), also at the live rate.
     final prev = _sent;
     if (prev != null &&
@@ -140,9 +141,9 @@ class Tracker extends ChangeNotifier {
   }
 
   void _updateFix(Position p) {
-    final f = _filter.push(lat: p.latitude, lng: p.longitude, accuracy: p.accuracy, speed: p.speed, timeMs: p.timestamp.millisecondsSinceEpoch);
+    final f = _filter.push(lat: p.latitude, lng: p.longitude, accuracy: p.accuracy, speed: p.speed, speedAccuracy: p.speedAccuracy, timeMs: p.timestamp.millisecondsSinceEpoch);
     if (f == null) return;
-    fix.value = (lat: f.lat, lng: f.lng, accuracy: f.accuracy, heading: p.speed > 0.8 && p.heading >= 0 ? p.heading : null);
+    fix.value = (lat: f.lat, lng: f.lng, accuracy: f.accuracy, heading: GeoFilter.moving(p.speed, p.speedAccuracy) && p.heading >= 0 ? p.heading : null);
   }
 
   Future<void> flush() async {
@@ -179,15 +180,41 @@ class Tracker extends ChangeNotifier {
     await LocalStore.deleteJson(_bufferKey);
   }
 
-  /// One-off position for forms (new shop, attendance, ready sale).
+  /// One-off position for forms (new shop, attendance, ready sale): the most precise real fix within ~15 s.
+  /// Fake-GPS (mock) fixes are never returned.
   static Future<Position?> currentOnce() async {
     if (!await instance.ensurePermission()) return null;
-    try {
-      return await Geolocator.getCurrentPosition(
-        locationSettings: const LocationSettings(accuracy: LocationAccuracy.high, timeLimit: Duration(seconds: 15)),
-      );
-    } catch (_) {
-      return Geolocator.getLastKnownPosition();
+    bool good(Position? p, int maxAgeS) =>
+        p != null && !p.isMocked && DateTime.now().difference(p.timestamp).inSeconds <= maxAgeS;
+    final live = instance.last;
+    if (good(live, 5) && live!.accuracy <= 20) return live;
+    Position? best;
+    var mocked = false;
+    final until = DateTime.now().add(const Duration(seconds: 15));
+    for (var i = 0; i < 4 && DateTime.now().isBefore(until); i++) {
+      try {
+        final p = await Geolocator.getCurrentPosition(
+          locationSettings: AndroidSettings(accuracy: LocationAccuracy.bestForNavigation, timeLimit: until.difference(DateTime.now())),
+        );
+        if (p.isMocked) {
+          mocked = true;
+          continue;
+        }
+        if (best == null || p.accuracy < best.accuracy) best = p;
+        if (p.accuracy <= 20) break;
+      } catch (_) {
+        break;
+      }
     }
+    if (best == null && good(live, 120)) best = live;
+    if (best == null) {
+      final k = await Geolocator.getLastKnownPosition();
+      if (good(k, 120)) best = k;
+    }
+    if (best == null && mocked) {
+      instance.problem = 'ফেক লোকেশন অ্যাপ বন্ধ করুন, আসল লোকেশন লাগবে।';
+      instance.notifyListeners();
+    }
+    return best;
   }
 }

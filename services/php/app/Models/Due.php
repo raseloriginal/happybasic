@@ -61,11 +61,11 @@ final class Due
         $set = self::settings($partnerId);
         $rows = $db->fetchAll(
             "SELECT o.id, o.order_code, o.order_date, o.delivered_at, o.retailer_id, o.retailer_name_snapshot, o.delivered_sr_total,
-                    o.paid_amount, o.due_amount, t.trip_code, t.trip_date, t.status AS trip_status, dm.name AS dsr, s.name AS sr,
+                    o.paid_amount, o.due_amount, t.trip_code, t.trip_date, IF(o.trip_id IS NULL, 'settled', t.status) AS trip_status, dm.name AS dsr, s.name AS sr,
                     r.phone, a.amount AS approved_amount, l.amount AS shop_limit
              FROM orders o
-             JOIN trips t ON t.id = o.trip_id
-             JOIN delivery_men dm ON dm.id = t.dsr_id
+             LEFT JOIN trips t ON t.id = o.trip_id
+             LEFT JOIN delivery_men dm ON dm.id = t.dsr_id
              LEFT JOIN salesmen s ON s.id = o.sr_id
              LEFT JOIN retailers r ON r.id = o.retailer_id
              LEFT JOIN due_approvals a ON a.order_id = o.id
@@ -125,7 +125,7 @@ final class Due
             }
             $approved = $r['approved_amount'] !== null && abs((float) $r['approved_amount'] - (float) $r['due_amount']) < 0.005;
             $shopTotal[$rid] = round(($shopTotal[$rid] ?? 0) + max(0.0, $remaining), 2);
-            $date = substr((string) ($r['delivered_at'] ?? $r['trip_date']), 0, 10);
+            $date = substr((string) ($r['delivered_at'] ?? $r['trip_date'] ?? $r['order_date']), 0, 10);
             $out[] = [
                 'id' => $id,
                 'code' => $r['order_code'],
@@ -134,9 +134,9 @@ final class Due
                 'retailer_id' => $rid,
                 'retailer' => $r['retailer_name_snapshot'],
                 'phone' => $r['phone'],
-                'dsr' => $r['dsr'],
+                'dsr' => $r['dsr'] ?? 'গুদাম',
                 'sr' => $r['sr'],
-                'trip' => $r['trip_code'],
+                'trip' => $r['trip_code'] ?? 'রেডি সেল',
                 'settled' => $r['trip_status'] === 'settled',
                 'bill' => (float) $r['delivered_sr_total'],
                 'paid' => (float) $r['paid_amount'],
@@ -258,6 +258,97 @@ final class Due
         });
     }
 
+    public const PAY_METHODS = ['cash' => 'নগদ', 'bkash' => 'বিকাশ', 'nagad' => 'নগদ (Nagad)'];
+
+    /**
+     * Shop pays an amount: it clears the oldest approved, settled memo first, then the next.
+     * Memos still waiting for approval or settlement are skipped (they cannot take money yet).
+     */
+    public static function collectShop(int $partnerId, int $retailerId, float $amount, string $method, int $userId): array
+    {
+        if (!isset(self::PAY_METHODS[$method])) {
+            throw new HttpError('কীভাবে টাকা দিল বাছুন।', 422);
+        }
+        $amount = round($amount, 2);
+        if ($amount <= 0) {
+            throw new HttpError('টাকার পরিমাণ লিখুন।', 422, ['amount' => ['পরিমাণ লিখুন।']]);
+        }
+
+        return self::db()->transaction(static function (Database $db) use ($partnerId, $retailerId, $amount, $method, $userId): array {
+            if ($db->fetch('SELECT id FROM retailers WHERE id = ? FOR UPDATE', [$retailerId]) === null) {
+                throw new HttpError('দোকান পাওয়া যায়নি।', 404);
+            }
+            $open = array_values(array_filter(self::all($partnerId), static fn(array $r): bool => $r['retailer_id'] === $retailerId
+                && $r['state'] === 'approved' && $r['settled'] && $r['remaining'] > 0.004));
+            $can = round(array_sum(array_column($open, 'remaining')), 2);
+            if ($amount - $can > 0.004) {
+                throw new HttpError('এই দোকান থেকে এখন সর্বোচ্চ ৳ ' . number_format($can, 2) . ' নেওয়া যায়। বাকিটা অনুমোদন বা ভ্যানের হিসাবের অপেক্ষায়।', 422);
+            }
+            $left = $amount;
+            $paid = [];
+            foreach ($open as $row) {
+                if ($left <= 0.004) {
+                    break;
+                }
+                $take = round(min($left, $row['remaining']), 2);
+                self::needMovable($db, $row, $take);
+                self::post($db, $partnerId, $row, 'collect', $take, 0.0, ['method' => $method], $userId);
+                $paid[] = $row['code'];
+                $left = round($left - $take, 2);
+            }
+
+            return ['code' => implode(', ', $paid), 'retailer' => $open[0]['retailer'] ?? ''];
+        });
+    }
+
+    /**
+     * Running ledger of every shop that ever had a due: memo bills (+), money paid at delivery, money
+     * collected later by the partner or a DSR, goods taken back (−). @return array<int, list<array<string, mixed>>>
+     */
+    public static function shopBooks(int $partnerId, array $dues): array
+    {
+        $db = self::db();
+        $byShop = [];
+        foreach ($dues as $d) {
+            $byShop[$d['retailer_id']][] = ['at' => $d['date'] . ' 0', 'date' => $d['date'], 'text' => 'মেমো ' . $d['code'], 'bill' => $d['bill'], 'pay' => $d['paid']];
+        }
+        if ($byShop === []) {
+            return [];
+        }
+        $ids = implode(',', array_map('intval', array_keys($byShop)));
+        foreach ($db->fetchAll(
+            "SELECT e.kind, e.amount, e.detail_json, e.created_at, o.retailer_id, o.order_code FROM due_entries e JOIN orders o ON o.id = e.order_id
+             WHERE e.partner_id = ? AND o.retailer_id IN ({$ids}) ORDER BY e.id",
+            [$partnerId]
+        ) as $e) {
+            $m = json_decode((string) $e['detail_json'], true)['method'] ?? null;
+            $byShop[(int) $e['retailer_id']][] = ['at' => $e['created_at'], 'date' => substr((string) $e['created_at'], 0, 10),
+                'text' => $e['kind'] === 'collect' ? 'জমা' . ($m ? ' · ' . (self::PAY_METHODS[$m] ?? $m) : '') : 'মাল ফেরত · ' . $e['order_code'],
+                'bill' => 0.0, 'pay' => (float) $e['amount']];
+        }
+        foreach ($db->fetchAll(
+            "SELECT c.retailer_id, c.amount, t.trip_date, t.settled_at, dm.name FROM retailer_due_collections c JOIN trips t ON t.id = c.trip_id
+             JOIN delivery_men dm ON dm.id = t.dsr_id WHERE t.partner_id = ? AND t.status = 'settled' AND c.retailer_id IN ({$ids})",
+            [$partnerId]
+        ) as $c) {
+            $at = (string) ($c['settled_at'] ?: $c['trip_date'] . ' 23:59:59');
+            $byShop[(int) $c['retailer_id']][] = ['at' => $at, 'date' => substr($at, 0, 10), 'text' => 'আগের বাকি থেকে জমা · DM ' . $c['name'], 'bill' => 0.0, 'pay' => (float) $c['amount']];
+        }
+        foreach ($byShop as &$rows) {
+            usort($rows, static fn(array $a, array $b): int => strcmp($a['at'], $b['at']));
+            $bal = 0.0;
+            foreach ($rows as &$r) {
+                $bal = round($bal + $r['bill'] - $r['pay'], 2);
+                $r['bal'] = $bal;
+                unset($r['at']);
+            }
+            unset($r);
+        }
+        unset($rows);
+
+        return $byShop;
+    }
+
     /** Goods taken back: stock returns to the lots they were sold from, due and SR O/C go down. @param array<int|string, mixed> $pcsByProduct */
     public static function takeBack(int $partnerId, int $orderId, array $pcsByProduct, int $userId): array
     {
@@ -288,8 +379,10 @@ final class Due
             $o = $db->fetch('SELECT trip_id, sr_id, order_code FROM orders WHERE id = ?', [$orderId]);
             $used = [];
             foreach ($db->fetchAll(
-                "SELECT e.detail_json FROM due_entries e JOIN orders o ON o.id = e.order_id WHERE o.trip_id = ? AND e.kind = 'return'",
-                [$o['trip_id']]
+                $o['trip_id'] !== null
+                    ? "SELECT e.detail_json FROM due_entries e JOIN orders o ON o.id = e.order_id WHERE o.trip_id = ? AND e.kind = 'return'"
+                    : "SELECT detail_json FROM due_entries WHERE order_id = ? AND kind = 'return'",
+                [$o['trip_id'] ?? $orderId]
             ) as $e) {
                 foreach (json_decode((string) $e['detail_json'], true)['lots'] ?? [] as $m) {
                     $used[$m['lot']] = ($used[$m['lot']] ?? 0) + $m['pcs'];
@@ -300,8 +393,11 @@ final class Due
             foreach ($items as $pid => $pcs) {
                 $left = $pcs;
                 foreach ($db->fetchAll(
-                    'SELECT lot_item_id, sold_pcs FROM trip_stock_allocations WHERE trip_id = ? AND product_id = ? AND sold_pcs > 0 ORDER BY lot_item_id DESC FOR UPDATE',
-                    [$o['trip_id'], $pid]
+                    $o['trip_id'] !== null
+                        ? 'SELECT lot_item_id, sold_pcs FROM trip_stock_allocations WHERE trip_id = ? AND product_id = ? AND sold_pcs > 0 ORDER BY lot_item_id DESC FOR UPDATE'
+                        : 'SELECT a.lot_item_id, a.pcs AS sold_pcs FROM ready_sale_allocations a JOIN order_items oi ON oi.id = a.order_item_id
+                           WHERE oi.order_id = ? AND a.product_id = ? ORDER BY a.lot_item_id DESC',
+                    [$o['trip_id'] ?? $orderId, $pid]
                 ) as $a) {
                     $lot = (int) $a['lot_item_id'];
                     $take = min($left, (int) $a['sold_pcs'] - ($used[$lot] ?? 0));

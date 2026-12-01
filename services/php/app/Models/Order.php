@@ -186,6 +186,24 @@ final class Order
         return $order;
     }
 
+    /** Partner cancels a memo that has not gone to market yet (pending, no trip). */
+    public static function partnerCancel(int $partnerId, int $orderId): array
+    {
+        $o = self::db()->fetch('SELECT id, order_code, status, trip_id FROM orders WHERE id = ? AND partner_id = ?', [$orderId, $partnerId]);
+        if ($o === null) {
+            throw new HttpError('মেমো পাওয়া যায়নি।', 404);
+        }
+        if ($o['status'] !== 'pending' || $o['trip_id'] !== null) {
+            throw new HttpError('এই মেমো মার্কেটে চলে গেছে বা শেষ হয়েছে, তাই বাতিল করা যাবে না।', 422);
+        }
+        self::db()->execute(
+            "UPDATE orders SET status = 'cancelled', cancel_reason = 'Cancelled by partner' WHERE id = ? AND status = 'pending' AND trip_id IS NULL",
+            [$orderId]
+        );
+
+        return $o;
+    }
+
     public static function completeDay(array $sr, string $date): void
     {
         $count = self::db()->fetch("SELECT COUNT(*) AS n FROM orders WHERE sr_id = ? AND order_date = ? AND status <> 'cancelled'", [$sr['id'], $date]);
@@ -237,7 +255,7 @@ final class Order
      */
     public static function forPartner(int $partnerId, array $f): array
     {
-        $where = ['o.partner_id = ?', 'o.order_date BETWEEN ? AND ?'];
+        $where = ['o.partner_id = ?', 'o.order_date BETWEEN ? AND ?', 'o.ready_sale_id IS NULL']; // warehouse ready sales have no SR memo
         $params = [$partnerId, $f['from'], $f['to']];
         if (!empty($f['sr_id'])) {
             $where[] = 'o.sr_id = ?';
@@ -323,6 +341,8 @@ final class Order
                 'retailer' => $o['retailer_name_snapshot'],
                 'retailer_address' => $o['retailer_address'],
                 'retailer_phone' => $o['retailer_phone'] ? \App\Support\Phone::format($o['retailer_phone']) : null,
+                'lat' => $o['lat'] !== null ? (float) $o['lat'] : null,
+                'lng' => $o['lng'] !== null ? (float) $o['lng'] : null,
                 'trip' => $o['trip_code'],
                 'trip_date' => $o['trip_date'],
                 'dsr' => $o['dsr_name'],

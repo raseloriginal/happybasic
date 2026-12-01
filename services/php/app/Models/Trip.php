@@ -94,8 +94,16 @@ final class Trip
             throw new HttpError('Trip not found.', 404);
         }
 
+        $live = "o.trip_id = ts.trip_id AND o.sr_id = s.id AND o.status <> 'cancelled'";
         $srs = self::db()->fetchAll(
-            'SELECT s.id, s.name FROM trip_srs ts JOIN salesmen s ON s.id = ts.sr_id WHERE ts.trip_id = ? ORDER BY s.name',
+            "SELECT s.id, s.name, c.name AS company,
+                    (SELECT COUNT(*) FROM orders o WHERE {$live}) AS orders,
+                    (SELECT COUNT(DISTINCT o.retailer_id) FROM orders o WHERE {$live}) AS retailers,
+                    (SELECT COALESCE(SUM(o.order_sr_total), 0) FROM orders o WHERE {$live}) AS value,
+                    (SELECT COALESCE(SUM(oi.ordered_pcs / GREATEST(p.qty_per_unit, 1)), 0) FROM order_items oi
+                       JOIN orders o ON o.id = oi.order_id JOIN products p ON p.id = oi.product_id WHERE {$live}) AS units
+             FROM trip_srs ts JOIN salesmen s ON s.id = ts.sr_id JOIN companies c ON c.id = s.company_id
+             WHERE ts.trip_id = ? ORDER BY s.name",
             [$id]
         );
         $o = self::db()->fetch(
@@ -106,8 +114,9 @@ final class Trip
             [$id]
         );
         $items = self::db()->fetchAll(
-            'SELECT v.*, p.name, p.unit_type, p.qty_per_unit, p.stock_pcs, p.image_path
-             FROM trip_van_stocks v JOIN products p ON p.id = v.product_id WHERE v.trip_id = ? ORDER BY v.ordered_pcs = 0, p.name',
+            'SELECT v.*, p.name, p.unit_type, p.qty_per_unit, p.stock_pcs, p.image_path, c.name AS company
+             FROM trip_van_stocks v JOIN products p ON p.id = v.product_id JOIN companies c ON c.id = p.company_id
+             WHERE v.trip_id = ? ORDER BY v.ordered_pcs = 0, c.name, p.name',
             [$id]
         );
 
@@ -121,7 +130,10 @@ final class Trip
             'status' => Format::status(str_replace('_', ' ', (string) $t['status'])),
             'status_key' => $t['status'],
             'dispatched_at' => $t['dispatched_at'],
-            'srs' => array_map(static fn(array $s): array => ['id' => (int) $s['id'], 'name' => $s['name']], $srs),
+            'srs' => array_map(static fn(array $s): array => [
+                'id' => (int) $s['id'], 'name' => $s['name'], 'company' => $s['company'], 'orders' => (int) $s['orders'],
+                'retailers' => (int) $s['retailers'], 'value' => (float) $s['value'], 'units' => round((float) $s['units'], 1),
+            ], $srs),
             'orders' => (int) $o['orders'],
             'retailers' => (int) $o['retailers'],
             'done_retailers' => (int) $o['done_retailers'],
@@ -130,6 +142,7 @@ final class Trip
                 return Product::visual((int) $v['product_id'], (string) $v['name'], $v['image_path']) + [
                     'product_id' => (int) $v['product_id'],
                     'name' => $v['name'],
+                    'company' => $v['company'],
                     'unit_type' => $v['unit_type'],
                     'qty_per_unit' => (int) $v['qty_per_unit'],
                     'ordered_pcs' => (int) $v['ordered_pcs'],

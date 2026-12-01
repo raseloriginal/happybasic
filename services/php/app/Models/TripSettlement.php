@@ -81,7 +81,7 @@ final class TripSettlement
         $prior = (float) $db->fetch('SELECT COALESCE(SUM(amount), 0) AS a FROM retailer_due_collections WHERE trip_id = ?', [$tripId])['a'];
 
         $expenseRows = $db->fetchAll(
-            'SELECT title, category, amount, note FROM trip_expenses WHERE trip_id = ? ORDER BY expense_at, id',
+            'SELECT id, title, category, amount, note, expense_at FROM trip_expenses WHERE trip_id = ? ORDER BY expense_at, id',
             [$tripId]
         );
         $expense = round(array_sum(array_map(static fn(array $e): float => (float) $e['amount'], $expenseRows)), 2);
@@ -97,17 +97,36 @@ final class TripSettlement
         $systemCash = round($deliveredSr + $readySale + $prior - $damage - $newDue, 2);
         $net = round($systemCash - $expense, 2);
 
+        $live = "o.status <> 'cancelled'";
         $srRows = array_map(static fn(array $r): array => [
+            'sr_id' => (int) $r['id'],
             'sr_name' => $r['name'],
             'area' => $r['area'] ?: $r['company'],
             'orders' => (int) $r['orders'],
+            'shops' => (int) $r['shops'],
             'order_oc' => (float) $r['order_oc'],
             'delivery_oc' => (float) $r['delivery_oc'],
+            'over' => round((float) $r['over_amt'], 2),
+            'commission' => round((float) $r['comm_amt'], 2),
+            'month' => round((float) $r['month_oc'], 2),
         ], $db->fetchAll(
-            "SELECT s.name, s.area, c.name AS company, COUNT(*) AS orders, SUM(o.order_oc) AS order_oc,
-                    SUM(CASE WHEN o.status <> 'cancelled' THEN o.delivery_oc ELSE 0 END) AS delivery_oc
+            "SELECT s.id, s.name, s.area, c.name AS company, COUNT(*) AS orders,
+                    COUNT(DISTINCT CASE WHEN {$live} THEN o.retailer_id END) AS shops,
+                    SUM(o.order_oc) AS order_oc,
+                    SUM(CASE WHEN {$live} THEN o.delivery_oc ELSE 0 END) AS delivery_oc,
+                    SUM(CASE WHEN {$live} AND o.delivery_oc > 0 THEN o.delivery_oc ELSE 0 END) AS over_amt,
+                    SUM(CASE WHEN {$live} AND o.delivery_oc < 0 THEN o.delivery_oc ELSE 0 END) AS comm_amt,
+                    (SELECT COALESCE(SUM(l.amount), 0) FROM sr_oc_ledger l
+                      WHERE l.sr_id = s.id AND l.created_at >= DATE_FORMAT(CURDATE(), '%Y-%m-01')) AS month_oc
              FROM orders o JOIN salesmen s ON s.id = o.sr_id JOIN companies c ON c.id = s.company_id
              WHERE o.trip_id = ? GROUP BY s.id, s.name, s.area, c.name ORDER BY s.name",
+            [$tripId]
+        ));
+        $damageByCompany = array_map(static fn(array $r): array => [
+            'company_id' => (int) $r['id'], 'company' => $r['name'], 'amount' => round((float) $r['amt'], 2), 'pcs' => (int) $r['pcs'],
+        ], $db->fetchAll(
+            'SELECT c.id, c.name, SUM(d.amount) AS amt, SUM(d.qty_pcs) AS pcs FROM delivery_damages d JOIN companies c ON c.id = d.company_id
+             WHERE d.trip_id = ? GROUP BY c.id, c.name ORDER BY amt DESC',
             [$tripId]
         ));
 
@@ -270,6 +289,7 @@ final class TripSettlement
                 'partner_amount' => $t['partner_damage_amount'] !== null ? (float) $t['partner_damage_amount'] : null,
                 'partner_note' => $t['partner_damage_note'] !== null && trim((string) $t['partner_damage_note']) !== '' ? trim((string) $t['partner_damage_note']) : null,
                 'items' => $damageItems,
+                'companies' => $damageByCompany,
             ],
             'return_items' => $returnItems,
             'expenses' => $expenseRows,
@@ -354,6 +374,63 @@ final class TripSettlement
         return $t;
     }
 
+    /** Expense types the partner can add while checking a trip: key => [stored category, Bangla title]. */
+    public const PARTNER_EXPENSES = [
+        'oil' => ['Fuel', 'তেল'],
+        'food' => ['Food', 'খাবার'],
+        'toll' => ['Toll & Parking', 'টোল'],
+        'chada' => ['Other', 'রাস্তার চাঁদা'],
+        'fix' => ['Van Repair', 'মেরামত'],
+        'load' => ['Helper', 'লেবার'],
+        'other' => ['Other', 'অন্য'],
+    ];
+
+    /** Partner adds an expense to a trip under review; the amount the DM must hand over drops by it. */
+    public static function addExpense(int $partnerId, int $tripId, string $type, float $amount, ?string $place): array
+    {
+        if (!isset(self::PARTNER_EXPENSES[$type])) {
+            throw new HttpError('খরচের ধরন বাছুন।', 422);
+        }
+        if ($amount <= 0 || $amount > 1000000) {
+            throw new HttpError('সঠিক টাকার অঙ্ক লিখুন।', 422, ['amount' => ['সঠিক অঙ্ক লিখুন।']]);
+        }
+        self::db()->transaction(static function (Database $db) use ($partnerId, $tripId, $type, $amount, $place): void {
+            $t = self::reviewable($partnerId, $tripId);
+            [$cat, $title] = self::PARTNER_EXPENSES[$type];
+            $db->execute(
+                'INSERT INTO trip_expenses (trip_id, dsr_id, title, category, amount, note) VALUES (?, ?, ?, ?, ?, ?)',
+                [$tripId, $t['dsr_id'], $title, $cat, round($amount, 2), $place !== null && trim($place) !== '' ? mb_substr(trim($place), 0, 255) : null]
+            );
+            self::refreshNet($db, $tripId);
+        });
+
+        return self::compute($tripId);
+    }
+
+    public static function deleteExpense(int $partnerId, int $tripId, int $expenseId): array
+    {
+        self::db()->transaction(static function (Database $db) use ($partnerId, $tripId, $expenseId): void {
+            self::reviewable($partnerId, $tripId);
+            if ($db->execute('DELETE FROM trip_expenses WHERE id = ? AND trip_id = ?', [$expenseId, $tripId]) === 0) {
+                throw new HttpError('খরচটি পাওয়া যায়নি।', 404);
+            }
+            self::refreshNet($db, $tripId);
+        });
+
+        return self::compute($tripId);
+    }
+
+    /** Re-derives the submitted expense total, amount due and cash difference after an expense change. */
+    private static function refreshNet(Database $db, int $tripId): void
+    {
+        $exp = (float) $db->fetch('SELECT COALESCE(SUM(amount), 0) AS a FROM trip_expenses WHERE trip_id = ?', [$tripId])['a'];
+        $net = round(self::compute($tripId)['summary']['system_cash'] - $exp, 2);
+        $db->execute(
+            'UPDATE trip_settlements SET expense_total = ?, net_payable = ?, cash_diff = ROUND(cash_counted - ?, 2) WHERE trip_id = ?',
+            [round($exp, 2), $net, $net, $tripId]
+        );
+    }
+
     public static function sendBack(int $partnerId, int $tripId, string $note): void
     {
         self::db()->transaction(static function (Database $db) use ($partnerId, $tripId, $note): void {
@@ -390,6 +467,18 @@ final class TripSettlement
                 $cashReceived = round((float) $input['cash_received'], 2);
             }
             $partnerCashDiff = round($cashReceived - $netPay, 2);
+
+            // Verified damage per company (company_id => amount); its sum becomes the verified total
+            $damageByCo = [];
+            foreach ((is_array($input['damage_by_company'] ?? null) ? $input['damage_by_company'] : []) as $cid => $amt) {
+                if (!is_numeric($amt) || (float) $amt < 0) {
+                    throw new HttpError('Enter a valid damage value.', 422);
+                }
+                $damageByCo[(int) $cid] = round((float) $amt, 2);
+            }
+            if ($damageByCo !== []) {
+                $input['damage_amount'] = array_sum($damageByCo);
+            }
 
             $partnerDamage = $dsrDamage;
             if (array_key_exists('damage_amount', $input) && $input['damage_amount'] !== null && $input['damage_amount'] !== '') {
@@ -470,18 +559,28 @@ final class TripSettlement
                 }
             }
 
-            // 2. SR O/C ledger (delivery O/C of each SR on this trip)
+            // 2. SR O/C ledger (delivery O/C of each SR on this trip; partner may correct the net per SR)
+            $ocInput = is_array($input['sr_oc'] ?? null) ? $input['sr_oc'] : [];
+            $reasonInput = is_array($input['sr_oc_reason'] ?? null) ? $input['sr_oc_reason'] : [];
             foreach ($db->fetchAll(
                 "SELECT sr_id, SUM(delivery_oc) AS oc FROM orders WHERE trip_id = ? AND sr_id IS NOT NULL AND status <> 'cancelled' GROUP BY sr_id",
                 [$tripId]
             ) as $r) {
-                $oc = round((float) $r['oc'], 2);
+                $rawOc = $ocInput[(string) $r['sr_id']] ?? null;
+                if ($rawOc !== null && $rawOc !== '' && !is_numeric($rawOc)) {
+                    throw new HttpError('Enter a valid SR over / commission value.', 422);
+                }
+                $oc = round($rawOc !== null && $rawOc !== '' ? (float) $rawOc : (float) $r['oc'], 2);
+                $why = trim((string) ($reasonInput[(string) $r['sr_id']] ?? ''));
+                if (abs($oc - round((float) $r['oc'], 2)) > 0.004 && $why === '') {
+                    throw new HttpError('SR-এর ওভার/কমিশন বদলালে কারণ লিখুন।', 422);
+                }
                 if (abs($oc) < 0.005) {
                     continue;
                 }
                 $db->execute(
                     "INSERT INTO sr_oc_ledger (partner_id, sr_id, trip_id, entry_type, amount, note) VALUES (?, ?, ?, 'delivery_oc', ?, ?)",
-                    [$partnerId, $r['sr_id'], $tripId, $oc, 'Delivery O/C ' . $trip['trip_code']]
+                    [$partnerId, $r['sr_id'], $tripId, $oc, mb_substr('Delivery O/C ' . $trip['trip_code'] . ($why !== '' ? ' · কারণ: ' . $why : ''), 0, 255)]
                 );
                 $db->execute('UPDATE salesmen SET oc_balance = oc_balance + ? WHERE id = ?', [$oc, $r['sr_id']]);
             }
@@ -503,11 +602,15 @@ final class TripSettlement
                     ? ($partnerDamage / $dsrDamage)
                     : 1.0;
                 foreach ($db->fetchAll(
-                    'SELECT d.company_id, SUM(d.qty_pcs * p.company_price) AS cost FROM delivery_damages d JOIN products p ON p.id = d.product_id
+                    'SELECT d.company_id, SUM(d.qty_pcs * p.company_price) AS cost, SUM(d.amount) AS amt FROM delivery_damages d JOIN products p ON p.id = d.product_id
                      WHERE d.trip_id = ? AND d.claimed_to_company = 0 GROUP BY d.company_id',
                     [$tripId]
                 ) as $r) {
-                    $claim = round((float) $r['cost'] * $ratio, 2);
+                    $coRatio = $ratio;
+                    if (isset($damageByCo[(int) $r['company_id']])) {
+                        $coRatio = (float) $r['amt'] > 0 ? $damageByCo[(int) $r['company_id']] / (float) $r['amt'] : 0.0;
+                    }
+                    $claim = round((float) $r['cost'] * $coRatio, 2);
                     if ($claim <= 0) {
                         continue;
                     }

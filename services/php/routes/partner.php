@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 use App\Controllers\PanelAuthController;
 use App\Controllers\Partner\AttendanceController;
+use App\Controllers\Partner\BankController;
 use App\Controllers\Partner\CompanyLedgerController;
+use App\Controllers\Partner\DamageController;
 use App\Controllers\Partner\DashboardController;
 use App\Controllers\Partner\DayClosingController;
 use App\Controllers\Partner\DeliveryManController;
@@ -14,7 +16,10 @@ use App\Controllers\Partner\LiveController;
 use App\Controllers\Partner\LotController;
 use App\Controllers\Partner\OrderController;
 use App\Controllers\Partner\ProductController;
+use App\Controllers\Partner\ReadySellController;
+use App\Controllers\Partner\SettingsController;
 use App\Controllers\Partner\SettlementController;
+use App\Controllers\Partner\StockController;
 use App\Controllers\Partner\TripController;
 use App\Middleware\CsrfMiddleware;
 use App\Middleware\PartnerAuthMiddleware;
@@ -44,23 +49,41 @@ $router->group(['prefix' => 'partner', 'middleware' => [CsrfMiddleware::class]],
         $router->get('/settlements', [SettlementController::class, 'index'])->name('partner.settlements');
         $router->post('/settlements/{id:\d+}/approve', [SettlementController::class, 'approve']);
         $router->post('/settlements/{id:\d+}/send-back', [SettlementController::class, 'sendBack']);
+        $router->post('/settlements/{id:\d+}/expenses', [SettlementController::class, 'addExpense']);
+        $router->delete('/settlements/{id:\d+}/expenses/{expense:\d+}', [SettlementController::class, 'deleteExpense']);
 
         $router->get('/day-closing', [DayClosingController::class, 'index'])->name('partner.day-closing');
+        $router->post('/day-closing/close', [DayClosingController::class, 'close']);
+        $router->post('/day-closing/reopen', [DayClosingController::class, 'reopen']);
 
         $router->get('/lots', [LotController::class, 'index'])->name('partner.lots');
         $router->post('/lots', [LotController::class, 'store']);
+        $router->post('/lots/{id:\d+}', [LotController::class, 'update']);
         $router->delete('/lots/{id:\d+}', [LotController::class, 'destroy']);
 
         $router->get('/products', [ProductController::class, 'index'])->name('partner.products');
         $router->post('/products', [ProductController::class, 'store']);
         $router->post('/products/{id:\d+}', [ProductController::class, 'update']);
-        $router->delete('/products/{id:\d+}', [ProductController::class, 'destroy']);
+        $router->post('/products/{id:\d+}/toggle', [ProductController::class, 'toggle']);        $router->delete('/products/{id:\d+}', [ProductController::class, 'destroy']);
 
         $router->get('/company-ledger', [CompanyLedgerController::class, 'index'])->name('partner.company-ledger');
         $router->post('/company-ledger', [CompanyLedgerController::class, 'store']);
         $router->delete('/company-ledger/{id:\d+}', [CompanyLedgerController::class, 'destroy']);
 
         $router->get('/orders', [OrderController::class, 'index'])->name('partner.orders');
+        $router->post('/orders/{id:\d+}/cancel', [OrderController::class, 'cancel']);
+
+        $router->get('/stock', [StockController::class, 'index'])->name('partner.stock');
+        $router->get('/damage', [DamageController::class, 'index'])->name('partner.damage');
+        $router->get('/bank', [BankController::class, 'index'])->name('partner.bank');
+        $router->get('/ready-sell', [ReadySellController::class, 'index'])->name('partner.ready-sell');
+        $router->get('/ready-sell/shops', [ReadySellController::class, 'shops']);
+        $router->post('/ready-sell/shops', [ReadySellController::class, 'storeShop']);
+        $router->post('/ready-sell', [ReadySellController::class, 'store']);
+        $router->get('/ready-sell/{id:\d+}/invoice', [ReadySellController::class, 'invoice']);
+        $router->get('/settings', [SettingsController::class, 'index'])->name('partner.settings');
+        $router->post('/settings/info', [SettingsController::class, 'saveInfo']);
+        $router->post('/settings/companies/{id:\d+}/toggle', [SettingsController::class, 'toggleCompany']);
 
         $router->get('/live', [LiveController::class, 'index'])->name('partner.live');
         $router->get('/live/channels', [LiveController::class, 'channels']);
@@ -70,6 +93,7 @@ $router->group(['prefix' => 'partner', 'middleware' => [CsrfMiddleware::class]],
         $router->get('/dues', [DueController::class, 'index'])->name('partner.dues');
         $router->post('/dues/settings', [DueController::class, 'settings']);
         $router->post('/dues/limits/{retailer:\d+}', [DueController::class, 'shopLimit']);
+        $router->post('/dues/shops/{retailer:\d+}/collect', [DueController::class, 'collectShop']);
         $router->post('/dues/{id:\d+}/approve', [DueController::class, 'approve']);
         $router->post('/dues/{id:\d+}/collect', [DueController::class, 'collect']);
         $router->post('/dues/{id:\d+}/return', [DueController::class, 'takeBack']);

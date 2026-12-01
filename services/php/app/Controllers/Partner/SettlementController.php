@@ -13,18 +13,15 @@ final class SettlementController extends PartnerController
 {
     public function index(Request $request): Response
     {
-        $to = $this->dateQuery($request, 'to');
-        $from = $this->dateQuery($request, 'from', date('Y-m-d', strtotime($to . ' -6 days')));
-        if ($to < $from) {
-            [$from, $to] = [$to, $from];
-        }
+        // Every unsettled trip (any date) + trips settled on the chosen day
+        $date = min($this->dateQuery($request, 'date'), date('Y-m-d'));
 
         return $this->view('partner.settlements', [
-            'title' => 'ট্রিপ সেটেলমেন্ট',
+            'title' => 'ভ্যানের হিসাব',
             'activeNav' => 'settlements',
-            'from' => $from,
-            'to' => $to,
-            'settlements' => TripSettlement::forPartner($this->partnerId(), $from, $to),
+            'date' => $date,
+            'settlements' => TripSettlement::forPartner($this->partnerId(), $date, $date),
+            'selected' => $this->intInput($request, 'trip'),
         ]);
     }
 
@@ -36,6 +33,9 @@ final class SettlementController extends PartnerController
                 'returns' => (array) $request->input('returns', []),
                 'damage_amount' => $request->input('damage_amount'),
                 'damage_note' => $request->input('damage_note'),
+                'damage_by_company' => (array) $request->input('damage_by_company', []),
+                'sr_oc' => (array) $request->input('sr_oc', []),
+                'sr_oc_reason' => (array) $request->input('sr_oc_reason', []),
             ]);
             $this->log(
                 'Approved',
@@ -45,6 +45,22 @@ final class SettlementController extends PartnerController
             \App\Services\Push::toUsers(\App\Services\Push::tripDsrUser($id), 'সেটেলমেন্ট অনুমোদিত', 'পার্টনার আপনার সেটেলমেন্ট কনফার্ম করেছেন।', ['type' => 'settlement']);
             return ['message' => 'সেটেলমেন্ট কনফার্ম হয়েছে: ' . \App\Support\Bn::money($res['cash_received'], true) . ' ক্যাশ, ' . \App\Support\Bn::num($res['restocked_pcs']) . ' পিস স্টকে ফেরত।'];
         });
+    }
+
+    public function addExpense(Request $request, int $id): Response
+    {
+        return $this->action(function () use ($request, $id): array {
+            $amount = $request->input('amount');
+            $s = TripSettlement::addExpense($this->partnerId(), $id, (string) $request->input('type', ''), is_numeric($amount) ? (float) $amount : 0.0, $request->input('place'));
+            $this->log('Created', 'Settlement', "Partner added a ৳{$amount} expense to trip #{$id}");
+
+            return ['message' => 'খরচ যোগ হয়েছে।', 'settlement' => $s];
+        });
+    }
+
+    public function deleteExpense(int $id, int $expense): Response
+    {
+        return $this->action(fn(): array => ['message' => 'খরচ মুছে ফেলা হয়েছে।', 'settlement' => TripSettlement::deleteExpense($this->partnerId(), $id, $expense)]);
     }
 
     public function sendBack(Request $request, int $id): Response

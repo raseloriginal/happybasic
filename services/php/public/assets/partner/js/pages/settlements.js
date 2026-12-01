@@ -1,241 +1,441 @@
 (() => {
     'use strict';
     const H = window.HappyPartner;
+    const esc = H.escapeHtml;
+    const PALETTE = ['#1F5FD6', '#0F8A5F', '#F57C00', '#7A3FD1', '#C2325E', '#E59A12'];
+    const color = (s) => PALETTE[[...String(s || '')].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7) % PALETTE.length];
+    const tk = (n) => H.formatMoney(Math.abs(Number(n) || 0));
+    const sg = (n) => `${n > 0.004 ? '+' : n < -0.004 ? '−' : ''}${tk(n)}`;
+    const time = (s) => (s ? new Date(s.replace(' ', 'T')).toLocaleTimeString('bn-BD', { hour: 'numeric', minute: '2-digit' }) : '');
 
-    function fmtMoney(n) {
-        return H.formatMoney(n);
+    function qty(pcs, it) {
+        const q = Math.max(1, Number(it.qty_per_unit || 1));
+        if (q === 1) return `${H.bnNum(pcs)} পিস`;
+        const u = Math.floor(pcs / q);
+        const r = pcs % q;
+        return [u ? `${H.bnNum(u)} ${esc(H.bnUnit(it.unit_type))}` : '', r || !u ? `${H.bnNum(r)} পিস` : ''].filter(Boolean).join(' + ');
+    }
+
+    const numHead = (n, title) => `<h2 class="stl-h"><span class="stl-num">${H.bnNum(n)}</span>${title}</h2>`;
+
+    const WHY = ['দোকান দাম কমাতে বলেছে', 'কোম্পানির অফার', 'SR ভুল দাম লিখেছে', 'বেশি পরিমাণে নিয়েছে'];
+    const EXP = [['oil', '⛽', 'তেল'], ['food', '🍛', 'খাবার'], ['toll', '🛣️', 'টোল'], ['chada', '🚧', 'রাস্তার চাঁদা'], ['fix', '🔧', 'মেরামত'], ['load', '📦', 'লেবার'], ['other', '➕', 'অন্য']];
+    const EXP_ICON = { Fuel: '⛽', Food: '🍛', 'Toll & Parking': '🛣️', 'Van Repair': '🔧', Helper: '📦', 'Mobile / Communication': '📱', Other: '➕' };
+
+    /** Tab label + tone for a trip. */
+    function status(s) {
+        const t = s.trip;
+        if (t.status_key === 'settled') return ['সেটেল্ড', 'ok'];
+        if (t.status_key === 'in_review') {
+            const d = (s.cash.counted ?? 0) - s.summary.net_pay;
+            return [d < -0.004 ? `কনফার্ম বাকি · ${tk(d)} কম` : d > 0.004 ? `কনফার্ম বাকি · ${tk(d)} বেশি` : 'কনফার্ম বাকি', d < -0.004 ? 'danger' : 'brand'];
+        }
+        if (t.settlement_status === 'returned') return ['DM-এর কাছে ফেরত', 'warn'];
+        return [`রাস্তায় · ${H.bnNum(s.counts.stops_done)}/${H.bnNum(s.counts.stops_total)}`, 'warn'];
     }
 
     H.registerPage(() => {
-        const tabs = document.querySelectorAll('[data-settlement-tab]');
-        const panels = document.querySelectorAll('[data-settlement-panel]');
-        if (!tabs.length) return;
+        const app = document.getElementById('settleApp');
+        if (!app) return;
+        const list = JSON.parse(app.dataset.settlements || '[]');
+        const forms = {};
+        let cur = list.find((s) => s.trip.id === Number(app.dataset.selected))
+            || list.find((s) => s.trip.status_key === 'in_review') || list[0] || null;
 
-        // 1. Trip card switching
-        tabs.forEach((btn) => {
-            btn.addEventListener('click', () => {
-                const target = btn.getAttribute('data-settlement-tab');
-                tabs.forEach((b) => {
-                    const active = b.getAttribute('data-settlement-tab') === target;
-                    b.classList.toggle('is-active', active);
-                    b.setAttribute('aria-selected', active ? 'true' : 'false');
-                });
-                panels.forEach((p) => {
-                    p.hidden = p.getAttribute('data-settlement-panel') !== target;
-                });
-            });
-        });
-
-        // 2. Retailer dues modal
-        const duesTitle = document.getElementById('stDuesTitle');
-        const duesSub = document.getElementById('stDuesSubtitle');
-        const duesBody = document.getElementById('stDuesBody');
-
-        document.querySelectorAll('[data-open-dues]').forEach((btn) => {
-            btn.addEventListener('click', () => {
-                const payload = JSON.parse(btn.getAttribute('data-open-dues') || '{}');
-                if (duesTitle) {
-                    duesTitle.textContent = `আজ বাকি দেওয়া — ${fmtMoney(payload.total || 0)}`;
-                }
-                if (duesSub) {
-                    const shops = Number(payload.shops || 0);
-                    duesSub.textContent = `${payload.trip || ''} · ${H.bnNum(shops)} দোকান · কনফার্ম করলে দোকানের বাকি খাতায় যোগ হবে`;
-                }
-                if (duesBody) {
-                    const rows = Array.isArray(payload.rows) ? payload.rows : [];
-                    duesBody.innerHTML = rows.length
-                        ? rows.map((d) => `
-                            <tr>
-                                <td>
-                                    <div class="cell-primary">${H.escapeHtml(d.retailer)}</div>
-                                    <div class="cell-sub tabular">${H.escapeHtml(H.bnDigits(d.phone || d.area || ''))}</div>
-                                </td>
-                                <td class="mono">${H.escapeHtml(H.bnDigits(d.order_id))}</td>
-                                <td class="text-right tabular">${fmtMoney(d.order_total)}</td>
-                                <td class="text-right tabular">${fmtMoney(d.paid)}</td>
-                                <td class="text-right tabular"><strong class="is-warn">${fmtMoney(d.due)}</strong></td>
-                            </tr>`).join('')
-                        : '<tr><td colspan="5" class="muted small" style="padding:18px;text-align:center;">এই ট্রিপে কোনো বাকি নেই।</td></tr>';
-                }
-                H.openModal('stDuesModal');
-            });
-        });
-
-        // 3. Per-trip interactive controls
-        panels.forEach((panel) => {
-            const expectedCash = Number(panel.dataset.expectedCash || 0);
-            const cashInput = panel.querySelector('[data-cash-input]');
-            const cashCustomWrap = panel.querySelector('[data-cash-custom-wrap]');
-            const cashCustomToggle = panel.querySelector('[data-cash-custom-toggle]');
-            const cashLiveDiff = panel.querySelector('[data-cash-live-diff]');
-            const cashChoices = panel.querySelectorAll('[data-cash-choice]');
-            const dmgInput = panel.querySelector('[data-damage-input]');
-            const dmgDisplay = panel.querySelector('[data-damage-display]');
-            const dmgNote = panel.querySelector('[data-damage-note]');
-            const summaryEl = panel.querySelector('[data-action-summary]');
-
-            function getCashReceived() {
-                if (!cashInput) return expectedCash;
-                const val = Number(cashInput.value);
-                return Number.isFinite(val) && val >= 0 ? Math.round((val + Number.EPSILON) * 100) / 100 : 0;
-            }
-
-            function getDamageAmount() {
-                if (!dmgInput) return 0;
-                const val = Number(dmgInput.value);
-                return Number.isFinite(val) && val >= 0 ? Math.round((val + Number.EPSILON) * 100) / 100 : 0;
-            }
-
-            function getReturnsMap() {
-                const map = {};
-                let totalPcs = 0;
-                panel.querySelectorAll('[data-return-row]').forEach((row) => {
-                    const pid = row.getAttribute('data-product-id');
-                    const inp = row.querySelector('[data-ret-input]');
-                    const max = Number(row.getAttribute('data-max-pcs') || 0);
-                    const qty = Math.min(max, Math.max(0, Math.floor(Number(inp?.value || 0))));
-                    map[pid] = qty;
-                    totalPcs += qty;
-                });
-                return { map, totalPcs };
-            }
-
-            function syncLiveState() {
-                const cash = getCashReceived();
-                const diff = Math.round(((cash - expectedCash) + Number.EPSILON) * 100) / 100;
-                if (cashLiveDiff) {
-                    if (diff < -0.004) {
-                        cashLiveDiff.className = 'badge badge-danger tabular';
-                        cashLiveDiff.textContent = `${fmtMoney(Math.abs(diff))} কম`;
-                    } else if (diff > 0.004) {
-                        cashLiveDiff.className = 'badge badge-warning tabular';
-                        cashLiveDiff.textContent = `${fmtMoney(Math.abs(diff))} বেশি`;
-                    } else {
-                        cashLiveDiff.className = 'badge badge-success tabular';
-                        cashLiveDiff.textContent = 'মিলেছে';
-                    }
-                }
-
-                const dmg = getDamageAmount();
-                if (dmgDisplay) {
-                    dmgDisplay.textContent = fmtMoney(dmg);
-                    dmgDisplay.className = 'tabular ' + (dmg > 0 ? 'is-danger' : 'muted');
-                }
-
-                if (summaryEl) {
-                    const { totalPcs } = getReturnsMap();
-                    summaryEl.innerHTML = `কনফার্ম হচ্ছে <strong>${fmtMoney(cash)}</strong> ক্যাশ · <strong>${H.bnNum(totalPcs)} পিস</strong> স্টকে ফেরত · <strong>${fmtMoney(dmg)}</strong> ড্যামেজ`;
-                }
-            }
-
-            cashChoices.forEach((btn) => {
-                btn.addEventListener('click', () => {
-                    const mode = btn.getAttribute('data-cash-choice');
-                    cashChoices.forEach((b) => b.classList.toggle('is-active', b === btn));
-                    if (mode === 'custom') {
-                        if (cashCustomWrap) cashCustomWrap.hidden = false;
-                        cashInput?.focus();
-                        cashInput?.select();
-                    } else {
-                        const val = btn.getAttribute('data-cash-value');
-                        if (cashInput && val !== null) cashInput.value = val;
-                        if (cashCustomWrap) cashCustomWrap.hidden = true;
-                    }
-                    syncLiveState();
-                });
-            });
-
-            cashCustomToggle?.addEventListener('click', () => {
-                if (!cashCustomWrap) return;
-                cashCustomWrap.hidden = !cashCustomWrap.hidden;
-                if (!cashCustomWrap.hidden) {
-                    cashChoices.forEach((b) => b.classList.remove('is-active'));
-                    cashInput?.focus();
-                    cashInput?.select();
-                }
-                syncLiveState();
-            });
-
-            cashInput?.addEventListener('input', () => {
-                const v = getCashReceived();
-                cashChoices.forEach((b) => {
-                    const bv = b.getAttribute('data-cash-value');
-                    b.classList.toggle('is-active', bv !== null && Math.abs(Number(bv) - v) < 0.005);
-                });
-                syncLiveState();
-            });
-
-            panel.querySelectorAll('[data-return-row]').forEach((row) => {
-                const exp = Number(row.getAttribute('data-expected-pcs') || 0);
-                const max = Number(row.getAttribute('data-max-pcs') || 0);
-                const inp = row.querySelector('[data-ret-input]');
-                const diffEl = row.querySelector('[data-ret-diff]');
-
-                const updateRow = (rawVal) => {
-                    const val = Math.min(max, Math.max(0, Math.floor(Number(rawVal) || 0)));
-                    if (inp) inp.value = String(val);
-                    const d = val - exp;
-                    if (diffEl) {
-                        diffEl.hidden = d === 0;
-                        diffEl.textContent = `DM থেকে ${d > 0 ? '+' + H.bnNum(d) : H.bnNum(d)}`;
-                        diffEl.className = 'st-ret-diff tabular ' + (d < 0 ? 'is-danger' : (d > 0 ? 'is-warn' : ''));
-                    }
-                    syncLiveState();
+        /** Editable state of a trip under review (kept while switching tabs). */
+        function form(s) {
+            if (!forms[s.trip.id]) {
+                forms[s.trip.id] = {
+                    cash: s.cash.counted ?? s.summary.net_pay,
+                    ret: Object.fromEntries(s.return_items.map((r) => [r.product_id, r.counted_return_pcs])),
+                    dmg: Object.fromEntries(s.damage_review.companies.map((c) => [c.company_id, c.amount])),
+                    sr: Object.fromEntries(s.sr_oc_rows.map((r) => [r.sr_id, { o: r.over, c: r.commission, ok: false, why: '' }])),
+                    rf: 'all',
+                    rok: {},
+                    exp: { type: 'oil', amt: '', place: '' },
+                    expOpen: false,
                 };
+            }
+            return forms[s.trip.id];
+        }
 
-                row.querySelectorAll('[data-ret-step]').forEach((sBtn) => {
-                    sBtn.addEventListener('click', () => {
-                        const delta = Number(sBtn.getAttribute('data-ret-step') || 0);
-                        updateRow((Number(inp?.value || 0)) + delta);
-                    });
-                });
-                inp?.addEventListener('input', () => updateRow(inp.value));
+        function tabs() {
+            document.getElementById('stlTabs').innerHTML = list.map((s) => {
+                const [txt, tone] = status(s);
+                return `<button type="button" role="tab" class="stl-tab ${cur && cur.trip.id === s.trip.id ? 'is-on' : ''}" data-trip="${s.trip.id}" aria-selected="${cur && cur.trip.id === s.trip.id}">
+                    <b>${esc(H.bnDigits(s.trip.code))} · ${esc(s.trip.dsr)}</b><span class="tone-${tone}">${esc(txt)}</span></button>`;
+            }).join('') || '';
+        }
+
+        function day() {
+            const open = list.filter((s) => s.trip.status_key !== 'settled');
+            const box = document.getElementById('stlDay');
+            box.innerHTML = `<div><b>ডে-ক্লোজ</b><span class="muted">${open.length
+                ? `সব ট্রিপ সেটেল হলে খুলবে · ${open.map((s) => esc(H.bnDigits(s.trip.code))).join(', ')} বাকি`
+                : list.length ? 'সব ট্রিপ সেটেল্ড · দিন বন্ধ করা যায়' : 'আজ কোনো ট্রিপ নেই'}</span></div>
+                ${open.length ? '<span class="btn stl-day-btn is-off">ডে-ক্লোজ করুন</span>' : `<a class="btn stl-day-btn" href="${esc(app.dataset.closeUrl)}">ডে-ক্লোজ করুন ›</a>`}`;
+        }
+
+        function body() {
+            const el = document.getElementById('stlBody');
+            if (!cur) { el.innerHTML = '<div class="stl-note">কোনো ট্রিপ সেটেলমেন্টের অপেক্ষায় নেই।</div>'; return; }
+            const s = cur;
+            const t = s.trip;
+            if (t.status_key === 'settled') {
+                const got = s.cash.partner_received ?? s.cash.counted ?? 0;
+                const d = s.cash.partner_diff ?? 0;
+                el.innerHTML = `<div class="stl-done tone-box-ok"><b>${esc(H.bnDigits(t.code))} সেটেল্ড${t.approved_at ? ` · ${time(t.approved_at)}` : ''}</b>
+                    <span>${tk(got)} জমা · ${Math.abs(d) < 0.005 ? 'কোনো গরমিল নেই' : d < 0 ? `${tk(d)} কম · ${esc(t.dsr)}-এর নামে বকেয়া` : `${tk(d)} বেশি জমা`}</span></div>`;
+                return;
+            }
+            if (t.status_key !== 'in_review') {
+                el.innerHTML = `<div class="stl-note">${esc(H.bnDigits(t.code))} রাস্তায় · ${H.bnNum(s.counts.stops_done)}/${H.bnNum(s.counts.stops_total)} দোকান
+                    ${t.settlement_status === 'returned' && t.review_note ? `<span class="tone-warn">DM-কে ফেরত পাঠানো হয়েছে: “${esc(t.review_note)}”</span>` : '<span>DM হিসাব জমা দিলে এখানে আসবে</span>'}</div>`;
+                return;
+            }
+            el.innerHTML = review(s);
+            calc();
+        }
+
+        function review(s) {
+            const f = form(s);
+            const sum = s.summary;
+            const counted = s.cash.counted ?? 0;
+            const diff = counted - sum.net_pay;
+            const retCos = [...new Set(s.return_items.map((r) => r.company))];
+            const shown = s.return_items.filter((r) => f.rf === 'all' || r.company === f.rf);
+            const allOk = shown.length > 0 && shown.every((r) => f.rok[r.product_id]);
+            const cashOpts = Math.abs(diff) < 0.005 ? '' : `
+                <div class="stl-q"><span>গুনে দেখেছেন?</span>
+                    <div class="stl-seg" role="group" aria-label="ক্যাশ যাচাই">
+                        <button type="button" data-cash="${counted}" aria-pressed="${f.cash === counted}">DM-এর মতো ${tk(counted)}</button>
+                        <button type="button" data-cash="${sum.net_pay}" aria-pressed="${f.cash === sum.net_pay}">পুরো ${tk(sum.net_pay)} পেয়েছি</button>
+                    </div></div>`;
+            const dmNotes = s.damage_review.items.filter((d) => d.note).map((d) => `${d.retailer}: ${d.note}`);
+            return `
+            <div class="stl-grid">
+                <section class="stl-card is-cash">
+                    <div class="stl-card-head">${numHead(4, 'ক্যাশ')}<span class="muted small">DM ${esc(s.trip.dsr)}${s.trip.submitted_at ? ` · ${time(s.trip.submitted_at)}` : ''}</span></div>
+                    <div class="stl-lines">
+                        <div><span class="muted">সিস্টেমে ক্যাশ বিক্রি</span><span class="num">${tk(sum.system_cash)}</span></div>
+                        <div class="stl-exp-line"><span class="muted">খরচ · ${H.bnNum(s.expenses.length)}টি খরচ</span>
+                            <button type="button" class="stl-exp-btn" data-exp-open>＋ খরচ যোগ / দেখুন</button>
+                            <span class="num tone-danger">− ${tk(sum.daily_expenses)}</span></div>
+                        <div class="is-line"><b>জমা দেওয়ার কথা</b><b class="num big">${tk(sum.net_pay)}</b></div>
+                        <div><b>DM জমা দিয়েছে</b><b class="num big">${tk(counted)}</b></div>
+                    </div>
+                    <div class="stl-diff tone-box-${Math.abs(diff) < 0.005 ? 'ok' : diff < 0 ? 'danger' : 'info'}">
+                        <b class="num">${Math.abs(diff) < 0.005 ? '✓ ক্যাশ মিলেছে' : `${tk(diff)} ${diff < 0 ? 'কম' : 'বেশি'}`}</b>
+                        ${s.cash.dsr_note ? `<span>DM-এর নোট: “${esc(s.cash.dsr_note)}”</span>` : ''}
+                    </div>
+                    ${cashOpts}
+                </section>
+
+                <section class="stl-card">
+                    <div class="stl-card-head">${numHead(1, 'ফেরত মাল')}
+                        ${shown.length ? `<button type="button" class="stl-allok ${allOk ? 'is-on' : ''}" data-ret-all>${allOk ? '✓ সব ঠিক আছে' : `এগুলো সব ঠিক আছে (${H.bnNum(shown.length)})`}</button>` : ''}</div>
+                    ${retCos.length > 1 ? `<div class="stl-chips">${[['all', 'সব কোম্পানি', s.return_items.length], ...retCos.map((c) => [c, c, s.return_items.filter((r) => r.company === c).length])]
+                        .map(([k, l, n]) => `<button type="button" class="stl-chip ${f.rf === k ? 'is-on' : ''}" data-rf="${esc(k)}">${esc(l)} · ${H.bnNum(n)}</button>`).join('')}</div>` : ''}
+                    ${s.return_items.length ? `<div class="stl-scroll"><table class="stl-table">
+                        <thead><tr><th>পণ্য</th><th>ফেরত আসার কথা</th><th>ফেরত এসেছে</th></tr></thead>
+                        <tbody>${shown.map((r) => `
+                            <tr data-ret="${r.product_id}">
+                                <td><div class="stl-prod"><img src="${H.productImg(r)}" alt=""><span><b>${f.rok[r.product_id] ? '<span class="tone-ok">✓</span> ' : ''}${esc(r.name)} <span class="stl-co" style="color:${color(r.company)};background:${color(r.company)}1A">${esc(r.company)}</span></b></span></div></td>
+                                <td class="num">${qty(r.expected_return_pcs, r)}</td>
+                                <td><span class="stl-qty">${r.qty_per_unit > 1 ? `
+                                    <span class="stl-step"><button type="button" data-step="-${r.qty_per_unit}" aria-label="কমান">−</button><b data-u></b><button type="button" data-step="${r.qty_per_unit}" aria-label="বাড়ান">+</button></span>
+                                    <span class="stl-plus">+</span>` : ''}
+                                    <span class="stl-step is-pc"><button type="button" data-step="-1" aria-label="পিস কমান">−</button><b data-p></b><button type="button" data-step="1" aria-label="পিস বাড়ান">+</button></span>
+                                </span></td>
+                            </tr>`).join('')}</tbody></table></div>` : '<p class="muted">কোনো মাল ফেরত আসেনি — সব বিক্রি হয়েছে।</p>'}
+
+                    ${s.damage_review.companies.length ? `
+                    <div class="stl-dmg">
+                        <div class="stl-dmg-head">${numHead(2, 'ড্যামেজ')}<b class="num tone-danger" id="stlDmgTotal"></b></div>
+                        ${s.damage_review.companies.map((c) => `
+                            <div class="stl-dmg-row" data-dmg="${c.company_id}">
+                                <span class="stl-bar" style="background:${color(c.company)}"></span>
+                                <span class="stl-dmg-name"><b>${esc(c.company)}</b><span class="muted small">${H.bnNum(c.pcs)} পিস · DM লিখেছে ${tk(c.amount)}</span></span>
+                                <span class="stl-step is-sm"><button type="button" data-step="-10" aria-label="কমান">−</button><b data-val></b><button type="button" data-step="10" aria-label="বাড়ান">+</button></span>
+                            </div>`).join('')}
+                        ${dmNotes.length ? `<span class="small">DM-এর নোট: “${esc(dmNotes.join(' · '))}”</span>` : ''}
+                    </div>` : ''}
+
+                    ${s.sr_oc_rows.length ? `
+                    <div class="stl-sr">
+                        ${numHead(3, 'SR ওভার / কমিশন')}
+                        <div class="table-wrap"><table class="stl-table is-right">
+                            <thead><tr><th>SR</th><th>দোকান</th><th>ওভার</th><th>কমিশন</th><th>নিট</th><th>মাসে এ পর্যন্ত</th><th></th></tr></thead>
+                            <tbody>${s.sr_oc_rows.map((r) => `
+                                <tr data-sr="${r.sr_id}">
+                                    <td><b>${esc(r.sr_name)}</b></td>
+                                    <td class="num">${H.bnNum(r.shops)}টি</td>
+                                    <td><span class="stl-step is-sm is-ok"><button type="button" data-k="o" data-step="-10" aria-label="ওভার কমান">−</button><b data-o></b><button type="button" data-k="o" data-step="10" aria-label="ওভার বাড়ান">+</button></span></td>
+                                    <td><span class="stl-step is-sm is-bad"><button type="button" data-k="c" data-step="-10" aria-label="কমিশন কমান">−</button><b data-c></b><button type="button" data-k="c" data-step="10" aria-label="কমিশন বাড়ান">+</button></span></td>
+                                    <td class="num" data-net></td>
+                                    <td class="num muted" data-month></td>
+                                    <td><button type="button" class="stl-ok" data-ok></button></td>
+                                </tr>
+                                <tr class="stl-why-row" data-why="${r.sr_id}" hidden><td colspan="7"><div class="stl-why">
+                                    <div class="stl-why-top"><span data-why-chg></span><span class="stl-why-tag" data-why-tag></span></div>
+                                    <div class="stl-chips">${WHY.map((l) => `<button type="button" class="stl-chip is-sm" data-why-pick="${esc(l)}">${esc(l)}</button>`).join('')}</div>
+                                    <input type="text" class="select-input" maxlength="150" placeholder="অথবা নিজে কারণ লিখুন…" data-why-in>
+                                </div></td></tr>`).join('')}</tbody></table></div>
+                        <div class="stl-srnet"><span>মোট নিট</span><b class="num" id="stlSrNet"></b></div>
+                    </div>` : ''}
+                </section>
+            </div>
+            <div class="stl-foot">
+                <span class="stl-summary" id="stlSummary"></span>
+                <button type="button" class="btn stl-flag" data-flag>গরমিল ফ্ল্যাগ করুন</button>
+                <button type="button" class="btn stl-confirm" data-confirm></button>
+            </div>
+            ${f.expOpen ? drawer(s, f) : ''}`;
+        }
+
+        /** Side panel: add / remove trip expenses. */
+        function drawer(s, f) {
+            const amt = Number(f.exp.amt) || 0;
+            return `
+            <div class="stl-drawer">
+                <button type="button" class="stl-scrim" data-exp-close aria-label="বন্ধ"></button>
+                <div class="stl-drawer-panel" role="dialog" aria-label="খরচ যোগ করুন">
+                    <div class="stl-drawer-head"><span>🧾</span><span><b>খরচ যোগ করুন</b><small>DM ${esc(s.trip.dsr)} · ${esc(H.bnDigits(s.trip.code))}</small></span>
+                        <button type="button" data-exp-close aria-label="বন্ধ">✕</button></div>
+                    <div class="stl-drawer-body">
+                        <div class="stl-fld"><b>১. কিসের খরচ?</b><div class="stl-cats">${EXP.map(([k, i, n]) => `
+                            <button type="button" class="stl-cat ${f.exp.type === k ? 'is-on' : ''}" data-exp-type="${k}" aria-pressed="${f.exp.type === k}"><span>${i}</span><small>${n}</small></button>`).join('')}</div></div>
+                        <label class="stl-fld"><b>২. কত টাকা?</b><input type="number" inputmode="numeric" min="1" class="stl-amt" value="${esc(f.exp.amt)}" placeholder="যেমন 150" data-exp-amt></label>
+                        <label class="stl-fld"><b>৩. কোথায়?</b><input type="text" maxlength="200" class="stl-place" value="${esc(f.exp.place)}" placeholder="যেমন: বাঘা টোল প্লাজা" data-exp-place></label>
+                        <button type="button" class="stl-exp-save" data-exp-save ${amt > 0 ? '' : 'disabled'}>${amt > 0 ? `+ যোগ করুন · ${tk(amt)}` : 'টাকার অঙ্ক লিখুন'}</button>
+                        <div class="stl-exp-list">
+                            <div class="stl-exp-tot"><b>এই ট্রিপের খরচ</b><b class="num tone-danger">মোট ${tk(s.summary.daily_expenses)}</b></div>
+                            ${s.expenses.map((x) => `
+                                <div class="stl-exp-row"><span class="stl-exp-ic">${EXP_ICON[x.category] || '➕'}</span>
+                                    <span class="stl-exp-main"><b>${esc(x.title)}</b><small class="muted">📍 ${esc(x.note || 'জায়গা লেখা হয়নি')}</small></span>
+                                    <b class="num tone-danger">−${tk(x.amount)}</b>
+                                    <button type="button" class="pill-x" data-exp-del="${x.id}" aria-label="মুছুন">✕</button></div>`).join('') || '<p class="muted small">এখনো কোনো খরচ নেই।</p>'}
+                        </div>
+                    </div>
+                    <div class="stl-drawer-foot"><button type="button" data-exp-close>শেষ · ক্যাশ হিসাবে যোগ হবে</button></div>
+                </div>
+            </div>`;
+        }
+
+        /** Swap in fresh figures from the server (after an expense change). */
+        function refresh(next) {
+            const i = list.findIndex((x) => x.trip.id === next.trip.id);
+            const f = form(cur);
+            if (f.cash !== (next.cash.counted ?? 0)) f.cash = next.summary.net_pay;
+            list[i] = next;
+            cur = next;
+            tabs();
+            body();
+        }
+
+        /** Re-paint numbers after any change without rebuilding the page. */
+        function calc() {
+            const s = cur;
+            const f = form(s);
+            const el = document.getElementById('stlBody');
+            el.querySelectorAll('[data-cash]').forEach((b) => b.setAttribute('aria-pressed', String(Number(b.dataset.cash) === f.cash)));
+            let mism = 0;
+            s.return_items.forEach((r) => {
+                const row = el.querySelector(`[data-ret="${r.product_id}"]`);
+                const v = f.ret[r.product_id];
+                const off = v !== r.expected_return_pcs;
+                if (off) mism += 1;
+                if (!row) return;
+                row.classList.toggle('is-off', off);
+                const q = Math.max(1, r.qty_per_unit);
+                const u = row.querySelector('[data-u]');
+                if (u) u.innerHTML = `${H.bnNum(Math.floor(v / q))} <small>${esc(H.bnUnit(r.unit_type))}</small>`;
+                row.querySelector('[data-p]').innerHTML = `${H.bnNum(q > 1 ? v % q : v)} <small>পিস</small>`;
+                row.querySelectorAll('[data-u], [data-p]').forEach((b) => b.classList.toggle('tone-danger', off));
             });
-
-            panel.querySelectorAll('[data-dmg-step]').forEach((sBtn) => {
-                sBtn.addEventListener('click', () => {
-                    if (!dmgInput) return;
-                    const delta = Number(sBtn.getAttribute('data-dmg-step') || 0);
-                    const next = Math.max(0, Math.round((getDamageAmount() + delta) * 100) / 100);
-                    dmgInput.value = String(next);
-                    syncLiveState();
-                });
+            let dmg = 0;
+            s.damage_review.companies.forEach((c) => {
+                const v = f.dmg[c.company_id];
+                dmg += v;
+                el.querySelector(`[data-dmg="${c.company_id}"] [data-val]`).textContent = tk(v);
             });
-            dmgInput?.addEventListener('input', syncLiveState);
-
-            panel.querySelector('[data-approve]')?.addEventListener('click', async (e) => {
-                const btn = e.currentTarget;
-                const cash = getCashReceived();
-                const { map: returns, totalPcs } = getReturnsMap();
-                const dmg = getDamageAmount();
-                const note = dmgNote?.value.trim() || '';
-                const confirmMsg = `${btn.dataset.code} ট্রিপের সেটেলমেন্ট কনফার্ম করবেন?\n\n`
-                    + `• প্রাপ্ত ক্যাশ: ${fmtMoney(cash)}\n`
-                    + `• স্টকে ফেরত: ${H.bnNum(totalPcs)} পিস\n`
-                    + `• যাচাইকৃত ড্যামেজ: ${fmtMoney(dmg)}\n\n`
-                    + `কনফার্ম করলে স্টক, SR O/C, দোকান বাকি ও ড্যামেজ ক্লেইম খাতায় যুক্ত হবে। এটি আর পরিবর্তন করা যাবে না।`;
-                if (!window.confirm(confirmMsg)) return;
-
-                await H.submitAction(btn, null, 'কনফার্ম হচ্ছে…', () => H.api('POST', H.url(`/partner/settlements/${btn.dataset.approve}/approve`), {
-                    cash_received: cash,
-                    returns,
-                    damage_amount: dmg,
-                    damage_note: note,
-                }));
-            });
-
-            panel.querySelector('[data-sendback]')?.addEventListener('click', async (e) => {
-                const btn = e.currentTarget;
-                const note = panel.querySelector('[data-sendback-note]')?.value.trim() || '';
-                if (!note) {
-                    H.showToast('DM-কে ফেরত পাঠানোর আগে কারণ লিখুন।');
-                    panel.querySelector('[data-sendback-note]')?.focus();
-                    return;
+            const dt = document.getElementById('stlDmgTotal');
+            if (dt) dt.textContent = `মোট ${tk(dmg)}`;
+            let srNet = 0;
+            s.sr_oc_rows.forEach((r) => {
+                const row = el.querySelector(`[data-sr="${r.sr_id}"]`);
+                const x = f.sr[r.sr_id];
+                const net = x.o + x.c;
+                srNet += net;
+                row.querySelector('[data-o]').textContent = sg(x.o);
+                row.querySelector('[data-c]').textContent = sg(x.c);
+                const n = row.querySelector('[data-net]');
+                n.textContent = sg(net);
+                n.className = `num ${net >= 0 ? 'tone-ok' : 'tone-danger'}`;
+                row.querySelector('[data-month]').textContent = sg(r.month + net);
+                const dO = Math.round((x.o - r.over) * 100) / 100;
+                const dC = Math.round((x.c - r.commission) * 100) / 100;
+                const chg = dO !== 0 || dC !== 0;
+                const needWhy = chg && !x.why.trim();
+                const ok = row.querySelector('[data-ok]');
+                ok.textContent = x.ok ? '✓ অনুমোদিত' : needWhy ? 'কারণ দিন' : 'অনুমোদন দিন';
+                ok.className = `stl-ok ${x.ok ? 'is-on' : needWhy ? 'is-need' : 'is-go'}`;
+                row.querySelectorAll('[data-step]').forEach((b) => { b.disabled = x.ok; });
+                const why = el.querySelector(`[data-why="${r.sr_id}"]`);
+                why.hidden = !chg;
+                if (chg) {
+                    why.querySelector('.stl-why').classList.toggle('is-ok', x.ok);
+                    why.querySelector('[data-why-chg]').textContent = `✏️ ${[dO ? `ওভার ${sg(dO)}` : '', dC ? `কমিশন ${sg(dC)}` : ''].filter(Boolean).join(' · ')} বদলেছেন`;
+                    const tag = why.querySelector('[data-why-tag]');
+                    tag.textContent = x.ok ? `✓ অনুমোদিত · ${x.why}` : x.why.trim() ? 'কারণ দেওয়া হয়েছে' : 'কারণ ছাড়া অনুমোদন হবে না';
+                    tag.className = `stl-why-tag ${x.ok || x.why.trim() ? 'tone-box-ok' : 'tone-box-danger'}`;
+                    why.querySelectorAll('[data-why-pick]').forEach((b) => { b.classList.toggle('is-on', b.dataset.whyPick === x.why); b.disabled = x.ok; });
+                    const inp = why.querySelector('[data-why-in]');
+                    if (document.activeElement !== inp) inp.value = WHY.includes(x.why) ? '' : x.why;
+                    inp.disabled = x.ok;
                 }
-                await H.submitAction(btn, null, 'পাঠানো হচ্ছে…', () => H.api('POST', H.url(`/partner/settlements/${btn.dataset.sendback}/send-back`), { note }));
             });
+            const retAll = el.querySelector('[data-ret-all]');
+            if (retAll) {
+                const shown = s.return_items.filter((r) => f.rf === 'all' || r.company === f.rf);
+                const allOk = shown.every((r) => f.rok[r.product_id]);
+                retAll.textContent = allOk ? '✓ সব ঠিক আছে' : `এগুলো সব ঠিক আছে (${H.bnNum(shown.length)})`;
+                retAll.classList.toggle('is-on', allOk);
+            }
+            const sn = document.getElementById('stlSrNet');
+            if (sn) sn.textContent = `এই ট্রিপে নিট ${sg(srNet)}`;
 
-            syncLiveState();
+            const short = f.cash - s.summary.net_pay;
+            const cashOk = Math.abs(short) < 0.005;
+            const sumEl = document.getElementById('stlSummary');
+            sumEl.textContent = `${cashOk ? 'ক্যাশ মিলেছে' : `${tk(short)} ${short < 0 ? 'কম' : 'বেশি'} ক্যাশ`} · ${mism ? `${H.bnNum(mism)}টি ফেরতে অমিল` : 'ফেরত মিলেছে'}`;
+            sumEl.className = `stl-summary ${cashOk && !mism ? 'tone-ok' : 'tone-warn'}`;
+            el.querySelector('[data-confirm]').textContent = cashOk && !mism ? 'কনফার্ম · ট্রিপ বন্ধ'
+                : short < -0.004 ? `যেমন আছে কনফার্ম (DM-এর নামে ${tk(short)})` : 'যেমন আছে কনফার্ম';
+        }
+
+        app.addEventListener('click', async (e) => {
+            const tab = e.target.closest('[data-trip]');
+            if (tab) {
+                cur = list.find((s) => s.trip.id === Number(tab.dataset.trip));
+                tabs();
+                body();
+                return;
+            }
+            if (!cur || cur.trip.status_key !== 'in_review') return;
+            const f = form(cur);
+            const cash = e.target.closest('[data-cash]');
+            const step = e.target.closest('[data-step]');
+            const ok = e.target.closest('[data-ok]');
+            if (cash) { f.cash = Number(cash.dataset.cash); calc(); return; }
+            if (ok) {
+                const id = ok.closest('[data-sr]').dataset.sr;
+                const x = f.sr[id];
+                const r = cur.sr_oc_rows.find((y) => String(y.sr_id) === id);
+                const chg = Math.abs(x.o - r.over) > 0.004 || Math.abs(x.c - r.commission) > 0.004;
+                if (x.ok || (chg && !x.why.trim())) return;
+                x.ok = true;
+                calc();
+                return;
+            }
+            const pick = e.target.closest('[data-why-pick]');
+            if (pick) { f.sr[pick.closest('[data-why]').dataset.why].why = pick.dataset.whyPick; calc(); return; }
+            const rf = e.target.closest('[data-rf]');
+            if (rf) { f.rf = rf.dataset.rf; body(); return; }
+            if (e.target.closest('[data-ret-all]')) {
+                cur.return_items.filter((r) => f.rf === 'all' || r.company === f.rf).forEach((r) => { f.rok[r.product_id] = true; });
+                body();
+                return;
+            }
+            if (e.target.closest('[data-exp-open]')) { f.expOpen = true; body(); app.querySelector('[data-exp-amt]')?.focus(); return; }
+            if (e.target.closest('[data-exp-close]')) { f.expOpen = false; body(); return; }
+            const et = e.target.closest('[data-exp-type]');
+            if (et) { f.exp.type = et.dataset.expType; body(); return; }
+            const save = e.target.closest('[data-exp-save]');
+            if (save) {
+                try {
+                    const res = await H.withButtonLoading(save, 'যোগ হচ্ছে…', () => H.api('POST', H.url(`/partner/settlements/${cur.trip.id}/expenses`), {
+                        type: f.exp.type, amount: f.exp.amt, place: f.exp.place,
+                    }));
+                    f.exp.amt = '';
+                    f.exp.place = '';
+                    refresh(res.settlement);
+                    H.showToast(res.message);
+                } catch (err) { H.showToast(err.message); }
+                return;
+            }
+            const del = e.target.closest('[data-exp-del]');
+            if (del) {
+                if (!window.confirm('এই খরচ মুছবেন?')) return;
+                try {
+                    const res = await H.api('DELETE', H.url(`/partner/settlements/${cur.trip.id}/expenses/${del.dataset.expDel}`));
+                    refresh(res.settlement);
+                } catch (err) { H.showToast(err.message); }
+                return;
+            }
+            if (step) {
+                const d = Number(step.dataset.step);
+                const ret = step.closest('[data-ret]');
+                const dm = step.closest('[data-dmg]');
+                const sr = step.closest('[data-sr]');
+                if (ret) {
+                    const r = cur.return_items.find((x) => String(x.product_id) === ret.dataset.ret);
+                    f.ret[r.product_id] = Math.min(r.dispatched_pcs, Math.max(0, f.ret[r.product_id] + d));
+                } else if (dm) {
+                    f.dmg[dm.dataset.dmg] = Math.max(0, f.dmg[dm.dataset.dmg] + d);
+                } else if (sr) {
+                    const x = f.sr[sr.dataset.sr];
+                    if (step.dataset.k === 'o') x.o = Math.max(0, x.o + d);
+                    else x.c = Math.min(0, x.c - d);
+                }
+                calc();
+                return;
+            }
+            if (e.target.closest('[data-flag]')) {
+                const note = window.prompt('DM-কে কী ঠিক করতে হবে? (এই নোটসহ হিসাব DM-এর কাছে ফেরত যাবে)');
+                if (!note || !note.trim()) return;
+                await H.submitAction(e.target.closest('[data-flag]'), null, 'পাঠানো হচ্ছে…',
+                    () => H.api('POST', H.url(`/partner/settlements/${cur.trip.id}/send-back`), { note: note.trim() }));
+                return;
+            }
+            const btn = e.target.closest('[data-confirm]');
+            if (!btn) return;
+            const noWhy = cur.sr_oc_rows.find((r) => {
+                const x = f.sr[r.sr_id];
+                return (Math.abs(x.o - r.over) > 0.004 || Math.abs(x.c - r.commission) > 0.004) && !x.why.trim();
+            });
+            if (noWhy) { H.showToast(`${noWhy.sr_name}-এর ওভার/কমিশন বদলানোর কারণ লিখুন।`); return; }
+            if (!window.confirm(`${H.bnDigits(cur.trip.code)} কনফার্ম করবেন? ফেরত মাল স্টকে উঠবে আর ট্রিপ বন্ধ হবে।`)) return;
+            await H.submitAction(btn, null, 'কনফার্ম হচ্ছে…', () => H.api('POST', H.url(`/partner/settlements/${cur.trip.id}/approve`), {
+                cash_received: f.cash,
+                returns: f.ret,
+                damage_by_company: f.dmg,
+                sr_oc: Object.fromEntries(Object.entries(f.sr).map(([id, x]) => [id, Math.round((x.o + x.c) * 100) / 100])),
+                sr_oc_reason: Object.fromEntries(Object.entries(f.sr).map(([id, x]) => [id, x.why.trim()])),
+            }));
         });
+
+        // Typing: reason text, expense amount / place (keep focus — no full re-render)
+        app.addEventListener('input', (e) => {
+            if (!cur || cur.trip.status_key !== 'in_review') return;
+            const f = form(cur);
+            const why = e.target.closest('[data-why-in]');
+            if (why) { f.sr[why.closest('[data-why]').dataset.why].why = why.value; calc(); return; }
+            if (e.target.matches('[data-exp-place]')) { f.exp.place = e.target.value; return; }
+            if (e.target.matches('[data-exp-amt]')) {
+                f.exp.amt = e.target.value;
+                const amt = Number(f.exp.amt) || 0;
+                const b = app.querySelector('[data-exp-save]');
+                b.disabled = amt <= 0;
+                b.textContent = amt > 0 ? `+ যোগ করুন · ${tk(amt)}` : 'টাকার অঙ্ক লিখুন';
+            }
+        });
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape' && document.body.contains(app) && cur && forms[cur.trip.id]?.expOpen) { forms[cur.trip.id].expOpen = false; body(); }
+        });
+
+        tabs();
+        body();
+        day();
     });
 })();

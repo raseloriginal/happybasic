@@ -98,10 +98,89 @@ final class CompanyLedger
             throw new HttpError('Amount must be greater than 0.', 422, ['amount' => ['Amount must be greater than 0.']]);
         }
         $isDebit = $d['type'] === 'adjustment' && $d['side'] === 'debit';
+        $lotId = $d['type'] === 'payment' ? ($d['lot_id'] ?? null) : null;
+        if ($lotId !== null && !self::db()->fetch('SELECT id FROM lots WHERE id = ? AND partner_id = ? AND company_id = ?', [$lotId, $partnerId, $d['company_id']])) {
+            throw new HttpError('Lot not found.', 422, ['lot_id' => ['এই কোম্পানির লট নয়।']]);
+        }
         self::db()->execute(
-            'INSERT INTO company_ledger (partner_id, company_id, ref_type, debit, credit, note, entry_date) VALUES (?, ?, ?, ?, ?, ?, ?)',
-            [$partnerId, $d['company_id'], $d['type'], $isDebit ? $d['amount'] : 0, $isDebit ? 0 : $d['amount'], $d['note'], $d['date']]
+            'INSERT INTO company_ledger (partner_id, company_id, ref_type, ref_id, debit, credit, note, entry_date) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+            [$partnerId, $d['company_id'], $d['type'], $lotId, $isDebit ? $d['amount'] : 0, $isDebit ? 0 : $d['amount'], $d['note'], $d['date']]
         );
+    }
+
+    public const METHODS = ['bank' => 'ব্যাংক', 'bkash' => 'বিকাশ', 'cash' => 'নগদ'];
+
+    /** Payment method saved as the note's first word ("ব্যাংক · TrxID"). */
+    public static function methodOf(?string $note): ?string
+    {
+        foreach (self::METHODS as $key => $label) {
+            if ($note !== null && str_starts_with($note, $label)) {
+                return $key;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * One company's lots vs money given. Payments tied to a lot (ref_id) pay that lot first;
+     * every other credit (untied payments, damage claims, adjustments) pays the oldest open lots.
+     * Positive "net" = partner paid more than the goods (advance); negative = still owes.
+     *
+     * @return array{taken:float, paid:float, net:float, lots:list<array<string, mixed>>, entries:list<array<string, mixed>>}
+     */
+    public static function book(int $partnerId, int $companyId): array
+    {
+        $rows = self::db()->fetchAll(
+            'SELECT l.*, lot.lot_code FROM company_ledger l
+             LEFT JOIN lots lot ON lot.id = l.ref_id AND l.ref_type IN (\'lot_purchase\', \'payment\')
+             WHERE l.partner_id = ? AND l.company_id = ? ORDER BY l.entry_date, l.id',
+            [$partnerId, $companyId]
+        );
+
+        $lots = [];
+        $loose = 0.0;
+        $taken = 0.0;
+        $paid = 0.0;
+        $run = 0.0;
+        $entries = [];
+        foreach ($rows as $r) {
+            $debit = (float) $r['debit'];
+            $credit = (float) $r['credit'];
+            $taken += $debit;
+            $paid += $credit;
+            $run = round($run + $credit - $debit, 2);
+            if ($r['ref_type'] === 'lot_purchase' && $r['ref_id'] !== null) {
+                $lots[(int) $r['ref_id']] = ['id' => (int) $r['ref_id'], 'code' => $r['lot_code'] ?? '—', 'date' => $r['entry_date'], 'price' => $debit, 'paid' => 0.0];
+            } elseif ($r['ref_type'] === 'payment' && $r['ref_id'] !== null && isset($lots[(int) $r['ref_id']])) {
+                $lots[(int) $r['ref_id']]['paid'] += $credit;
+            } else {
+                $loose += $credit;
+            }
+            $entries[] = [
+                'id' => (int) $r['id'],
+                'date' => $r['entry_date'],
+                'kind' => $debit > 0 ? 'lot' : 'dep',
+                'type_key' => $r['ref_type'],
+                'lot' => $r['lot_code'],
+                'note' => $r['note'],
+                'method' => $r['ref_type'] === 'payment' ? (self::methodOf($r['note']) ?? 'bank') : null,
+                'debit' => $debit,
+                'credit' => $credit,
+                'net' => $run,
+                'manual' => in_array($r['ref_type'], ['payment', 'adjustment'], true),
+            ];
+        }
+
+        foreach ($lots as &$lot) {
+            $use = min($loose, max(0.0, $lot['price'] - $lot['paid']));
+            $lot['paid'] = round($lot['paid'] + $use, 2);
+            $loose -= $use;
+            $lot['net'] = round($lot['paid'] - $lot['price'], 2);
+        }
+        unset($lot);
+
+        return ['taken' => round($taken, 2), 'paid' => round($paid, 2), 'net' => round($paid - $taken, 2), 'lots' => array_values($lots), 'entries' => $entries];
     }
 
     /** Only manual entries (payments / adjustments) can be removed. */

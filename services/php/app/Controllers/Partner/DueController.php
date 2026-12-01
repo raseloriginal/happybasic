@@ -14,11 +14,13 @@ final class DueController extends PartnerController
     public function index(): Response
     {
         $id = $this->partnerId();
+        $dues = Due::all($id);
 
         return $this->view('partner.dues', [
             'title' => 'বাকি',
             'activeNav' => 'dues',
-            'dues' => Due::all($id),
+            'dues' => $dues,
+            'books' => Due::shopBooks($id, $dues),
             'settings' => Due::settings($id),
             'today' => Due::collectedToday($id),
         ]);
@@ -32,6 +34,13 @@ final class DueController extends PartnerController
     public function collect(Request $request, int $id): Response
     {
         return $this->run('Updated', 'due collected', 'টাকা উত্তোলন সংরক্ষিত হয়েছে।', fn(int $p, int $u): array => Due::collect($p, $id, (float) $request->input('amount', 0), $u));
+    }
+
+    public function collectShop(Request $request, int $retailer): Response
+    {
+        return $this->run('Updated', 'shop paid', 'জমা সেভ হয়েছে।', fn(int $p, int $u): array => Due::collectShop(
+            $p, $retailer, (float) $request->input('amount', 0), (string) $request->input('method', 'cash'), $u
+        ));
     }
 
     public function takeBack(Request $request, int $id): Response

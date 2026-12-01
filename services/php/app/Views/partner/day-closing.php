@@ -1,6 +1,7 @@
 <?php $this->extend('partner.layouts.main'); ?>
 
 <?php
+use App\Models\DayClosing;
 use App\Support\Bn;
 
 $c = $closing;
@@ -133,439 +134,148 @@ if ($cnt['in_review'] > 0) {
 ?>
 
 <?php $this->section('topbar_actions'); ?>
-<span class="badge badge-neutral tabular"><?= e(Bn::digits($c['code'])) ?></span>
-<button type="button" class="btn btn-primary btn-sm" data-print-page <?= !$hasTrips ? 'disabled' : '' ?>>
-    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
-    <span>প্রিন্ট / PDF</span>
-</button>
 <?php $this->endSection(); ?>
 
 <?php $this->section('content'); ?>
 
-<!-- =======================================================================
-     SCREEN VIEW (Modern Partner Panel UI — hidden when printing)
-     ======================================================================= -->
-<div class="dc-screen">
-    <form class="toolbar-card dc-toolbar" method="GET" action="<?= e(url('/partner/day-closing')) ?>" data-spa-get>
-        <div class="toolbar-filters">
-            <a href="<?= e(url('/partner/day-closing?date=' . $prevDate)) ?>" class="icon-btn" title="আগের দিন" aria-label="আগের দিন">
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m15 18-6-6 6-6"/></svg>
-            </a>
-            <label class="date-field">
-                <span class="muted small">তারিখ</span>
-                <input type="date" name="date" value="<?= e($date) ?>" class="select-input" data-auto-submit>
-            </label>
-            <a href="<?= e(url('/partner/day-closing?date=' . $nextDate)) ?>" class="icon-btn" title="পরের দিন" aria-label="পরের দিন">
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m9 18 6-6-6-6"/></svg>
-            </a>
-            <?php if ($date !== $today): ?>
-                <a href="<?= e(url('/partner/day-closing')) ?>" class="btn btn-secondary btn-sm">আজ</a>
-            <?php endif; ?>
-        </div>
+<?php
+$gap = $noneSubmitted ? 0.0 : $diff;
+$hasGap = abs($gap) >= 0.01;
+$closed = $lock !== null;
+$fixOpts = $gap < 0 ? ['dm' => ['DM-এর নামে লিখুন', 'যার ট্রিপে কম, তার বেতনের খাতায় শর্ট হিসেবে যাবে'], 'loss' => ['খরচ হিসেবে লিখুন', 'দিনের লাভ থেকে বাদ যাবে']]
+    : ['baki' => ['আগের বাকি থেকে এসেছে', 'কোনো দোকান বাকি দিয়েছে কিন্তু অ্যাপে তোলা হয়নি'], 'adv' => ['দোকানের অগ্রিম', 'পরের অর্ডারে কাটবে']];
+$shortTrips = array_values(array_filter($trips, static fn(array $t): bool => $t['cash_diff'] !== null && abs((float) $t['cash_diff']) >= 0.01));
+$canClose = $allSettled && !$closed;
+$lossGap = $closed && $lock['gap_fix'] === 'loss' ? (float) $lock['gap_amount'] : 0.0;
+$profit = (float) $pnl['net_profit'] + $lossGap;
+$expected = (float) $cash['expected'];
+$received = (float) $cash['received'] + ($noneSubmitted ? 0 : 0);
 
-        <div class="dc-toolbar-right">
-            <span class="muted small"><?= e(Bn::fullDate($date)) ?></span>
-            <?php if ($hasTrips): ?>
-                <span class="badge <?= $allSettled ? 'badge-success' : 'badge-warning' ?>">
-                    <?= $allSettled ? 'সব ট্রিপ সেটেল্ড' : Bn::num((int) $cnt['settled']) . '/' . Bn::num((int) $cnt['trips']) . ' সেটেল্ড' ?>
-                </span>
-            <?php endif; ?>
-        </div>
-    </form>
-
-    <?php if ($c['recent_dates'] !== []): ?>
-        <div class="dc-date-pills">
-            <span class="muted small">সাম্প্রতিক দিন:</span>
-            <?php foreach ($c['recent_dates'] as $rd): ?>
-                <a href="<?= e(url('/partner/day-closing?date=' . $rd)) ?>" class="dc-date-pill <?= $rd === $date ? 'is-active' : '' ?>">
-                    <?= e(Bn::date((string) $rd)) ?>
-                </a>
-            <?php endforeach; ?>
-        </div>
-    <?php endif; ?>
+// Money bridge: goods out → … → expected cash
+$steps = [];
+foreach ($cashRows as $i => $r) {
+    $steps[] = ['l' => $r['label'], 's' => $r['note'], 'v' => (float) $r['amount'], 'k' => $i === 0 ? 'start' : ''];
+}
+if (($c['warehouse']['paid'] ?? 0) > 0) {
+    $steps[] = ['l' => 'গুদাম থেকে রেডি সেল', 's' => Bn::digits((string) $c['warehouse']['count']) . 'টি বিক্রি · নগদ পাওয়া', 'v' => (float) $c['warehouse']['paid'], 'k' => ''];
+}
+$shown = array_sum(array_column($steps, 'v'));
+if (abs($expected - $shown) >= 0.5) {
+    $steps[] = ['l' => 'রেডি সেল ও অন্যান্য', 's' => 'ভ্যান থেকে সরাসরি বিক্রি ইত্যাদি', 'v' => round($expected - $shown, 2), 'k' => ''];
+}
+$minus = array_filter($steps, static fn(array $s): bool => $s['k'] === '' && $s['v'] < 0);
+$plus = array_filter($steps, static fn(array $s): bool => $s['k'] === '' && $s['v'] > 0);
+$sumOf = static fn(array $a): float => (float) array_sum(array_column($a, 'v'));
+$statusT = $closed ? '✓ দিন বন্ধ · ' . Bn::digits(date('h:i A', strtotime((string) $lock['closed_at']))) : (!$hasTrips ? 'আজ কোনো ট্রিপ নেই' : (!$allSettled ? 'ভ্যানের হিসাব বাকি' : ($hasGap ? 'মিলছে না · ' . $money(abs($gap)) : 'বন্ধ করার জন্য তৈরি')));
+$statusTone = $closed ? 'ok' : (!$allSettled || $hasGap ? 'danger' : 'info');
+?>
+<div class="dc-screen dcx" data-date="<?= e($date) ?>" data-gap="<?= $gap ?>">
+    <div class="dcx-top">
+        <p class="page-sub"><?= e(Bn::fullDate($date)) ?> · গুদাম থেকে যা বের হলো, তার প্রতিটা টাকা কোথায় গেল</p>
+        <span class="dcx-nav">
+            <a href="<?= e(url('/partner/day-closing?date=' . $prevDate)) ?>" aria-label="আগের দিন">‹</a>
+            <form method="GET" action="<?= e(url('/partner/day-closing')) ?>" data-spa-get><b><?= e(Bn::date($date)) ?></b><input type="date" name="date" value="<?= e($date) ?>" max="<?= e($today) ?>" data-auto-submit aria-label="তারিখ"></form>
+            <?php if ($date < $today): ?><a href="<?= e(url('/partner/day-closing?date=' . $nextDate)) ?>" aria-label="পরের দিন">›</a><?php else: ?><span>›</span><?php endif; ?>
+        </span>
+        <span class="dcx-status tone-box-<?= $statusTone ?>"><?= e($statusT) ?></span>
+    </div>
 
     <?php if (!$hasTrips): ?>
-        <div class="card empty-state dc-empty">
-            <p><strong><?= e(Bn::fullDate($date)) ?></strong> তারিখে কোনো ডিসপ্যাচড বা সেটেল্ড ট্রিপ নেই।</p>
-            <?php if ($cnt['pending_trips'] > 0): ?>
-                <p class="muted small">এই তারিখে <?= Bn::num((int) $cnt['pending_trips']) ?>টি ট্রিপ এখনো ডিসপ্যাচ করা হয়নি। <a href="<?= e(url('/partner/trips')) ?>" class="text-link">ট্রিপ পেজে যান →</a></p>
-            <?php else: ?>
-            <?php endif; ?>
-        </div>
+        <div class="stl-note">এই দিনে কোনো ট্রিপ নেই।</div>
     <?php else: ?>
 
-        <?php if (!$allSettled || $cnt['pending_trips'] > 0): ?>
-            <div class="notice dc-status-notice">
-                <div>
-                    <?php if ($cnt['in_review'] > 0): ?>
-                        <strong><?= Bn::num((int) $cnt['in_review']) ?>টি ট্রিপ</strong> কনফার্মের অপেক্ষায় আছে।
-                    <?php endif; ?>
-                    <?php if ($cnt['dispatched'] > 0): ?>
-                        <strong><?= Bn::num((int) $cnt['dispatched']) ?>টি ট্রিপ</strong> এখনো রাস্তায় আছে।
-                    <?php endif; ?>
-                    <?php if ($cnt['pending_trips'] > 0): ?>
-                        <strong><?= Bn::num((int) $cnt['pending_trips']) ?>টি ট্রিপ</strong> ডিসপ্যাচ বাকি।
-                    <?php endif; ?>
-                    চূড়ান্ত ডে ক্লোজিং প্রিন্টের আগে সব ট্রিপ সেটেল করে নিন।
-                </div>
-                <a href="<?= e(url('/partner/settlements?from=' . $date . '&to=' . $date)) ?>" class="text-link">সেটেলমেন্ট দেখুন →</a>
-            </div>
-        <?php endif; ?>
+    <section class="dcx-kpis">
+        <article class="dm-k is-brand"><span>গুদাম থেকে বের</span><b><?= $money((float) $cash['goods_out']) ?></b><small><?= Bn::num((int) $cnt['trips']) ?>টি ট্রিপ · বিক্রির রেটে</small></article>
+        <article class="dm-k"><span>হাতে এলো</span><b><?= $money((float) $cash['received']) ?></b><small>জমার কথা ছিল <?= $money($expected) ?></small></article>
+        <article class="dm-k tone-box-<?= $noneSubmitted ? 'warn' : ($hasGap ? ($closed ? 'warn' : 'danger') : 'ok') ?>"><span><?= $noneSubmitted ? 'জমা বাকি' : ($gap < 0 ? 'কম এসেছে' : ($gap > 0 ? 'বেশি এসেছে' : 'মিলেছে')) ?></span><b><?= $money(abs($gap)) ?></b>
+            <small><?= $noneSubmitted ? 'DM-রা এখনো জমা দেয়নি' : ($hasGap ? ($closed ? 'সমাধান: ' . e(DayClosing::GAP_FIXES[$lock['gap_fix']] ?? '') : 'সমাধান বাকি') : 'কোনো গরমিল নেই') ?></small></article>
+        <article class="dm-k tone-box-ok"><span>আজকের নিট লাভ<?= $pnl['is_estimated'] ? ' (আনুমানিক)' : '' ?></span><b><?= $signed($profit) ?></b><small>মার্জিন থেকে খরচ, ড্যামেজ, ফি বাদে</small></article>
+    </section>
 
-        <!-- 4 Hero KPI Cards -->
-        <section class="dc-kpi-grid">
-            <article class="card kpi-card">
-                <span class="kpi-label">গুদাম থেকে মাল বের</span>
-                <div class="kpi-value tabular"><?= $money((float) $cash['goods_out']) ?></div>
-                <span class="muted small tabular">
-                    <?= Bn::num((int) $cnt['trips']) ?>টি ট্রিপ · ফেরত <?= $money((float) $cash['goods_return']) ?>
-                </span>
-            </article>
+    <?php if (!$allSettled): ?>
+    <section class="dcx-warn tone-box-warn"><b>⏳ সব ভ্যানের হিসাব এখনো শেষ হয়নি</b>
+        <span><?= Bn::num((int) $cnt['dispatched']) ?>টি রাস্তায় · <?= Bn::num((int) $cnt['in_review']) ?>টি কনফার্ম বাকি · সব কনফার্ম হলে দিন বন্ধ করা যাবে</span>
+        <a href="<?= e(url('/partner/settlements?date=' . $date)) ?>" class="mm-go">ভ্যানের হিসাব ›</a></section>
+    <?php elseif ($hasGap && !$closed): ?>
+    <section class="dcx-gap">
+        <div class="dcx-gap-h"><h2><?= $gap < 0 ? 'হিসাব মিলছে না · কম এসেছে' : 'হিসাব মিলছে না · বেশি এসেছে' ?></h2><b><?= $money(abs($gap)) ?></b></div>
+        <span><?php foreach ($shortTrips as $t): ?><?= e(Bn::digits($t['code'])) ?> (<?= e($t['dsr']) ?>) জমার কথা <?= $money((float) $t['expected_cash']) ?>, দিয়েছে <?= $money((float) $t['received_cash']) ?><?= $t['dsr_note'] ? '। DM-এর নোট: “' . e($t['dsr_note']) . '”' : '' ?>। <?php endforeach; ?></span>
+        <span class="dcx-gap-q">দিন বন্ধ করার আগে একটা বাছুন:</span>
+        <div class="dcx-fixes"><?php foreach ($fixOpts as $k => [$t, $d]): ?><button type="button" class="dcx-fix" data-fix="<?= $k ?>" aria-pressed="false"><b><?= $t ?></b><small><?= $d ?></small></button><?php endforeach; ?></div>
+    </section>
+    <?php endif; ?>
 
-            <article class="card kpi-card">
-                <span class="kpi-label">হাতে আসার কথা (নিট ক্যাশ)</span>
-                <div class="kpi-value tabular"><?= $money((float) $cash['expected']) ?></div>
-                <span class="muted small tabular">
-                    সিস্টেম হিসাব · খরচ <?= $money((float) $cash['expenses']) ?> বাদে
-                </span>
-            </article>
-
-            <article class="card kpi-card">
-                <span class="kpi-label">আসলে হাতে এলো</span>
-                <div class="kpi-value <?= $isShort ? 'is-danger' : 'is-ok' ?> tabular"><?= $money((float) $cash['received']) ?></div>
-                <span class="muted small tabular"><?= e($receivedNote) ?></span>
-            </article>
-
-            <article class="card kpi-card">
-                <div class="dc-kpi-top">
-                    <span class="kpi-label">ক্যাশ পার্থক্য</span>
-                    <span class="badge <?= $diffBadge ?>"><?= e($diffLabel) ?></span>
-                </div>
-                <div class="kpi-value <?= $diffClass ?> tabular">
-                    <?= $isMatched ? $money(0) : $money(abs($diff)) ?>
-                </div>
-                <span class="muted small tabular">
-                    আজকের নিট লাভ: <strong class="<?= $pnl['net_profit'] >= 0 ? 'is-ok' : 'is-danger' ?>"><?= $money((float) $pnl['net_profit']) ?></strong>
-                </span>
-            </article>
-        </section>
-
-        <!-- Main 2-Column Workspace -->
-        <div class="dc-grid">
-            <!-- Left Column: Cash Account + DM/Trip Table -->
-            <div class="dc-col-main">
-                <!-- Cash Breakdown Card -->
-                <article class="card">
-                    <div class="card-head">
-                        <div>
-                            <h2 class="section-title">টাকার হিসাব (ক্যাশ ফ্লো)</h2>
-                        </div>
-                        <span class="badge badge-neutral tabular"><?= Bn::num((int) $cnt['trips']) ?>টি ট্রিপ</span>
-                    </div>
-
-                    <div class="dc-ledger">
-                        <?php foreach ($cashRows as $i => $row): ?>
-                            <?php
-                            $amt = (float) $row['amount'];
-                            $valClass = 'muted';
-                            $formatted = $money(0);
-                            if ($row['sign'] === 'base') {
-                                $valClass = '';
-                                $formatted = $money(abs($amt));
-                            } elseif (abs($amt) >= 0.01) {
-                                $valClass = $amt > 0 ? 'is-ok' : 'is-danger';
-                                $formatted = ($amt > 0 ? '+ ' : '− ') . $money(abs($amt));
-                            }
-                            ?>
-                            <div class="dc-ledger-row">
-                                <span class="dc-ledger-sl tabular"><?= Bn::num($i + 1) ?></span>
-                                <div class="dc-ledger-info">
-                                    <strong><?= e($row['label']) ?></strong>
-                                    <span class="muted small"><?= e($row['note']) ?></span>
-                                </div>
-                                <span class="dc-ledger-amt tabular <?= $valClass ?>"><?= $formatted ?></span>
-                            </div>
-                        <?php endforeach; ?>
-                    </div>
-
-                    <div class="dc-ledger-totals">
-                        <div class="dc-total-row">
-                            <div>
-                                <strong>হাতে আসার কথা</strong>
-                                <span class="muted small">সিস্টেমের হিসাব</span>
-                            </div>
-                            <strong class="tabular dc-total-val"><?= $money((float) $cash['expected']) ?></strong>
-                        </div>
-                        <div class="dc-total-row is-received">
-                            <div>
-                                <strong>আসলে হাতে এলো</strong>
-                                <span class="muted small"><?= e($receivedNote) ?></span>
-                            </div>
-                            <strong class="tabular dc-total-val <?= $isShort ? 'is-danger' : 'is-ok' ?>"><?= $money((float) $cash['received']) ?></strong>
-                        </div>
-                    </div>
-
-                    <div class="st-callout <?= $isShort ? 'is-short' : ($isExcess || $noneSubmitted ? 'is-excess' : 'is-matched') ?>" style="margin-top: 12px;">
-                        <strong class="tabular">
-                            <?php if ($noneSubmitted): ?>
-                                এখনো কোনো ট্রিপের ক্যাশ জমা হয়নি (<?= $money((float) $cash['expected']) ?> বাকি)
-                            <?php elseif ($isMatched && $allSettled): ?>
-                                দিনের ক্যাশ হিসাব সম্পূর্ণ মিলেছে
-                            <?php elseif ($isShort): ?>
-                                গরমিল: <?= $money(abs($diff)) ?> কম এসেছে
-                            <?php elseif ($isExcess): ?>
-                                গরমিল: <?= $money(abs($diff)) ?> বেশি এসেছে
-                            <?php else: ?>
-                                জমা হওয়া হিসাব মিলেছে
-                            <?php endif; ?>
-                        </strong>
-                        <?php if ($varianceItems !== []): ?>
-                            <p class="st-callout-note"><?= e(implode(' · ', $varianceItems)) ?></p>
-                        <?php endif; ?>
-                    </div>
-
-                    <?php if ($cash['notes'] !== []): ?>
-                        <details class="dc-notes-details">
-                            <summary class="dc-notes-summary">
-                                <span>নোট গণনার সারাংশ (DM জমা)</span>
-                                <span class="muted small tabular"><?= Bn::num(array_sum(array_column($cash['notes'], 'qty'))) ?>টি নোট</span>
-                            </summary>
-                            <div class="dc-notes-grid">
-                                <?php foreach ($cash['notes'] as $n): ?>
-                                    <div class="dc-note-chip tabular">
-                                        <span>৳<?= Bn::num((int) $n['value']) ?> × <?= Bn::num((int) $n['qty']) ?></span>
-                                        <strong><?= $money((float) $n['total']) ?></strong>
-                                    </div>
-                                <?php endforeach; ?>
-                            </div>
-                        </details>
-                    <?php endif; ?>
-                </article>
-
-                <!-- DM / Trip Breakdown Card -->
-                <article class="card dc-table-card">
-                    <div class="card-head dc-card-pad">
-                        <div>
-                            <h2 class="section-title">DM ও ট্রিপ অনুযায়ী হিসাব</h2>
-                        </div>
-                        <a href="<?= e(url('/partner/settlements?from=' . $date . '&to=' . $date)) ?>" class="text-link">সেটেলমেন্ট →</a>
-                    </div>
-                    <div class="table-wrap">
-                        <table class="data-table">
-                            <thead>
-                                <tr>
-                                    <th>DM · ট্রিপ</th>
-                                    <th class="text-right">মাল বের</th>
-                                    <th class="text-right">ফেরত</th>
-                                    <th class="text-right">বাকি</th>
-                                    <th class="text-right">খরচ</th>
-                                    <th class="text-right">জমার কথা</th>
-                                    <th class="text-right">জমা দিল</th>
-                                    <th class="text-right">পার্থক্য</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                <?php foreach ($trips as $t): ?>
-                                    <?php
-                                    $tBadge = match ($t['status_key']) {
-                                        'settled' => 'badge-success',
-                                        'in_review' => 'badge-warning',
-                                        default => 'badge-info',
-                                    };
-                                    $tDiff = $t['cash_diff'];
-                                    ?>
-                                    <tr>
-                                        <td>
-                                            <div class="cell-primary"><?= e($t['dsr']) ?></div>
-                                            <div class="cell-sub tabular">
-                                                <?= e(Bn::digits($t['code'])) ?> · <span class="badge <?= $tBadge ?> dc-mini-badge"><?= e(Bn::status($t['status_key'])) ?></span>
-                                            </div>
-                                        </td>
-                                        <td class="text-right tabular"><?= $money((float) $t['load_base']) ?></td>
-                                        <td class="text-right tabular muted"><?= $money((float) $t['return_base']) ?></td>
-                                        <td class="text-right tabular"><?= $t['new_due'] > 0 ? $money((float) $t['new_due']) : '—' ?></td>
-                                        <td class="text-right tabular"><?= $t['expense'] > 0 ? $money((float) $t['expense']) : '—' ?></td>
-                                        <td class="text-right tabular"><?= $money((float) $t['expected_cash']) ?></td>
-                                        <td class="text-right tabular">
-                                            <?php if ($t['received_cash'] !== null): ?>
-                                                <strong><?= $money((float) $t['received_cash']) ?></strong>
-                                            <?php else: ?>
-                                                <span class="muted">বাকি</span>
-                                            <?php endif; ?>
-                                        </td>
-                                        <td class="text-right tabular">
-                                            <?php if ($tDiff === null): ?>
-                                                <span class="muted">—</span>
-                                            <?php elseif (abs((float) $tDiff) < 0.01): ?>
-                                                <span class="is-ok" title="মিলেছে">✓</span>
-                                            <?php else: ?>
-                                                <strong class="<?= (float) $tDiff < 0 ? 'is-danger' : 'is-warn' ?>"><?= $signed((float) $tDiff) ?></strong>
-                                            <?php endif; ?>
-                                        </td>
-                                    </tr>
-                                <?php endforeach; ?>
-                            </tbody>
-                            <tfoot>
-                                <tr>
-                                    <th>মোট (<?= Bn::num((int) $cnt['trips']) ?>টি ট্রিপ)</th>
-                                    <th class="text-right tabular"><?= $money((float) $cash['goods_out']) ?></th>
-                                    <th class="text-right tabular"><?= $money((float) $cash['goods_return']) ?></th>
-                                    <th class="text-right tabular"><?= $money((float) $cash['new_due']) ?></th>
-                                    <th class="text-right tabular"><?= $money((float) $cash['expenses']) ?></th>
-                                    <th class="text-right tabular"><?= $money((float) $cash['expected']) ?></th>
-                                    <th class="text-right tabular"><?= $money((float) $cash['received']) ?></th>
-                                    <th class="text-right tabular <?= $diffClass ?>">
-                                        <?= $isMatched ? '✓' : $signed($diff) ?>
-                                    </th>
-                                </tr>
-                            </tfoot>
-                        </table>
-                    </div>
-                </article>
-            </div>
-
-            <!-- Right Column: Profit & Loss + SR O/C + Operational Strip -->
-            <div class="dc-col-side">
-                <!-- Today's Profit & Loss -->
-                <article class="card">
-                    <div class="card-head">
-                        <div>
-                            <h2 class="section-title">আজকের লাভ-ক্ষতি</h2>
-                        </div>
-                        <span class="badge <?= $pnl['net_profit'] >= 0 ? 'badge-success' : 'badge-danger' ?> tabular">
-                            মার্জিন <?= Bn::digits($pnl['margin_pct']) ?>%
-                        </span>
-                    </div>
-
-                    <div class="dc-profit-hero <?= $pnl['net_profit'] < 0 ? 'is-loss' : '' ?>">
-                        <span class="small muted">আজকের নিট লাভ</span>
-                        <strong class="tabular <?= $pnl['net_profit'] >= 0 ? 'is-ok' : 'is-danger' ?>"><?= $money((float) $pnl['net_profit']) ?></strong>
-                    </div>
-
-                    <div class="dc-pnl-list">
-                        <div class="dc-pnl-row">
-                            <span>ডেলিভারি হওয়া মালের বিক্রি (রেটে)</span>
-                            <strong class="tabular"><?= $money((float) $pnl['delivered_base']) ?></strong>
-                        </div>
-                        <div class="dc-pnl-row">
-                            <span class="muted">কেনা দাম (FIFO)</span>
-                            <span class="tabular muted"><?= $money((float) $pnl['fifo_cost']) ?></span>
-                        </div>
-                        <div class="dc-pnl-row is-sub">
-                            <span>কেনা দাম বাদে মার্জিন (গড় <?= Bn::digits($pnl['margin_pct']) ?>%)</span>
-                            <strong class="tabular is-ok"><?= $money((float) $pnl['gross_margin']) ?></strong>
-                        </div>
-                        <div class="dc-pnl-row">
-                            <span>DM খরচ</span>
-                            <span class="tabular <?= $pnl['expenses'] > 0 ? 'is-danger' : 'muted' ?>">
-                                <?= $pnl['expenses'] > 0 ? '− ' . $money((float) $pnl['expenses']) : $money(0) ?>
-                            </span>
-                        </div>
-                        <div class="dc-pnl-row">
-                            <span>ড্যামেজ (মোট)</span>
-                            <span class="tabular <?= $pnl['damage'] > 0 ? 'is-danger' : 'muted' ?>">
-                                <?= $pnl['damage'] > 0 ? '− ' . $money((float) $pnl['damage']) : $money(0) ?>
-                            </span>
-                        </div>
-                        <?php if ($pnl['damage_claim'] > 0): ?>
-                            <div class="dc-pnl-row">
-                                <span>কোম্পানি ড্যামেজ ক্লেইম</span>
-                                <span class="tabular is-ok">+ <?= $money((float) $pnl['damage_claim']) ?></span>
-                            </div>
-                        <?php endif; ?>
-                        <div class="dc-pnl-row">
-                            <span>
-                                Happy ফি<?= $pnl['avg_fee_rate'] > 0 ? ' (প্রতি লাখ ' . $moneyCompact((float) $pnl['avg_fee_rate']) . ')' : '' ?>
-                            </span>
-                            <span class="tabular <?= $pnl['platform_fee'] > 0 ? 'is-danger' : 'muted' ?>">
-                                <?= $pnl['platform_fee'] > 0 ? '− ' . $money((float) $pnl['platform_fee']) : $money(0) ?>
-                            </span>
-                        </div>
-                    </div>
-
-                    <?php if (abs((float) $pnl['sr_net_oc']) >= 0.01): ?>
-                        <p class="muted small dc-pnl-foot tabular">
-                            SR নিট <?= $pnl['sr_net_oc'] >= 0 ? 'ওভার (SR-এর পাওনা)' : 'কমিশন (SR থেকে কর্তন)' ?>: <strong><?= $signed((float) $pnl['sr_net_oc']) ?></strong> · আলাদাভাবে SR O/C খাতায় সমন্বিত।
-                        </p>
-                    <?php endif; ?>
-                </article>
-
-                <!-- SR Over / Commission -->
-                <article class="card dc-table-card">
-                    <div class="card-head dc-card-pad">
-                        <div>
-                            <h2 class="section-title">SR ওভার / কমিশন</h2>
-                        </div>
-                        <span class="badge <?= $cash['sr_net_oc'] >= 0 ? 'badge-success' : 'badge-warning' ?> tabular">
-                            <?= $signed((float) $cash['sr_net_oc']) ?>
-                        </span>
-                    </div>
-
-                    <?php if ($srRows === []): ?>
-                        <div class="dc-card-pad muted small">এই তারিখে কোনো SR অর্ডার ডেলিভারি হয়নি।</div>
-                    <?php else: ?>
-                        <div class="table-wrap">
-                            <table class="data-table">
-                                <thead>
-                                    <tr>
-                                        <th>SR</th>
-                                        <th class="text-right">বিক্রি</th>
-                                        <th class="text-right">নিট O/C</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    <?php foreach ($srRows as $sr): ?>
-                                        <tr>
-                                            <td>
-                                                <div class="cell-primary"><?= e($sr['sr_name']) ?></div>
-                                                <div class="cell-sub"><?= e($sr['company']) ?> · <?= Bn::num((int) $sr['orders']) ?>টি অর্ডার</div>
-                                            </td>
-                                            <td class="text-right tabular"><?= $money((float) $sr['sales_sr']) ?></td>
-                                            <td class="text-right tabular">
-                                                <strong class="<?= $sr['net_oc'] > 0.004 ? 'is-ok' : ($sr['net_oc'] < -0.004 ? 'is-danger' : 'muted') ?>">
-                                                    <?= abs((float) $sr['net_oc']) < 0.01 ? $money(0) : $signed((float) $sr['net_oc']) ?>
-                                                </strong>
-                                            </td>
-                                        </tr>
-                                    <?php endforeach; ?>
-                                </tbody>
-                            </table>
-                        </div>
-                    <?php endif; ?>
-                </article>
-
-                <!-- Operational Quick Stats -->
-                <article class="card">
-                    <h2 class="section-title" style="margin-bottom: 12px;">দিনের কার্যক্রম</h2>
-                    <div class="dc-mini-stats">
-                        <div class="dc-mini-stat">
-                            <span class="muted small">মোট অর্ডার</span>
-                            <strong class="tabular"><?= Bn::num((int) $cnt['orders']) ?></strong>
-                        </div>
-                        <div class="dc-mini-stat">
-                            <span class="muted small">ডেলিভার্ড</span>
-                            <strong class="tabular is-ok"><?= Bn::num((int) $cnt['delivered']) ?></strong>
-                        </div>
-                        <div class="dc-mini-stat">
-                            <span class="muted small">বাতিল</span>
-                            <strong class="tabular <?= $cnt['cancelled'] > 0 ? 'is-danger' : 'muted' ?>"><?= Bn::num((int) $cnt['cancelled']) ?></strong>
-                        </div>
-                        <div class="dc-mini-stat">
-                            <span class="muted small">রেডি সেল</span>
-                            <strong class="tabular"><?= $money((float) $cash['ready_sale']) ?></strong>
-                        </div>
-                        <div class="dc-mini-stat">
-                            <span class="muted small">নতুন বাকি</span>
-                            <strong class="tabular"><?= Bn::num((int) $cnt['due_shops']) ?> দোকান</strong>
-                        </div>
-                        <div class="dc-mini-stat">
-                            <span class="muted small">আগের বাকি আদায়</span>
-                            <strong class="tabular is-ok"><?= Bn::num((int) $cnt['prior_due_shops']) ?> দোকান</strong>
-                        </div>
-                    </div>
-                </article>
-            </div>
+    <section class="dcx-card">
+        <div class="dcx-h"><h2>১ · টাকা মিলান</h2><small>উপর থেকে নিচে পড়ুন · লাল = বাদ, সবুজ = যোগ</small></div>
+        <div class="dcx-start"><span><b>গুদাম থেকে মাল বের</b><small>বিক্রির রেটে · <?= Bn::num((int) $cnt['trips']) ?>টি ট্রিপ</small></span><b><?= $money((float) $cash['goods_out']) ?></b></div>
+        <div class="dcx-cols">
+            <div class="dcx-col is-minus"><div class="dcx-col-h"><span>− বাদ গেল</span><b><?= $signed($sumOf($minus)) ?></b></div>
+                <?php foreach ($minus as $m): ?><div class="dcx-line"><span><b><?= e($m['l']) ?></b><small><?= e($m['s']) ?></small></span><b><?= $signed($m['v']) ?></b></div><?php endforeach; ?></div>
+            <div class="dcx-col is-plus"><div class="dcx-col-h"><span>+ যোগ হলো</span><b><?= $signed($sumOf($plus)) ?></b></div>
+                <?php foreach ($plus as $m): ?><div class="dcx-line"><span><b><?= e($m['l']) ?></b><small><?= e($m['s']) ?></small></span><b><?= $signed($m['v']) ?></b></div><?php endforeach; ?>
+                <?php if ($plus === []): ?><p class="muted small">কিছু যোগ হয়নি</p><?php endif; ?></div>
         </div>
+        <div class="dcx-eq">
+            <div><small>= হাতে আসার কথা</small><b><?= $money($expected) ?></b></div>
+            <div><small>আসলে হাতে এলো</small><b><?= $noneSubmitted ? '—' : $money((float) $cash['received']) ?></b></div>
+            <div class="tone-box-<?= $noneSubmitted ? 'warn' : ($hasGap ? ($closed ? 'warn' : 'danger') : 'ok') ?>"><small><?= $noneSubmitted ? 'জমা বাকি' : ($hasGap ? ($gap < 0 ? 'কম এসেছে' : 'বেশি এসেছে') : 'মিলেছে ✓') ?></small><b><?= $money(abs($gap)) ?></b></div>
+        </div>
+    </section>
+
+    <section class="dcx-card">
+        <div class="dcx-h"><h2>২ · কোন DM কত জমা দিল</h2></div>
+        <div class="dcx-dms">
+            <?php foreach ($trips as $t): $df = $t['received_cash'] !== null ? (float) $t['cash_diff'] : null; $cut = (float) $t['return_base'] + (float) $t['damage'] + (float) $t['new_due'] + (float) $t['expense']; ?>
+            <article class="dcx-dm">
+                <div class="dcx-dm-h"><span class="bk-av tone-box-info"><?= e(mb_substr($t['dsr'], 0, 1)) ?></span><span><b><?= e($t['dsr']) ?></b><small><?= e(Bn::digits($t['code'])) ?></small></span>
+                    <span class="mm-st tone-box-<?= $df === null ? 'warn' : (abs($df) < 0.01 ? 'ok' : 'danger') ?>"><?= $df === null ? 'জমা বাকি' : (abs($df) < 0.01 ? '✓ মিলেছে' : $signed($df)) ?></span></div>
+                <div class="dcx-dm-l"><span>মাল বের</span><b><?= $money((float) $t['load_base']) ?></b></div>
+                <div class="dcx-dm-l"><span>বাদ (ফেরত · ড্যামেজ · বাকি · খরচ)</span><b class="tone-danger">−<?= $money($cut) ?></b></div>
+                <div class="dcx-dm-l"><span>আগের বাকি আদায়</span><b class="tone-ok">+<?= $money((float) $t['prior_due']) ?></b></div>
+                <div class="dcx-dm-f"><span><small>জমার কথা</small><b><?= $money((float) $t['expected_cash']) ?></b></span>
+                    <span class="tone-box-<?= $df === null ? 'warn' : (abs($df) < 0.01 ? 'ok' : 'danger') ?>"><small>জমা দিল</small><b><?= $t['received_cash'] !== null ? $money((float) $t['received_cash']) : '—' ?></b></span></div>
+            </article>
+            <?php endforeach; ?>
+        </div>
+    </section>
+
+    <div class="dcx-two">
+        <section class="dcx-card">
+            <div class="dcx-h"><h2>SR ওভার / কমিশন · আজ</h2></div>
+            <div class="dcx-sr dcx-sr-h"><span>SR</span><span>বিক্রি</span><span>নিট</span></div>
+            <?php foreach ($srRows as $s): ?>
+                <div class="dcx-sr"><span><b><?= e($s['sr_name']) ?></b><small><?= e($s['company']) ?> · <?= Bn::num((int) $s['orders']) ?>টি মেমো</small></span><span><?= $money((float) $s['sales_sr']) ?></span>
+                    <b class="<?= $s['net_oc'] >= 0 ? 'tone-ok' : 'tone-danger' ?>"><?= $signed((float) $s['net_oc']) ?></b></div>
+            <?php endforeach; ?>
+            <?php if ($srRows === []): ?><p class="muted small">আজ কোনো SR বিক্রি নেই।</p><?php endif; ?>
+            <small class="muted">নিট মাস শেষে SR-এর বেতনের সাথে সমন্বয় হবে</small>
+        </section>
+        <section class="dcx-card">
+            <div class="dcx-h"><h2>৩ · আজকের লাভ</h2><small>যা ডেলিভারি হয়েছে তার উপর · কেনা দাম লট থেকে</small></div>
+            <?php foreach ([
+                ['ডেলিভারি হওয়া মালের বিক্রি (রেটে)', $money((float) $pnl['delivered_base']), ''],
+                ['কেনা দাম (FIFO)', '−' . $money((float) $pnl['fifo_cost']), 'tone-danger'],
+                ['মার্জিন (' . Bn::digits((string) $pnl['margin_pct']) . '%)', $money((float) $pnl['gross_margin']), 'tone-ok'],
+                ['DM খরচ', '−' . $money((float) $pnl['expenses']), 'tone-danger'],
+                ['ড্যামেজ (ক্লেইম বাদে)', '−' . $money((float) $pnl['damage_net']), 'tone-danger'],
+                ['Happy ফি', '−' . $money((float) $pnl['platform_fee']), 'tone-danger'],
+            ] as [$l, $v, $cls]): ?>
+                <div class="dcx-pl"><span><?= $l ?></span><b class="<?= $cls ?>"><?= $v ?></b></div>
+            <?php endforeach; ?>
+            <?php if ($lossGap): ?><div class="dcx-pl"><span>ক্যাশ গরমিল (খরচ হিসেবে)</span><b class="tone-danger"><?= $signed($lossGap) ?></b></div><?php endif; ?>
+            <div class="dcx-pl is-total"><span>আজকের নিট লাভ</span><b><?= $signed($profit) ?></b></div>
+        </section>
+    </div>
+
+    <section class="dcx-close <?= $closed ? 'is-closed' : ($canClose && !$hasGap ? 'is-ready' : '') ?>" data-close-box>
+        <div><b><?= $closed ? 'আজকের দিন বন্ধ হয়েছে' : 'দিন বন্ধ করুন' ?></b>
+            <small data-close-sub><?= $closed ? 'হিসাব লক · বদলাতে হলে “আবার খুলুন” চাপুন' : (!$allSettled ? 'আগে সব ভ্যানের হিসাব কনফার্ম করুন' : ($hasGap ? 'আগে উপরের গরমিলের একটা সমাধান বাছুন' : 'সব ট্রিপ সেটেল্ড · হিসাব মিলেছে')) ?></small></div>
+        <span class="dcx-close-act">
+            <button type="button" class="bk-sec" data-print-page>🖨 দিনের ইনভয়েস</button>
+            <?php if ($closed): ?><button type="button" class="bk-sec" data-dc-reopen>আবার খুলুন</button>
+            <?php else: ?><button type="button" class="stl-confirm" data-dc-close data-ready="<?= $canClose ? 1 : 0 ?>" <?= $canClose && !$hasGap ? '' : 'disabled' ?>>দিন বন্ধ করুন</button><?php endif; ?>
+        </span>
+    </section>
     <?php endif; ?>
 </div>
 
@@ -575,6 +285,7 @@ if ($cnt['in_review'] > 0) {
 <section class="dc-print" aria-label="ডে ক্লোজিং প্রিন্ট শিট">
     <header class="dcp-header">
         <div class="dcp-brand">
+            <?php if (!empty($currentPartner['logo_path'])): ?><img class="print-logo" src="<?= e(url((string) $currentPartner['logo_path'])) ?>" alt=""><?php endif; ?>
             <h1><?= e($p['name']) ?></h1>
             <p><?= e($partnerSubtitle) ?></p>
         </div>

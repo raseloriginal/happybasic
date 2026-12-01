@@ -1,58 +1,187 @@
 (() => {
     'use strict';
     const H = window.HappyPartner;
+    const esc = H.escapeHtml;
+    const tk = (n) => H.formatMoney(Math.round(Number(n) || 0));
+    const sg = (n) => `${n > 0.004 ? '+' : n < -0.004 ? '−' : ''}${tk(Math.abs(n))}`;
+    // pending = waiting to go to market; assigned = on a trip; delivered / due / partial = done
+    const ST = {
+        wait: ['অপেক্ষমান', 'warn', '#E09A00'],
+        trip: ['মার্কেটে আছে', 'info', '#1F5FD6'],
+        done: ['ডেলিভারি হয়েছে', 'ok', '#17783F'],
+        cancel: ['বাতিল', 'danger', '#B8283F'],
+    };
+    const stage = (o) => (o.status_key === 'cancelled' ? 'cancel' : o.status_key === 'pending' && !o.trip ? 'wait'
+        : ['delivered', 'due', 'partial'].includes(o.status_key) ? 'done' : 'trip');
+    const loadScript = (src, ready) => (ready() ? Promise.resolve() : new Promise((ok, no) => {
+        const s = document.createElement('script');
+        s.src = src; s.onload = ok; s.onerror = no;
+        document.head.appendChild(s);
+    }));
 
-    const signed = (n) => `${Number(n) >= 0 ? '+' : '−'}${H.formatMoney(Math.abs(Number(n)))}`;
-
-    // Orders page: item detail modal
     H.registerPage(() => {
-        const modal = document.getElementById('orderDetailModal');
-        if (!modal) return;
-        document.getElementById('partnerContent')?.querySelector('.data-table')?.addEventListener('click', (e) => {
-            if (!e.target.closest('[data-view-order]')) return;
-            const o = JSON.parse(e.target.closest('tr').dataset.order);
-            document.getElementById('orderDetailTitle').textContent = `${H.bnDigits(o.code)} · ${o.retailer}`;
-            document.getElementById('orderDetailSub').textContent = `${H.bnDigits(o.date)} · SR ${o.sr} · ${o.company} · ${H.bnStatus(o.status_key)}${o.trip ? ` · ${H.bnDigits(o.trip)}` : ''}`;
-            document.getElementById('orderDetailTbody').innerHTML = o.items.map((it) => `
-                <tr>
-                    <td class="cell-primary">${H.escapeHtml(it.name)}</td>
-                    <td class="text-right tabular">${H.bnNum(it.pcs)} পিস<div class="cell-sub">${H.escapeHtml(H.bnDigits(it.qty))}</div></td>
-                    <td class="text-right tabular">${H.formatMoney(it.base_rate_pc)}</td>
-                    <td class="text-right tabular">${H.formatMoney(it.sr_rate_pc)}</td>
-                    <td class="text-right tabular"><strong>${H.formatMoney(it.total)}</strong></td>
-                    <td class="text-right tabular ${it.oc > 0 ? 'is-ok' : (it.oc < 0 ? 'is-danger' : '')}">${signed(it.oc)}</td>
-                </tr>`).join('');
-            H.openModal('orderDetailModal');
-        });
-    });
+        const app = document.getElementById('memoApp');
+        if (!app) return;
+        const orders = JSON.parse(app.dataset.orders || '[]');
+        const st = { tab: 'all', sr: '', co: '', q: '', open: null, view: 'list', pick: null };
+        let map = null; let layer = null;
 
-    // Company ledger page: add / delete manual entries
-    H.registerPage(() => {
-        const form = document.getElementById('ledgerEntryForm');
-        if (!form) return;
-        const type = form.elements.type;
-        const syncType = () => { form.querySelector('[data-adjust-only]').hidden = type.value !== 'adjustment'; };
-        type.addEventListener('change', syncType);
-        syncType();
+        // filter options
+        const opt = (sel, vals) => { sel.insertAdjacentHTML('beforeend', vals.map((v) => `<option value="${esc(v)}">${esc(v)}</option>`).join('')); };
+        opt(app.querySelector('[data-mm-sr]'), [...new Set(orders.map((o) => o.sr))]);
+        opt(app.querySelector('[data-mm-co]'), [...new Set(orders.map((o) => o.company))]);
 
-        form.addEventListener('submit', (e) => {
-            e.preventDefault();
-            const f = form.elements;
-            const btn = form.querySelector('button[type="submit"]');
-            H.submitAction(btn, form, 'সংরক্ষণ হচ্ছে…', () => H.api('POST', H.url('/partner/company-ledger'), {
-                company_id: Number(f.company_id.value),
-                type: f.type.value,
-                side: f.side.value,
-                amount: f.amount.value,
-                date: f.date.value,
-                note: f.note.value,
-            }));
+        const base = () => orders.filter((o) => (!st.sr || o.sr === st.sr) && (!st.co || o.company === st.co)
+            && (!st.q || o.retailer.toLowerCase().includes(st.q) || o.code.toLowerCase().includes(st.q) || H.bnDigits(o.code).includes(st.q)));
+        const shown = () => base().filter((o) => st.tab === 'all' || stage(o) === st.tab);
+        const sum = (a) => a.reduce((x, o) => x + o.sr_total, 0);
+        const ocSum = (a) => a.filter((o) => stage(o) !== 'cancel').reduce((x, o) => x + o.oc, 0);
+        const badge = (o) => { const s = ST[stage(o)]; return `<span class="mm-st tone-box-${s[1]}">${s[0]}</span>`; };
+
+        function kpis() {
+            const live = orders.filter((o) => stage(o) !== 'cancel');
+            const wait = orders.filter((o) => stage(o) === 'wait');
+            const done = orders.filter((o) => stage(o) === 'done');
+            const k = (l, v, s, t) => `<article class="mm-kpi ${t ? `tone-box-${t}` : ''}"><span>${l}</span><b>${v}</b><small>${s}</small></article>`;
+            document.getElementById('mmKpis').innerHTML = k('মেমো', `${H.bnNum(live.length)}টি`, tk(sum(live)))
+                + k('অপেক্ষমান', `${H.bnNum(wait.length)}টি`, `${tk(sum(wait))} · মার্কেটে পাঠানো বাকি`, 'warn')
+                + k('ডেলিভারি হয়েছে', `${H.bnNum(done.length)}টি`, tk(sum(done)), 'ok')
+                + k('SR ওভার/কমিশন (O/C)', sg(ocSum(orders)), 'বেজ দরের তুলনায়');
+        }
+
+        function tabs() {
+            const b = base();
+            document.getElementById('mmTabs').innerHTML = [['all', 'সব', b.length], ...Object.entries(ST).map(([k, v]) => [k, v[0], b.filter((o) => stage(o) === k).length])]
+                .map(([k, l, n]) => `<button type="button" class="pd-chip ${st.tab === k ? 'is-on' : ''}" data-tab="${k}">${l} <b>${H.bnNum(n)}</b></button>`).join('');
+        }
+
+        function items(o) {
+            return o.items.map((i) => `
+                <div class="mm-irow"><b>${esc(i.name)}</b><span>${H.bnNum(i.pcs)} পিস</span><span>${H.formatMoney(i.base_rate_pc)}</span>
+                    <span class="${i.sr_rate_pc > i.base_rate_pc ? 'tone-ok' : i.sr_rate_pc < i.base_rate_pc ? 'tone-danger' : ''}">${H.formatMoney(i.sr_rate_pc)}</span><b>${tk(i.total)}</b></div>`).join('');
+        }
+
+        function list() {
+            const L = shown();
+            document.getElementById('mmList').innerHTML = `
+                <div class="mm-row mm-head"><span>মেমো</span><span>দোকান</span><span>SR / কোম্পানি</span><span class="r">পণ্য</span><span class="r">বেজ মোট</span><span class="r">SR মোট</span><span class="r">O/C</span><span>অবস্থা</span><span></span></div>
+                ${L.map((o) => {
+                    const on = st.open === o.id;
+                    return `
+                    <div class="mm-item ${on ? 'is-open' : ''}">
+                        <div class="mm-row">
+                            <span class="mm-c"><b>${esc(H.bnDigits(o.code))}</b><small>${esc(H.bnDigits(new Date(`${o.date}T00:00`).toLocaleDateString('bn-BD', { day: 'numeric', month: 'short' })))} · ${esc(H.bnDigits(o.time))}</small></span>
+                            <span class="mm-c"><b>${esc(o.retailer)}</b><small>📍 ${esc(o.retailer_address || '—')}</small></span>
+                            <span class="mm-c"><span>${esc(o.sr)}</span><small>${esc(o.company)}</small></span>
+                            <span class="r num">${H.bnNum(o.items.length)}</span>
+                            <span class="r num muted">${tk(o.base_total)}</span>
+                            <b class="r num">${tk(o.sr_total)}</b>
+                            <span class="r num ${o.oc > 0 ? 'tone-ok' : o.oc < 0 ? 'tone-danger' : 'muted'}"><b>${sg(o.oc)}</b></span>
+                            <span>${badge(o)}</span>
+                            <span class="r"><button type="button" class="mm-tog ${on ? 'is-on' : ''}" data-open="${o.id}">${on ? 'লুকান ▴' : 'পণ্য দেখুন ▾'}</button></span>
+                        </div>
+                        ${on ? `
+                        <div class="mm-detail">
+                            <div class="mm-irow mm-ihead"><span>পণ্য</span><span>পরিমাণ</span><span>বেজ দর</span><span>SR দর</span><span>মোট</span></div>
+                            ${items(o)}
+                            <div class="mm-dfoot">
+                                <span class="muted">${o.lat !== null ? `GPS ${H.bnDigits(o.lat.toFixed(4))}, ${H.bnDigits(o.lng.toFixed(4))}` : 'দোকানের লোকেশন নেই'}${o.trip ? ` · ট্রিপ ${esc(H.bnDigits(o.trip))}` : ''}</span>
+                                ${stage(o) === 'wait' ? `<button type="button" class="mm-cancel" data-cancel="${o.id}">বাতিল</button><a class="mm-go" href="${esc(app.dataset.tripsUrl)}">মার্কেটে পাঠান ›</a>` : ''}
+                            </div>
+                        </div>` : ''}
+                    </div>`;
+                }).join('') || '<div class="empty-state"><p>এই ফিল্টারে কোনো মেমো নেই।</p></div>'}
+                <div class="mm-foot"><span>${H.bnNum(L.length)}টি মেমো · O/C ${sg(ocSum(L))}</span><b>মোট ${tk(sum(L))}</b></div>`;
+        }
+
+        // ---------------------------------------------------------------- map view
+        function side() {
+            const o = orders.find((x) => x.id === st.pick);
+            document.getElementById('mmSide').innerHTML = o ? `
+                <div class="mm-sh"><span><b>${esc(o.retailer)}</b><small>📍 ${esc(o.retailer_address || '—')}</small></span>${badge(o)}</div>
+                <dl class="mm-dl"><dt>মেমো</dt><dd>${esc(H.bnDigits(o.code))}</dd><dt>SR</dt><dd>${esc(o.sr)}</dd><dt>কোম্পানি</dt><dd>${esc(o.company)}</dd><dt>সময়</dt><dd>${esc(H.bnDigits(o.time))}</dd></dl>
+                <div class="mm-sitems">${o.items.map((i) => `<div><span>${esc(i.name)} × <b>${H.bnNum(i.pcs)}</b></span><b>${tk(i.total)}</b></div>`).join('')}</div>
+                <div class="mm-ssum"><span>মোট</span><b>${tk(o.sr_total)}</b></div>
+                ${stage(o) === 'wait' ? `<a class="mm-go" href="${esc(app.dataset.tripsUrl)}">মার্কেটে পাঠান ›</a>` : ''}`
+                : '<div class="mm-none"><span>👆</span><b>ম্যাপে পিনে চাপ দিন</b><small>দোকানের মেমো এখানে দেখাবে</small></div>';
+        }
+
+        function pins() {
+            if (!map) return;
+            layer.clearLayers();
+            const L = shown().filter((o) => o.lat !== null);
+            L.forEach((o, i) => {
+                const c = ST[stage(o)][2];
+                const on = st.pick === o.id;
+                const icon = window.L.divIcon({
+                    className: 'mm-pin',
+                    html: `<span class="mm-dot ${on ? 'is-on' : ''}" style="background:${c};--c:${c}">${H.bnNum(i + 1)}</span><span class="mm-lab">${esc(o.retailer)}</span>`,
+                    iconSize: [0, 0],
+                });
+                window.L.marker([o.lat, o.lng], { icon, zIndexOffset: on ? 1000 : 0 }).on('click', () => { st.pick = on ? null : o.id; side(); pins(); }).addTo(layer);
+            });
+            const b = shown();
+            document.getElementById('mmLegend').innerHTML = Object.entries(ST).map(([k, v]) => `<span><i style="background:${v[2]}"></i>${v[0]} <b>${H.bnNum(b.filter((o) => stage(o) === k).length)}</b></span>`).join('')
+                + (b.length > L.length ? `<span class="muted">${H.bnNum(b.length - L.length)}টি দোকানের লোকেশন নেই</span>` : '');
+            return L;
+        }
+
+        async function showMap() {
+            if (!map) {
+                if (!document.querySelector('link[data-leaflet]')) {
+                    const l = document.createElement('link');
+                    l.rel = 'stylesheet'; l.href = app.dataset.leafletCss; l.dataset.leaflet = '1';
+                    document.head.appendChild(l);
+                    await new Promise((ok) => { l.onload = l.onerror = ok; });
+                }
+                await loadScript(app.dataset.leafletJs, () => !!window.L);
+                await loadScript(app.dataset.tilesJs, () => !!window.HbMapTiles);
+                if (!document.body.contains(app)) return;
+                map = window.L.map('mmMap', { zoomControl: false, zoomSnap: 0.5 }).setView([24.28, 88.75], 13);
+                window.L.control.zoom({ position: 'topright' }).addTo(map);
+                layer = window.L.layerGroup().addTo(map);
+                window.HbMapTiles.attach(map, document.getElementById('mmMap'));
+            }
+            map.invalidateSize();
+            const L = pins();
+            if (L && L.length) map.fitBounds(L.map((o) => [o.lat, o.lng]), { padding: [40, 40], maxZoom: 16, animate: false });
+            side();
+        }
+
+        function render() {
+            kpis(); tabs();
+            if (st.view === 'list') list(); else { pins(); side(); }
+        }
+
+        app.addEventListener('input', (e) => {
+            if (e.target.matches('[data-mm-q]')) { st.q = e.target.value.trim().toLowerCase(); render(); }
+        });
+        app.addEventListener('change', (e) => {
+            if (e.target.matches('[data-mm-sr]')) { st.sr = e.target.value; render(); }
+            if (e.target.matches('[data-mm-co]')) { st.co = e.target.value; render(); }
+        });
+        app.addEventListener('click', async (e) => {
+            const t = e.target.closest('[data-tab]');
+            if (t) { st.tab = t.dataset.tab; render(); return; }
+            const v = e.target.closest('[data-view]');
+            if (v) {
+                st.view = v.dataset.view;
+                app.querySelectorAll('[data-view]').forEach((b) => b.classList.toggle('is-on', b === v));
+                document.getElementById('mmList').hidden = st.view !== 'list';
+                document.getElementById('mmMapWrap').hidden = st.view !== 'map';
+                if (st.view === 'map') showMap().catch(() => H.showToast('ম্যাপ লোড হয়নি। পেজ রিলোড করুন।'));
+                else list();
+                return;
+            }
+            const op = e.target.closest('[data-open]');
+            if (op) { st.open = st.open === Number(op.dataset.open) ? null : Number(op.dataset.open); list(); return; }
+            const c = e.target.closest('[data-cancel]');
+            if (c) {
+                if (!window.confirm('এই মেমো বাতিল করবেন? SR-এর এই অর্ডার আর মার্কেটে যাবে না।')) return;
+                await H.submitAction(c, null, 'বাতিল হচ্ছে…', () => H.api('POST', H.url(`/partner/orders/${c.dataset.cancel}/cancel`)));
+            }
         });
 
-        document.querySelector('#partnerContent .panel')?.addEventListener('click', async (e) => {
-            const btn = e.target.closest('[data-delete-ledger]');
-            if (!btn || !window.confirm('খাতার এই এন্ট্রি মুছবেন?')) return;
-            await H.submitAction(btn, null, 'মুছে ফেলা হচ্ছে…', () => H.api('DELETE', H.url(`/partner/company-ledger/${btn.dataset.deleteLedger}`)));
-        });
+        render();
     });
 })();

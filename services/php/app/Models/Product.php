@@ -106,6 +106,7 @@ final class Product
             'priced' => (float) $r['base_price'] > 0,
             'has_lots' => (int) ($r['lot_rows'] ?? 0) > 0,
             'status' => Format::status($r['status']),
+            'status_key' => $r['status'],
         ];
     }
 
@@ -126,11 +127,12 @@ final class Product
     }
 
     /** @return list<array{id:int, name:string}> companies connected to the partner (via SRs) */
-    public static function companyOptions(int $partnerId): array
+    public static function companyOptions(int $partnerId, bool $onlyOn = false): array
     {
+        // $onlyOn: skip companies the partner switched off in Settings (used when adding new lots)
         return array_map(static fn(array $r): array => ['id' => (int) $r['id'], 'name' => $r['name']], self::db()->fetchAll(
             "SELECT c.id, c.name FROM partner_companies pc JOIN companies c ON c.id = pc.company_id
-             WHERE pc.partner_id = ? AND c.deleted_at IS NULL AND c.status = 'active' ORDER BY c.name",
+             WHERE pc.partner_id = ? AND c.deleted_at IS NULL AND c.status = 'active'" . ($onlyOn ? ' AND pc.is_active = 1' : '') . ' ORDER BY c.name',
             [$partnerId]
         ));
     }
@@ -166,13 +168,37 @@ final class Product
     }
 
     /** @param array<string, mixed> $d validated: company_id, category_id, name, sku, unit_type, qty_per_unit, dealer_margin, status, image_path */
+    /**
+     * Margin % from the buy and sell price per piece (the partner enters prices; the margin keeps the
+     * sell price in step when a later lot changes the buying price).
+     */
+    private static function marginFor(float $buy, float $sell): float
+    {
+        if ($buy <= 0) {
+            throw new HttpError('কেনা দর লিখুন (প্রতি পিস)।', 422, ['buy_price' => ['কেনা দর লিখুন।']]);
+        }
+        if ($sell < $buy) {
+            throw new HttpError('বিক্রি দর কেনা দরের কম হতে পারবে না।', 422, ['sell_price' => ['কেনা দরের কম।']]);
+        }
+        $m = round(($sell / $buy - 1) * 100, 2);
+        if ($m > 999) {
+            throw new HttpError('লাভ খুব বেশি — দর দুটো আবার দেখুন।', 422);
+        }
+
+        return $m;
+    }
+
     public static function create(int $partnerId, array $d): array
     {
         self::assertRefs($partnerId, $d);
+        if (isset($d['sell_price'])) {
+            $d['dealer_margin'] = self::marginFor((float) $d['buy_price'], (float) $d['sell_price']);
+        }
         self::db()->execute(
-            'INSERT INTO products (partner_id, company_id, category_id, sku, name, image_path, unit_type, qty_per_unit, dealer_margin, mrp, status)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-            [$partnerId, $d['company_id'], $d['category_id'], $d['sku'], $d['name'], $d['image_path'], $d['unit_type'], $d['qty_per_unit'], $d['dealer_margin'], $d['mrp'], $d['status']]
+            'INSERT INTO products (partner_id, company_id, category_id, sku, name, image_path, unit_type, qty_per_unit, dealer_margin, company_price, base_price, mrp, status)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+            [$partnerId, $d['company_id'], $d['category_id'], $d['sku'], $d['name'], $d['image_path'], $d['unit_type'], $d['qty_per_unit'], $d['dealer_margin'],
+                $d['buy_price'] ?? 0, $d['sell_price'] ?? 0, $d['mrp'], $d['status']]
         );
 
         return self::findOrFail($partnerId, (int) self::db()->lastInsertId());
@@ -193,11 +219,18 @@ final class Product
             throw new HttpError('Quantity per unit cannot change after lots were received for this product.', 422, ['quantity_per_unit' => ['Locked by existing lots.']]);
         }
 
-        $base = self::dealerPrice((float) $current['company_price'], (float) $d['dealer_margin']);
+        // Buying price comes from lots once a lot exists; before that the partner may set it here.
+        $buy = $hasHistory || !isset($d['buy_price']) || (float) $d['buy_price'] <= 0 ? (float) $current['company_price'] : (float) $d['buy_price'];
+        if (isset($d['sell_price'])) {
+            $d['dealer_margin'] = self::marginFor($buy, (float) $d['sell_price']);
+            $base = round((float) $d['sell_price'], 2);
+        } else {
+            $base = self::dealerPrice($buy, (float) $d['dealer_margin']);
+        }
         self::db()->execute(
             'UPDATE products SET company_id = ?, category_id = ?, sku = ?, name = ?, image_path = COALESCE(?, image_path), unit_type = ?,
-                qty_per_unit = ?, dealer_margin = ?, mrp = ?, base_price = ?, status = ? WHERE id = ?',
-            [$d['company_id'], $d['category_id'], $d['sku'], $d['name'], $d['image_path'], $d['unit_type'], $d['qty_per_unit'], $d['dealer_margin'], $d['mrp'], $base, $d['status'], $id]
+                qty_per_unit = ?, dealer_margin = ?, company_price = ?, mrp = ?, base_price = ?, status = ? WHERE id = ?',
+            [$d['company_id'], $d['category_id'], $d['sku'], $d['name'], $d['image_path'], $d['unit_type'], $d['qty_per_unit'], $d['dealer_margin'], $buy, $d['mrp'], $base, $d['status'], $id]
         );
 
         return self::findOrFail($partnerId, $id);

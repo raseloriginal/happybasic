@@ -34,7 +34,7 @@ final class OrderController extends PartnerController
         $active = array_filter($orders, static fn(array $o): bool => $o['status_key'] !== 'cancelled');
 
         return $this->view('partner.orders', [
-            'title' => 'অর্ডার',
+            'title' => 'মেমো',
             'activeNav' => 'orders',
             'filters' => $filters,
             'statuses' => self::STATUSES,
@@ -50,5 +50,15 @@ final class OrderController extends PartnerController
             ),
             'companies' => Product::companyOptions($pid),
         ]);
+    }
+
+    public function cancel(int $id): Response
+    {
+        return $this->action(function () use ($id): array {
+            $o = Order::partnerCancel($this->partnerId(), $id);
+            $this->log('Updated', 'Order', "Partner cancelled memo {$o['order_code']}");
+
+            return ['message' => 'মেমো ' . \App\Support\Bn::digits($o['order_code']) . ' বাতিল করা হয়েছে।'];
+        });
     }
 }

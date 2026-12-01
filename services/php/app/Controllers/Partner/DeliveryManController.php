@@ -11,12 +11,33 @@ use Core\Response;
 
 final class DeliveryManController extends PartnerController
 {
-    public function index(): Response
+    /** Cards of every DM; the picked one shows attendance calendar and the month ledger (wage − advance − short …). */
+    public function index(Request $request): Response
     {
+        $pid = $this->partnerId();
+        $month = \App\Models\DsrMonitor::validMonth((string) $request->query('month', date('Y-m')));
+        $rows = \App\Models\DsrMonitor::overview($pid, $month);
+        $wanted = (int) $request->query('dsr', 0);
+        $sel = null;
+        foreach ($rows as $r) {
+            if ($r['id'] === $wanted) {
+                $sel = $r;
+            }
+        }
+        $sel ??= $rows[0] ?? null;
+        $people = [];
+        foreach (DeliveryMan::forPartner($pid) as $d) {
+            $people[$d['id']] = $d;
+        }
+
         return $this->view('partner.delivery-men', [
-            'title' => 'ডেলিভারিম্যান (DSR)',
+            'title' => 'ডেলিভারি ম্যান',
             'activeNav' => 'delivery-men',
-            'deliveryMen' => DeliveryMan::forPartner($this->partnerId()),
+            'month' => $month,
+            'rows' => $rows,
+            'sel' => $sel,
+            'person' => $sel ? ($people[$sel['id']] ?? null) : null,
+            'ledger' => $sel ? \App\Models\DsrMonitor::ledger($pid, $sel, $month) : [],
         ]);
     }
 

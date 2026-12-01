@@ -18,7 +18,7 @@ final class TripController extends PartnerController
         $date = $this->dateQuery($request, 'date');
 
         return $this->view('partner.trips', [
-            'title' => 'ট্রিপ',
+            'title' => 'আউট ফর ডেলিভারি',
             'activeNav' => 'trips',
             'date' => $date,
             'trips' => Trip::forPartner($pid, $date),
