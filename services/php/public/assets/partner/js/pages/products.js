@@ -41,7 +41,7 @@
                     <span class="pd-act">
                         <button type="button" class="pd-tog ${off ? '' : 'is-on'}" data-tog>${off ? 'বন্ধ' : 'চালু'}</button>
                         <button type="button" class="pd-edit" data-edit aria-label="পণ্য বদলান" title="বদলান">✏️</button>
-                        <a class="pd-more" href="${H.url(`/partner/stock?product=${p.id}`)}">স্টক খাতা ›</a>
+                        <a class="pd-more" href="${H.url(`/partner/stock?product=${p.id}`)}">বিস্তারিত ›</a>
                     </span>
                 </div>`;
             }).join('') || '<div class="empty-state"><p>কোনো পণ্য পাওয়া যায়নি।</p></div>';

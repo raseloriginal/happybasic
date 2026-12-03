@@ -6,7 +6,7 @@ use App\Support\Bn;
 $p = $book['product'] ?? null;
 $qpu = $p ? max(1, (int) $p['qty_per_unit']) : 1;
 $unit = $p ? Bn::unitType((string) $p['unit_type']) : '';
-/** Two lines like the design: "১১ বস্তা" / "৩ পিস"; one line when a unit is a single piece. */
+/** Two lines like the design: "11 বস্তা" / "3 পিস"; one line when a unit is a single piece. */
 $q = static function (int $pcs) use ($qpu, $unit): string {
     if ($pcs === 0) {
         return '';
@@ -37,7 +37,7 @@ $link = static fn(array $qs): string => url('/partner/stock?' . http_build_query
 <?php else: ?>
 
 <div class="sb-step">
-    <span class="sb-step-l"><span class="stl-num">১</span>কোম্পানি</span>
+    <span class="sb-step-l"><span class="stl-num">1</span>কোম্পানি</span>
     <div class="pd-chips">
         <?php foreach ($companies as $c): ?>
             <a href="<?= e($link(['company' => $c['id']])) ?>" class="pd-chip sb-co<?= $c['id'] === $companyId ? ' is-on' : '' ?>"><?= e($c['name']) ?></a>
@@ -46,7 +46,7 @@ $link = static fn(array $qs): string => url('/partner/stock?' . http_build_query
 </div>
 
 <div class="sb-step">
-    <span class="sb-step-l"><span class="stl-num">২</span>পণ্য</span>
+    <span class="sb-step-l"><span class="stl-num">2</span>পণ্য</span>
     <?php if ($products === []): ?>
         <p class="muted">এই কোম্পানির কোনো পণ্য নেই। <a href="<?= e(url('/partner/products')) ?>">পণ্য যোগ করুন ›</a></p>
     <?php else: ?>
@@ -64,16 +64,16 @@ $link = static fn(array $qs): string => url('/partner/stock?' . http_build_query
 <section class="sb-card">
     <div class="sb-card-head">
         <h2>স্টক খাতা · <?= e($p['name']) ?></h2>
-        <span class="sb-meta"><?= e((string) ($p['company'] ?? '')) ?> · ১ <?= e($unit) ?> = <?= Bn::digits($qpu) ?> পিস · <?= e(Bn::money((float) $p['base_price'])) ?>/পিস · এখন <b><?= e(Bn::unitPcs($now, $qpu, (string) $p['unit_type'])) ?></b></span>
+        <span class="sb-meta"><?= e((string) ($p['company'] ?? '')) ?> · 1 <?= e($unit) ?> = <?= Bn::digits($qpu) ?> পিস · <?= e(Bn::money((float) $p['base_price'])) ?>/পিস · এখন <b><?= e(Bn::unitPcs($now, $qpu, (string) $p['unit_type'])) ?></b></span>
     </div>
     <div class="table-wrap">
         <table class="sb-table">
             <thead>
-                <tr><th>তারিখ</th><th>বিবরণ</th><th class="r">এলো</th><th class="r">ভ্যানে গেল</th><th class="r">রেডি সেল</th><th class="r">ফেরত</th><th class="r">ড্যামেজ</th><th class="r">রইলো</th></tr>
+                <tr><th>তারিখ</th><th>বিবরণ</th><th class="r">এলো</th><th class="r">গেল</th><th class="r">রেডি সেল</th><th class="r">ফেরত</th><th class="r">ড্যামেজ</th><th class="r">রইলো</th></tr>
             </thead>
             <tbody>
                 <?php if ($book['opening'] !== 0 || $book['rows'] === []): ?>
-                    <tr class="sb-open"><td>শুরু</td><td><?= $book['rows'] === [] ? 'এখনো কোনো মাল আসা-যাওয়া নেই' : 'আগের স্টক' ?></td><td></td><td></td><td></td><td></td><td class="r"><b><?= $q($book['opening']) ?: '০' ?></b></td></tr>
+                    <tr class="sb-open"><td>শুরু</td><td><?= $book['rows'] === [] ? 'এখনো কোনো মাল আসা-যাওয়া নেই' : 'আগের স্টক' ?></td><td></td><td></td><td></td><td></td><td></td><td class="r"><b><?= $q($book['opening']) ?: '0' ?></b></td></tr>
                 <?php endif; ?>
                 <?php foreach ($book['rows'] as $r): ?>
                     <tr>
@@ -84,17 +84,18 @@ $link = static fn(array $qs): string => url('/partner/stock?' . http_build_query
                         <td class="r sb-rs"><?= $q($r['rs']) ?></td>
                         <td class="r sb-ret"><?= $q($r['ret']) ?></td>
                         <td class="r sb-dmg"><?= $q($r['dmg']) ?></td>
-                        <td class="r"><b><?= $q($r['bal']) ?: '০' ?></b></td>
+                        <td class="r"><b><?= $q($r['bal']) ?: '0' ?></b></td>
                     </tr>
                 <?php endforeach; ?>
             </tbody>
             <?php if ($book['rows'] !== []): ?>
             <tfoot>
-                <tr><th colspan="2">মোট</th><th class="r"><?= $q($book['totals']['in']) ?></th><th class="r"><?= $q($book['totals']['out']) ?></th><th class="r"><?= $q($book['totals']['rs']) ?></th><th class="r"><?= $q($book['totals']['ret']) ?></th><th class="r"><?= $q($book['totals']['dmg']) ?></th><th class="r"><?= $q($now) ?: '০' ?></th></tr>
+                <tr><th colspan="2">মোট</th><th class="r"><?= $q($book['totals']['in']) ?></th><th class="r"><?= $q($book['totals']['out']) ?></th><th class="r"><?= $q($book['totals']['rs']) ?></th><th class="r"><?= $q($book['totals']['ret']) ?></th><th class="r"><?= $q($book['totals']['dmg']) ?></th><th class="r"><?= $q($now) ?: '0' ?></th></tr>
             </tfoot>
             <?php endif; ?>
         </table>
     </div>
+    <p class="muted small sb-note">হিসাব সবসময় আগে কার্টন/বস্তা, নিচে খোলা পিস · রইলো = আগের দিনে যা রইলো + এলো − গেল − রেডি সেল + ফেরত − ড্যামেজ · রেডি সেল = ভ্যানে না উঠে গুদাম থেকেই বিক্রি (দোকানদার এসে নেয় বা বাসার জন্য নেওয়া)</p>
     <p class="sb-note">রইলো = এলো − গেল + ফেরত · ড্যামেজ শুধু জানার জন্য, ভালো স্টকে যোগ হয় না</p>
 </section>
 <?php endif; ?>

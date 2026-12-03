@@ -3,7 +3,11 @@
 <?php
 use App\Support\Bn;
 
-$pending = array_values(array_filter($dues, static fn(array $d): bool => $d['state'] === 'pending'));
+// dues of trips still on the road are asked live (requests below); this list is for settled ones
+$pending = array_values(array_filter($dues, static fn(array $d): bool => $d['state'] === 'pending' && $d['settled']));
+$requests ??= [];
+$waiting = array_values(array_filter($requests, static fn(array $r): bool => $r['status'] === 'pending'));
+$tk = static fn(float $v): string => Bn::money($v, true);
 ?>
 
 <?php $this->section('topbar_actions'); ?>
@@ -19,6 +23,55 @@ $pending = array_values(array_filter($dues, static fn(array $d): bool => $d['sta
      data-days="<?= (int) $settings['days'] ?>"
      data-today="<?= e(json_encode($today)) ?>">
     <section class="mm-kpis" id="bkKpis"></section>
+
+    <?php if ($requests !== []): ?>
+    <section class="dr" id="requests">
+        <div class="dr-h">
+            <b>🚚 ডেলিভারি থেকে বাকির অনুরোধ<?= $waiting !== [] ? ' · ' . Bn::digits((string) count($waiting)) . 'টি অপেক্ষায়' : '' ?></b>
+            <small>DSR দোকানে মাল দিয়ে টাকা কম পেয়েছে · অনুমোদন দিলে বাকি থাকবে · না দিলে পুরো অর্ডার বাতিল, মাল ফেরত আনবে</small>
+        </div>
+        <?php foreach ($requests as $r): $warn = $r['over_limit'] || $r['too_old']; ?>
+        <article class="dr-card is-<?= e($r['status']) ?><?= $r['status'] === 'rejected' && !$r['returned'] ? ' is-back' : '' ?>" data-dreq="<?= (int) $r['id'] ?>" data-shop="<?= e($r['shop']) ?>" data-paid="<?= e((string) $r['paid']) ?>">
+            <div class="dr-top">
+                <span class="dr-av"><?= e(mb_substr((string) $r['shop'], 0, 1)) ?></span>
+                <span class="dr-who">
+                    <b><?= e($r['shop']) ?></b>
+                    <small><?= e(trim(($r['owner'] ? $r['owner'] . ' · ' : '') . ($r['address'] ?? ''))) ?> · DSR <?= e($r['dsr']) ?> · <?= e(Bn::digits($r['trip'])) ?><?= $r['srs'] ? ' · SR ' . e(implode(', ', $r['srs'])) : '' ?></small>
+                </span>
+                <span class="dr-due"><small>বাকি চাইছে</small><b><?= $tk($r['due']) ?></b></span>
+            </div>
+            <div class="dr-nums">
+                <span><small>বিল</small><b><?= $tk($r['bill']) ?></b></span>
+                <span><small>জমা দিল</small><b class="tone-ok"><?= $tk($r['paid']) ?></b></span>
+                <span><small>আগের বাকি</small><b><?= $tk($r['prev_due']) ?></b></span>
+                <span class="<?= $r['over_limit'] ? 'is-bad' : '' ?>"><small>অনুমোদন দিলে মোট</small><b><?= $tk($r['after']) ?></b><em>সীমা <?= $tk($r['limit']) ?></em></span>
+            </div>
+            <?php if ($warn && $r['status'] === 'pending'): ?>
+                <p class="dr-warn">⚠ <?= $r['over_limit'] ? 'অনুমোদন দিলে দোকানের বাকির সীমা পার হবে।' : '' ?><?= $r['too_old'] ? ' সবচেয়ে পুরনো বাকি ' . Bn::digits((string) $r['oldest']) . ' দিনের — এখনো শোধ হয়নি।' : '' ?></p>
+            <?php endif; ?>
+            <details class="dr-items">
+                <summary><?= Bn::digits((string) count($r['items'])) ?>টি পণ্য দেওয়া হয়েছে · দেখুন</summary>
+                <?php foreach ($r['items'] as $it): ?>
+                    <div><span><?= e($it['name']) ?> <small><?= e($it['company']) ?></small></span><span><?= e(Bn::digits($it['qty'])) ?></span><b><?= $tk($it['amount']) ?></b></div>
+                <?php endforeach; ?>
+            </details>
+            <div class="dr-foot">
+                <?php if ($r['status'] === 'pending'): ?>
+                    <small><?= e(Bn::digits(date('h:i A', strtotime((string) $r['requested_at'])))) ?>-এ অনুরোধ এসেছে</small>
+                    <button type="button" class="bk-no" data-dreq-reject>✕ না · মাল ফেরত</button>
+                    <button type="button" class="bk-ok" data-dreq-approve>✓ বাকি অনুমোদন</button>
+                <?php elseif ($r['status'] === 'approved'): ?>
+                    <span class="dr-tag tone-box-ok">✓ অনুমোদন দেওয়া হয়েছে · <?= e(Bn::digits(date('h:i A', strtotime((string) $r['decided_at'])))) ?></span>
+                <?php elseif (!$r['returned']): ?>
+                    <span class="dr-tag tone-box-danger">✕ বাতিল · DSR এখনো মাল ফেরত আনেনি<?= $r['paid'] > 0 ? ' · দোকানকে ' . $tk($r['paid']) . ' ফেরত দেবে' : '' ?></span>
+                <?php else: ?>
+                    <span class="dr-tag">✕ বাতিল · মাল ফেরত এসেছে</span>
+                <?php endif; ?>
+            </div>
+        </article>
+        <?php endforeach; ?>
+    </section>
+    <?php endif; ?>
 
     <?php if ($pending !== []): ?>
     <section class="bk-req">

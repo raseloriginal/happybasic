@@ -98,6 +98,7 @@ $CAL = ['present' => ['উপস্থিত', 'is-p'], 'half' => ['হাফ �
             <div class="dm-box-h"><b>📒 লেজার · <?= e($sel['name']) ?></b><small><?= e(Bn::monthYear($month . '-01')) ?></small></div>
             <div class="dm-led">
                 <div class="dm-lr dm-lh"><span>তারিখ</span><span>বিবরণ</span><span>নিয়েছে / কাটবে (−)</span><span>পাবে (+)</span><span>ব্যালেন্স</span></div>
+                <div class="dm-lr"><span><?= e(Bn::date($month . '-01')) ?></span><span>শুরুর ব্যালেন্স</span><b></b><b></b><span class="dm-lb"><b><?= $tk(0) ?></b></span></div>
                 <?php foreach ($ledger as $l): $k = $KIND[$l['type']] ?? ['', 'neutral']; $isWage = $l['type'] === 'wage'; ?>
                     <div class="dm-lr">
                         <span><?= $isWage ? e(Bn::digits((int) date('j', strtotime($l['from'])) . '–' . date('j', strtotime($l['to'])))) : e(Bn::date($l['date'])) ?></span>

@@ -49,6 +49,7 @@ if (!$hasTrip) {
 >
     <!-- Floating Top Bar: Interactive Date Switcher + Ready Sale -->
     <div class="map-topbar">
+        <a href="<?= e(url('/dsr/dashboard')) ?>" class="map-back" aria-label="ফিরে যান" title="ফিরে যান"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg></a>
         <div class="map-date-nav" title="তারিখ পরিবর্তন করুন">
             <button type="button" class="map-date-arrow" id="deliveryPrevDateBtn" aria-label="আগের দিন">&lsaquo;</button>
             <label class="map-date-picker-label" for="deliveryDateInput">
@@ -123,6 +124,7 @@ if (!$hasTrip) {
         </div>
 
         <div class="do-footer">
+            <div class="do-due-req" id="doDueReq" hidden></div>
             <div class="do-existing-due-alert" id="doExistingDueAlert" hidden>
                 <span>পূর্বের বকেয়া (আগের বাকি):</span>
                 <strong class="tabular" id="doExistingDueAmt">৳ ০</strong>

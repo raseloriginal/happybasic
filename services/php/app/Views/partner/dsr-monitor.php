@@ -126,7 +126,7 @@ $statusLabel = ['present' => 'উপস্থিত', 'half' => 'হাফ ড�
             <div><dt>দৈনিক মজুরি</dt><dd class="tabular"><?= $sel['daily_wage'] > 0 ? $money($sel['daily_wage']) : 'দেওয়া হয়নি' ?></dd></div>
         </dl>
         <?php if ($sel['daily_wage'] <= 0): ?>
-            <p class="dm-warn">দৈনিক মজুরি সেট করা নেই, তাই মজুরি ০ দেখাচ্ছে। "ডেলিভারিম্যান (DSR)" পেজ থেকে সম্পাদনা করে দিন।</p>
+            <p class="dm-warn">দৈনিক মজুরি সেট করা নেই, তাই মজুরি 0 দেখাচ্ছে। "ডেলিভারিম্যান (DSR)" পেজ থেকে সম্পাদনা করে দিন।</p>
         <?php endif; ?>
 
         <div class="dm-summary">
@@ -224,7 +224,7 @@ $statusLabel = ['present' => 'উপস্থিত', 'half' => 'হাফ ড�
                     <div class="form-group"><label>টাকা <span class="req">*</span></label><input name="amount" type="number" min="1" step="0.01" required></div>
                     <div class="form-group"><label>তারিখ</label><input name="date" type="date" value="<?= e(substr($today, 0, 7) === $month ? $today : $month . '-01') ?>" required></div>
                 </div>
-                <div class="form-group"><label>বিবরণ (ঐচ্ছিক)</label><input name="note" type="text" maxlength="255" placeholder="যেমন: bKash / প্লিন ২ · খুচরা কম"></div>
+                <div class="form-group"><label>বিবরণ (ঐচ্ছিক)</label><input name="note" type="text" maxlength="255" placeholder="যেমন: bKash / প্লিন 2 · খুচরা কম"></div>
             </div>
             <div class="modal-error" data-form-error hidden></div>
             <div class="modal-foot">

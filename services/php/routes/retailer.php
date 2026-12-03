@@ -13,6 +13,7 @@ use Core\Router;
 $router->group(['prefix' => 'retailer', 'middleware' => [CsrfMiddleware::class]], static function (Router $router): void {
     $router->get('/login', [PanelAuthController::class, 'showRetailer'])->name('retailer.login');
     $router->post('/login', [PanelAuthController::class, 'retailerLogin']);
+    $router->post('/login/lookup', [PanelAuthController::class, 'retailerLookup']);
     $router->post('/logout', [PanelAuthController::class, 'retailerLogout'])->name('retailer.logout');
 
     $router->group(['middleware' => [RetailerAuthMiddleware::class]], static function (Router $router): void {

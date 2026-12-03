@@ -163,9 +163,24 @@ $shown = array_sum(array_column($steps, 'v'));
 if (abs($expected - $shown) >= 0.5) {
     $steps[] = ['l' => 'রেডি সেল ও অন্যান্য', 's' => 'ভ্যান থেকে সরাসরি বিক্রি ইত্যাদি', 'v' => round($expected - $shown, 2), 'k' => ''];
 }
-$minus = array_filter($steps, static fn(array $s): bool => $s['k'] === '' && $s['v'] < 0);
-$plus = array_filter($steps, static fn(array $s): bool => $s['k'] === '' && $s['v'] > 0);
-$sumOf = static fn(array $a): float => (float) array_sum(array_column($a, 'v'));
+$steps[] = ['l' => 'হাতে আসার কথা', 's' => 'সিস্টেমের হিসাব', 'v' => $expected, 'k' => 'total'];
+$steps[] = ['l' => 'আসলে হাতে এলো', 's' => $noneSubmitted ? 'DM-রা এখনো জমা দেয়নি' : ($allSettled ? 'আপনি গুনে কনফার্ম করেছেন' : 'এ পর্যন্ত কনফার্ম হওয়া'), 'v' => $noneSubmitted ? 0.0 : (float) $cash['received'], 'k' => 'total'];
+$bmax = 1.0;
+$run = 0.0;
+foreach ($steps as $i => $st) {
+    if ($st['k'] !== '') {
+        $a0 = 0.0;
+        $b0 = $st['v'];
+        $run = $st['v'];
+    } else {
+        $a0 = $run;
+        $b0 = $run + $st['v'];
+        $run = $b0;
+    }
+    $steps[$i]['lo'] = min($a0, $b0);
+    $steps[$i]['w'] = abs($b0 - $a0);
+    $bmax = max($bmax, $a0, $b0);
+}
 $statusT = $closed ? '✓ দিন বন্ধ · ' . Bn::digits(date('h:i A', strtotime((string) $lock['closed_at']))) : (!$hasTrips ? 'আজ কোনো ট্রিপ নেই' : (!$allSettled ? 'ভ্যানের হিসাব বাকি' : ($hasGap ? 'মিলছে না · ' . $money(abs($gap)) : 'বন্ধ করার জন্য তৈরি')));
 $statusTone = $closed ? 'ok' : (!$allSettled || $hasGap ? 'danger' : 'info');
 ?>
@@ -177,20 +192,13 @@ $statusTone = $closed ? 'ok' : (!$allSettled || $hasGap ? 'danger' : 'info');
             <form method="GET" action="<?= e(url('/partner/day-closing')) ?>" data-spa-get><b><?= e(Bn::date($date)) ?></b><input type="date" name="date" value="<?= e($date) ?>" max="<?= e($today) ?>" data-auto-submit aria-label="তারিখ"></form>
             <?php if ($date < $today): ?><a href="<?= e(url('/partner/day-closing?date=' . $nextDate)) ?>" aria-label="পরের দিন">›</a><?php else: ?><span>›</span><?php endif; ?>
         </span>
+        <?php if ($hasTrips): ?><button type="button" class="dcx-inv" data-print-page>🖨 দিনের ইনভয়েস</button><?php endif; ?>
         <span class="dcx-status tone-box-<?= $statusTone ?>"><?= e($statusT) ?></span>
     </div>
 
     <?php if (!$hasTrips): ?>
         <div class="stl-note">এই দিনে কোনো ট্রিপ নেই।</div>
     <?php else: ?>
-
-    <section class="dcx-kpis">
-        <article class="dm-k is-brand"><span>গুদাম থেকে বের</span><b><?= $money((float) $cash['goods_out']) ?></b><small><?= Bn::num((int) $cnt['trips']) ?>টি ট্রিপ · বিক্রির রেটে</small></article>
-        <article class="dm-k"><span>হাতে এলো</span><b><?= $money((float) $cash['received']) ?></b><small>জমার কথা ছিল <?= $money($expected) ?></small></article>
-        <article class="dm-k tone-box-<?= $noneSubmitted ? 'warn' : ($hasGap ? ($closed ? 'warn' : 'danger') : 'ok') ?>"><span><?= $noneSubmitted ? 'জমা বাকি' : ($gap < 0 ? 'কম এসেছে' : ($gap > 0 ? 'বেশি এসেছে' : 'মিলেছে')) ?></span><b><?= $money(abs($gap)) ?></b>
-            <small><?= $noneSubmitted ? 'DM-রা এখনো জমা দেয়নি' : ($hasGap ? ($closed ? 'সমাধান: ' . e(DayClosing::GAP_FIXES[$lock['gap_fix']] ?? '') : 'সমাধান বাকি') : 'কোনো গরমিল নেই') ?></small></article>
-        <article class="dm-k tone-box-ok"><span>আজকের নিট লাভ<?= $pnl['is_estimated'] ? ' (আনুমানিক)' : '' ?></span><b><?= $signed($profit) ?></b><small>মার্জিন থেকে খরচ, ড্যামেজ, ফি বাদে</small></article>
-    </section>
 
     <?php if (!$allSettled): ?>
     <section class="dcx-warn tone-box-warn"><b>⏳ সব ভ্যানের হিসাব এখনো শেষ হয়নি</b>
@@ -206,14 +214,16 @@ $statusTone = $closed ? 'ok' : (!$allSettled || $hasGap ? 'danger' : 'info');
     <?php endif; ?>
 
     <section class="dcx-card">
-        <div class="dcx-h"><h2>১ · টাকা মিলান</h2><small>উপর থেকে নিচে পড়ুন · লাল = বাদ, সবুজ = যোগ</small></div>
-        <div class="dcx-start"><span><b>গুদাম থেকে মাল বের</b><small>বিক্রির রেটে · <?= Bn::num((int) $cnt['trips']) ?>টি ট্রিপ</small></span><b><?= $money((float) $cash['goods_out']) ?></b></div>
-        <div class="dcx-cols">
-            <div class="dcx-col is-minus"><div class="dcx-col-h"><span>− বাদ গেল</span><b><?= $signed($sumOf($minus)) ?></b></div>
-                <?php foreach ($minus as $m): ?><div class="dcx-line"><span><b><?= e($m['l']) ?></b><small><?= e($m['s']) ?></small></span><b><?= $signed($m['v']) ?></b></div><?php endforeach; ?></div>
-            <div class="dcx-col is-plus"><div class="dcx-col-h"><span>+ যোগ হলো</span><b><?= $signed($sumOf($plus)) ?></b></div>
-                <?php foreach ($plus as $m): ?><div class="dcx-line"><span><b><?= e($m['l']) ?></b><small><?= e($m['s']) ?></small></span><b><?= $signed($m['v']) ?></b></div><?php endforeach; ?>
-                <?php if ($plus === []): ?><p class="muted small">কিছু যোগ হয়নি</p><?php endif; ?></div>
+        <div class="dcx-h"><h2>1 · টাকা মিলান</h2><small>উপর থেকে নিচে পড়ুন · লাল = বাদ, সবুজ = যোগ</small></div>
+        <div class="dcx-bridge">
+            <?php foreach ($steps as $b): $k = $b['k']; $tone = $k !== '' ? 'brand' : ($b['v'] >= 0 ? 'ok' : 'danger'); ?>
+            <div class="dcx-bs is-<?= $tone ?><?= $k === 'start' ? ' is-start' : '' ?><?= $k === 'total' ? ' is-total' : '' ?>">
+                <span class="dcx-bi"><?= $k === 'start' ? '▶' : ($k === 'total' ? '=' : ($b['v'] >= 0 ? '+' : '−')) ?></span>
+                <span class="dcx-bt"><b><?= e($b['l']) ?></b><small><?= e($b['s']) ?></small></span>
+                <span class="dcx-bar"><i style="left: <?= number_format($b['lo'] / $bmax * 100, 2, '.', '') ?>%; width: <?= number_format(max($b['w'] / $bmax * 100, .6), 2, '.', '') ?>%"></i></span>
+                <b class="dcx-bv"><?= $k !== '' ? $money($b['v']) : $signed($b['v']) ?></b>
+            </div>
+            <?php endforeach; ?>
         </div>
         <div class="dcx-eq">
             <div><small>= হাতে আসার কথা</small><b><?= $money($expected) ?></b></div>
@@ -221,19 +231,32 @@ $statusTone = $closed ? 'ok' : (!$allSettled || $hasGap ? 'danger' : 'info');
             <div class="tone-box-<?= $noneSubmitted ? 'warn' : ($hasGap ? ($closed ? 'warn' : 'danger') : 'ok') ?>"><small><?= $noneSubmitted ? 'জমা বাকি' : ($hasGap ? ($gap < 0 ? 'কম এসেছে' : 'বেশি এসেছে') : 'মিলেছে ✓') ?></small><b><?= $money(abs($gap)) ?></b></div>
         </div>
     </section>
-
     <section class="dcx-card">
-        <div class="dcx-h"><h2>২ · কোন DM কত জমা দিল</h2></div>
+        <div class="dcx-h"><h2>2 · কোন DM কত জমা দিল</h2></div>
         <div class="dcx-dms">
-            <?php foreach ($trips as $t): $df = $t['received_cash'] !== null ? (float) $t['cash_diff'] : null; $cut = (float) $t['return_base'] + (float) $t['damage'] + (float) $t['new_due'] + (float) $t['expense']; ?>
+            <?php foreach ($trips as $t):
+                $df = $t['received_cash'] !== null ? (float) $t['cash_diff'] : null;
+                $bad = $df !== null && abs($df) >= 0.01;
+                $tone = $df === null ? 'warn' : ($bad ? 'danger' : 'ok');
+                $cut = (float) $t['return_base'] + (float) $t['damage'] + (float) $t['new_due'] + (float) $t['expense'];
+                $pct = $t['received_cash'] !== null && (float) $t['expected_cash'] > 0 ? min(100, (float) $t['received_cash'] / (float) $t['expected_cash'] * 100) : 0;
+            ?>
             <article class="dcx-dm">
-                <div class="dcx-dm-h"><span class="bk-av tone-box-info"><?= e(mb_substr($t['dsr'], 0, 1)) ?></span><span><b><?= e($t['dsr']) ?></b><small><?= e(Bn::digits($t['code'])) ?></small></span>
-                    <span class="mm-st tone-box-<?= $df === null ? 'warn' : (abs($df) < 0.01 ? 'ok' : 'danger') ?>"><?= $df === null ? 'জমা বাকি' : (abs($df) < 0.01 ? '✓ মিলেছে' : $signed($df)) ?></span></div>
-                <div class="dcx-dm-l"><span>মাল বের</span><b><?= $money((float) $t['load_base']) ?></b></div>
-                <div class="dcx-dm-l"><span>বাদ (ফেরত · ড্যামেজ · বাকি · খরচ)</span><b class="tone-danger">−<?= $money($cut) ?></b></div>
-                <div class="dcx-dm-l"><span>আগের বাকি আদায়</span><b class="tone-ok">+<?= $money((float) $t['prior_due']) ?></b></div>
-                <div class="dcx-dm-f"><span><small>জমার কথা</small><b><?= $money((float) $t['expected_cash']) ?></b></span>
-                    <span class="tone-box-<?= $df === null ? 'warn' : (abs($df) < 0.01 ? 'ok' : 'danger') ?>"><small>জমা দিল</small><b><?= $t['received_cash'] !== null ? $money((float) $t['received_cash']) : '—' ?></b></span></div>
+                <div class="dcx-dm-h">
+                    <span class="dcx-dm-av"><?= e(mb_substr($t['dsr'], 0, 1)) ?></span>
+                    <span class="dcx-dm-n"><b><?= e($t['dsr']) ?></b><small>ট্রিপ <?= e(Bn::digits((string) $t['seq'])) ?></small></span>
+                    <span class="dcx-dm-pill is-<?= $tone ?>"><?= $df === null ? 'জমা বাকি' : ($bad ? $signed($df) : '✓ মিলেছে') ?></span>
+                </div>
+                <div class="dcx-dm-got">
+                    <small>জমা দিল</small>
+                    <div><b class="<?= $bad ? 'is-bad' : '' ?>"><?= $t['received_cash'] !== null ? $money((float) $t['received_cash']) : '—' ?></b><span>/ <?= $money((float) $t['expected_cash']) ?></span></div>
+                    <span class="dcx-pbar"><i class="is-<?= $tone ?>" style="width: <?= number_format($pct, 1, '.', '') ?>%"></i></span>
+                </div>
+                <div class="dcx-dm-3">
+                    <span><small>মাল বের</small><b><?= $money((float) $t['load_base']) ?></b></span>
+                    <span><small>বাদ</small><b class="tone-danger">−<?= $money($cut) ?></b></span>
+                    <span><small>বাকি আদায়</small><b class="tone-ok">+<?= $money((float) $t['prior_due']) ?></b></span>
+                </div>
             </article>
             <?php endforeach; ?>
         </div>
@@ -242,24 +265,25 @@ $statusTone = $closed ? 'ok' : (!$allSettled || $hasGap ? 'danger' : 'info');
     <div class="dcx-two">
         <section class="dcx-card">
             <div class="dcx-h"><h2>SR ওভার / কমিশন · আজ</h2></div>
-            <div class="dcx-sr dcx-sr-h"><span>SR</span><span>বিক্রি</span><span>নিট</span></div>
-            <?php foreach ($srRows as $s): ?>
-                <div class="dcx-sr"><span><b><?= e($s['sr_name']) ?></b><small><?= e($s['company']) ?> · <?= Bn::num((int) $s['orders']) ?>টি মেমো</small></span><span><?= $money((float) $s['sales_sr']) ?></span>
-                    <b class="<?= $s['net_oc'] >= 0 ? 'tone-ok' : 'tone-danger' ?>"><?= $signed((float) $s['net_oc']) ?></b></div>
+            <div class="dcx-sr dcx-sr-h"><span>SR</span><span>ওভার</span><span>কমিশন</span><span>নিট</span></div>
+            <?php foreach ($srRows as $x): ?>
+                <div class="dcx-sr"><span><b><?= e($x['sr_name']) ?></b><small>বিক্রি <?= $money((float) $x['sales_sr']) ?></small></span>
+                    <span class="tone-ok"><?= $x['over'] > 0 ? '+' . $money((float) $x['over']) : '—' ?></span>
+                    <span class="tone-danger"><?= $x['commission'] > 0 ? '−' . $money((float) $x['commission']) : '—' ?></span>
+                    <b class="<?= $x['net_oc'] >= 0 ? 'tone-ok' : 'tone-danger' ?>"><?= $signed((float) $x['net_oc']) ?></b></div>
             <?php endforeach; ?>
             <?php if ($srRows === []): ?><p class="muted small">আজ কোনো SR বিক্রি নেই।</p><?php endif; ?>
             <small class="muted">নিট মাস শেষে SR-এর বেতনের সাথে সমন্বয় হবে</small>
         </section>
         <section class="dcx-card">
-            <div class="dcx-h"><h2>৩ · আজকের লাভ</h2><small>যা ডেলিভারি হয়েছে তার উপর · কেনা দাম লট থেকে</small></div>
-            <?php foreach ([
+            <div class="dcx-h"><h2>3 · আজকের লাভ</h2><small>যা ডেলিভারি হয়েছে তার উপর · কেনা দাম লট থেকে</small></div>
+            <?php foreach (array_filter([
                 ['ডেলিভারি হওয়া মালের বিক্রি (রেটে)', $money((float) $pnl['delivered_base']), ''],
-                ['কেনা দাম (FIFO)', '−' . $money((float) $pnl['fifo_cost']), 'tone-danger'],
-                ['মার্জিন (' . Bn::digits((string) $pnl['margin_pct']) . '%)', $money((float) $pnl['gross_margin']), 'tone-ok'],
+                ['কেনা দাম বাদে মার্জিন (গড় ' . Bn::digits((string) $pnl['margin_pct']) . '%)', $money((float) $pnl['gross_margin']), 'tone-ok'],
                 ['DM খরচ', '−' . $money((float) $pnl['expenses']), 'tone-danger'],
-                ['ড্যামেজ (ক্লেইম বাদে)', '−' . $money((float) $pnl['damage_net']), 'tone-danger'],
-                ['Happy ফি', '−' . $money((float) $pnl['platform_fee']), 'tone-danger'],
-            ] as [$l, $v, $cls]): ?>
+                (float) $pnl['damage_net'] > 0.004 ? ['ড্যামেজ (ক্লেইম বাদে)', '−' . $money((float) $pnl['damage_net']), 'tone-danger'] : null,
+                ['Happy ফি (প্রতি লাখে ' . $money((float) ($pnl['avg_fee_rate'] ?? 0)) . ')', '−' . $money((float) $pnl['platform_fee']), 'tone-danger'],
+            ]) as [$l, $v, $cls]): ?>
                 <div class="dcx-pl"><span><?= $l ?></span><b class="<?= $cls ?>"><?= $v ?></b></div>
             <?php endforeach; ?>
             <?php if ($lossGap): ?><div class="dcx-pl"><span>ক্যাশ গরমিল (খরচ হিসেবে)</span><b class="tone-danger"><?= $signed($lossGap) ?></b></div><?php endif; ?>
@@ -271,8 +295,9 @@ $statusTone = $closed ? 'ok' : (!$allSettled || $hasGap ? 'danger' : 'info');
         <div><b><?= $closed ? 'আজকের দিন বন্ধ হয়েছে' : 'দিন বন্ধ করুন' ?></b>
             <small data-close-sub><?= $closed ? 'হিসাব লক · বদলাতে হলে “আবার খুলুন” চাপুন' : (!$allSettled ? 'আগে সব ভ্যানের হিসাব কনফার্ম করুন' : ($hasGap ? 'আগে উপরের গরমিলের একটা সমাধান বাছুন' : 'সব ট্রিপ সেটেল্ড · হিসাব মিলেছে')) ?></small></div>
         <span class="dcx-close-act">
-            <button type="button" class="bk-sec" data-print-page>🖨 দিনের ইনভয়েস</button>
-            <?php if ($closed): ?><button type="button" class="bk-sec" data-dc-reopen>আবার খুলুন</button>
+            <?php if ($closed): ?>
+                <a class="bk-sec" target="_blank" rel="noopener" href="https://wa.me/?text=<?= rawurlencode('ডে-ক্লোজিং ' . Bn::fullDate($date) . ' · ' . ($p['name'] ?? '') . "\nগুদাম থেকে বের " . $money((float) $cash['goods_out']) . "\nহাতে এলো " . $money((float) $cash['received']) . "\nআজকের নিট লাভ " . $signed($profit)) ?>">📲 রিপোর্ট WhatsApp-এ</a>
+                <button type="button" class="bk-sec" data-dc-reopen>আবার খুলুন</button>
             <?php else: ?><button type="button" class="stl-confirm" data-dc-close data-ready="<?= $canClose ? 1 : 0 ?>" <?= $canClose && !$hasGap ? '' : 'disabled' ?>>দিন বন্ধ করুন</button><?php endif; ?>
         </span>
     </section>
@@ -312,13 +337,13 @@ $statusTone = $closed ? 'ok' : (!$allSettled || $hasGap ? 'danger' : 'info');
         </div>
         <div class="dcp-kpi">
             <span><?= e($diffLabel) ?></span>
-            <strong class="tabular"><?= $isMatched ? '✓ ৳০' : $moneyCompact(abs($diff)) ?></strong>
+            <strong class="tabular"><?= $isMatched ? '✓ ৳0' : $moneyCompact(abs($diff)) ?></strong>
         </div>
     </div>
 
     <!-- 1. Cash Account -->
     <div class="dcp-section">
-        <h2>১. টাকার হিসাব</h2>
+        <h2>1. টাকার হিসাব</h2>
         <table class="dcp-table">
             <thead>
                 <tr>
@@ -335,7 +360,7 @@ $statusTone = $closed ? 'ok' : (!$allSettled || $hasGap ? 'danger' : 'info');
                     if ($row['sign'] === 'base') {
                         $txt = $moneyCompact(abs($amt));
                     } elseif (abs($amt) < 0.01) {
-                        $txt = '৳০';
+                        $txt = '৳0';
                     } else {
                         $txt = ($amt > 0 ? '+' : '−') . $moneyCompact(abs($amt));
                     }
@@ -365,7 +390,7 @@ $statusTone = $closed ? 'ok' : (!$allSettled || $hasGap ? 'danger' : 'info');
 
     <!-- 2. DM / Trip Summary -->
     <div class="dcp-section">
-        <h2>২. DM / ট্রিপ অনুযায়ী</h2>
+        <h2>2. DM / ট্রিপ অনুযায়ী</h2>
         <table class="dcp-table">
             <thead>
                 <tr>
@@ -412,7 +437,7 @@ $statusTone = $closed ? 'ok' : (!$allSettled || $hasGap ? 'danger' : 'info');
     <!-- 3. SR Over/Commission + 4. Today's Profit & Loss -->
     <div class="dcp-two-col">
         <div class="dcp-section">
-            <h2>৩. SR ওভার / কমিশন</h2>
+            <h2>3. SR ওভার / কমিশন</h2>
             <table class="dcp-table">
                 <thead>
                     <tr>
@@ -430,7 +455,7 @@ $statusTone = $closed ? 'ok' : (!$allSettled || $hasGap ? 'danger' : 'info');
                                 <td><?= e($sr['sr_name']) ?></td>
                                 <td class="text-right tabular"><?= $moneyCompact((float) $sr['sales_sr']) ?></td>
                                 <td class="text-right tabular">
-                                    <?= abs((float) $sr['net_oc']) < 0.01 ? '৳০' : $signedCompact((float) $sr['net_oc']) ?>
+                                    <?= abs((float) $sr['net_oc']) < 0.01 ? '৳0' : $signedCompact((float) $sr['net_oc']) ?>
                                 </td>
                             </tr>
                         <?php endforeach; ?>
@@ -440,7 +465,7 @@ $statusTone = $closed ? 'ok' : (!$allSettled || $hasGap ? 'danger' : 'info');
         </div>
 
         <div class="dcp-section">
-            <h2>৪. আজকের লাভ-ক্ষতি</h2>
+            <h2>4. আজকের লাভ-ক্ষতি</h2>
             <table class="dcp-table">
                 <tbody>
                     <tr>
@@ -453,15 +478,15 @@ $statusTone = $closed ? 'ok' : (!$allSettled || $hasGap ? 'danger' : 'info');
                     </tr>
                     <tr>
                         <td>DM খরচ</td>
-                        <td class="text-right tabular"><?= $pnl['expenses'] > 0 ? '−' . $moneyCompact((float) $pnl['expenses']) : '৳০' ?></td>
+                        <td class="text-right tabular"><?= $pnl['expenses'] > 0 ? '−' . $moneyCompact((float) $pnl['expenses']) : '৳0' ?></td>
                     </tr>
                     <tr>
                         <td>ড্যামেজ<?= $pnl['damage_claim'] > 0 ? ' (ক্লেইম বাদে নিট)' : '' ?></td>
-                        <td class="text-right tabular"><?= $pnl['damage_net'] > 0 ? '−' . $moneyCompact((float) $pnl['damage_net']) : '৳০' ?></td>
+                        <td class="text-right tabular"><?= $pnl['damage_net'] > 0 ? '−' . $moneyCompact((float) $pnl['damage_net']) : '৳0' ?></td>
                     </tr>
                     <tr>
                         <td>Happy ফি<?= $pnl['avg_fee_rate'] > 0 ? ' (প্রতি লাখ ' . $moneyCompact((float) $pnl['avg_fee_rate']) . ')' : '' ?></td>
-                        <td class="text-right tabular"><?= $pnl['platform_fee'] > 0 ? '−' . $moneyCompact((float) $pnl['platform_fee']) : '৳০' ?></td>
+                        <td class="text-right tabular"><?= $pnl['platform_fee'] > 0 ? '−' . $moneyCompact((float) $pnl['platform_fee']) : '৳0' ?></td>
                     </tr>
                     <tr class="dcp-row-total">
                         <td><strong>আজকের নিট লাভ</strong></td>

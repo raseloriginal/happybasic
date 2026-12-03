@@ -15,10 +15,7 @@ $extraProducts = array_map(static fn(array $p): array => [
     data-products="<?= e(json_encode($extraProducts, JSON_UNESCAPED_UNICODE)) ?>"
 >
     <div class="ofd-head">
-        <div class="ofd-head-main">
-            <div class="ofd-steps" id="ofdSteps"></div>
-            <div class="ofd-help"><span aria-hidden="true">👉</span><span><span class="muted small">এখন কী করবেন</span><b id="ofdHelp"></b></span></div>
-        </div>
+        <div class="ofd-head-main"><p class="page-sub" id="ofdHelp"></p></div>
         <div class="ofd-head-side">
             <span class="ofd-sum" id="ofdSum"></span>
             <form method="GET" action="<?= e(url('/partner/trips')) ?>" data-spa-get>
@@ -56,7 +53,7 @@ $extraProducts = array_map(static fn(array $p): array => [
             <div class="ofd-add" id="loadAdd">
                 <select id="extraProductSelect" class="select-input" aria-label="অতিরিক্ত পণ্য"></select>
                 <input type="number" id="extraProductQty" class="select-input" min="1" step="1" placeholder="কার্টন" aria-label="কার্টন">
-                <button type="button" class="btn btn-secondary" id="addExtraBtn">+ পণ্য যোগ</button>
+                <button type="button" class="btn btn-secondary" id="addExtraBtn">+ পণ্য যোগ করুন</button>
             </div>
             <div class="ofd-diff" id="loadDiff" hidden></div>
         </div>
@@ -78,12 +75,12 @@ $extraProducts = array_map(static fn(array $p): array => [
         <form id="newTripForm" class="modal-form">
             <div class="modal-body ofd-pick">
                 <div class="ofd-pick-col">
-                    <div class="ofd-pick-head"><span class="ofd-num">১</span><b>সেলসম্যান (SR)</b><span class="muted small">একাধিক নির্বাচন</span><span class="ofd-cnt" id="selectedSrCount">০টি নির্বাচিত</span><button type="button" class="btn btn-secondary btn-xs" id="srPickAll">সব বাছুন</button></div>
+                    <div class="ofd-pick-head"><span class="ofd-num">1</span><b>সেলসম্যান (SR)</b><span class="muted small">একাধিক নির্বাচন</span><span class="ofd-cnt" id="selectedSrCount">0টি নির্বাচিত</span><button type="button" class="btn btn-secondary btn-xs" id="srPickAll">সব বাছুন</button></div>
                     <label class="ofd-pick-date"><span class="muted small">মেমো তারিখ</span><input type="date" id="tripOrderDate" class="select-input" value="<?= date('Y-m-d') ?>"></label>
                     <div class="ofd-pick-list" id="srPickerList"></div>
                 </div>
                 <div class="ofd-pick-col">
-                    <div class="ofd-pick-head"><span class="ofd-num">২</span><b>ডেলিভারিম্যান (DSR)</b></div>
+                    <div class="ofd-pick-head"><span class="ofd-num">2</span><b>ডেলিভারিম্যান (DSR)</b></div>
                     <label class="ofd-pick-date"><span class="muted small">ডেলিভারি তারিখ</span><input type="date" id="tripDeliveryDate" class="select-input" value="<?= e(max($date, date('Y-m-d'))) ?>"></label>
                     <div class="ofd-pick-list" id="dsrPickerList"></div>
                 </div>

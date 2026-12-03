@@ -1333,6 +1333,7 @@
                 dueAlert.hidden = !(Number(draft.existing_due || 0) > 0);
                 $('doExistingDueAmt').textContent = formatBdt(draft.existing_due || 0);
             }
+            renderDueRequest(canEdit);
             $('doFooterPaid').textContent = formatBdt(m.paid);
             $('doFooterDue').textContent = formatBdt(m.due);
             const ocEl = $('doFooterOc');
@@ -1348,6 +1349,48 @@
             doOpenPayBtn.disabled = !canEdit || !hasOrders || allCancelled;
             doOpenPayBtn.textContent = resolved ? 'পেমেন্ট আপডেট' : 'পরিশোধ';
         }
+
+        /** Due left at the shop: ask the partner, then show the answer (refused → bring the goods back). */
+        function renderDueRequest(canEdit) {
+            const box = $('doDueReq');
+            if (!box) return;
+            const req = draft.due_request || null;
+            const due = Number(draft.due_amount || 0);
+            if (!req && !(draft.status !== 'Pending' && due > 0.004)) { box.hidden = true; box.innerHTML = ''; return; }
+            box.hidden = false;
+            let tone = 'is-ask', title, body, btn = '';
+            if (!req) {
+                title = `বাকি ${formatBdt(due)} · অনুমোদন চাওয়া হয়নি`;
+                body = 'পার্টনার অনুমোদন দিলে বাকি থাকবে, না দিলে সব মাল ফেরত আনতে হবে। অনুমোদন ছাড়া হিসাব জমা দেওয়া যাবে না।';
+                if (canEdit) btn = '<button type="button" class="btn btn-primary btn-block" data-due-ask>বাকির অনুমোদন চান</button>';
+            } else if (req.status === 'pending') {
+                tone = 'is-wait'; title = `⏳ বাকি ${formatBdt(req.due)} · পার্টনারের অনুমোদনের অপেক্ষায়`;
+                body = 'উত্তর এলে নোটিফিকেশন পাবেন।';
+            } else if (req.status === 'approved') {
+                tone = 'is-ok'; title = `✓ বাকি ${formatBdt(req.due)} অনুমোদন হয়েছে`; body = 'বাকি দোকানের হিসাবে থাকবে।';
+            } else if (req.returned) {
+                tone = 'is-off'; title = '↩ মাল ফেরত এসেছে'; body = 'বাকি দেওয়া হয়নি, অর্ডার বাতিল।';
+            } else {
+                tone = 'is-no'; title = '✕ বাকি দেওয়া যাবে না — মাল ফেরত আনুন';
+                body = `দোকান থেকে সব মাল ভ্যানে ফেরত আনুন${Number(req.paid) > 0.004 ? `, দোকানকে ${formatBdt(req.paid)} ফেরত দিন` : ''}।${req.note ? ` কারণ: ${req.note}` : ''}`;
+                if (canEdit) btn = '<button type="button" class="btn btn-danger btn-block" data-due-returned>✓ মাল ফেরত এনেছি</button>';
+            }
+            box.className = `do-due-req ${tone}`;
+            box.innerHTML = `<b>${escapeHtml(title)}</b><span>${escapeHtml(body)}</span>${btn}`;
+        }
+
+        $('doDueReq')?.addEventListener('click', async (e) => {
+            const ask = e.target.closest('[data-due-ask]');
+            const back = e.target.closest('[data-due-returned]');
+            if (!draft || (!ask && !back)) return;
+            if (back && !window.confirm('সব মাল ভ্যানে ফেরত এনেছেন? দোকানের দেওয়া টাকা ফেরত দিয়ে তারপর চাপুন।')) return;
+            try {
+                const res = await withBusy(ask || back, ask ? 'পাঠানো হচ্ছে…' : 'সংরক্ষণ হচ্ছে…',
+                    () => dsrApi('POST', `/dsr/stops/${draft.id}/${ask ? 'due-request' : 'returned'}`));
+                applyState(res);
+                showToast(res.message);
+            } catch (err) { showToast(err.message); }
+        });
 
         function renderDamage(canEdit) {
             const box = $('doDamageBox');
@@ -2852,6 +2895,22 @@
         const app = document.getElementById('dsrVanStockApp');
         if (!app) return;
         const searchInput = document.getElementById('vanStockSearch');
+        let vsProducts = [];
+        try { vsProducts = JSON.parse(app.getAttribute('data-van-stock') || '[]'); } catch (_) { vsProducts = []; }
+        const showProduct = (card) => {
+            const p = vsProducts.find((x) => String(x.id) === card.getAttribute('data-vs-product'));
+            if (!p) return;
+            document.getElementById('vpTitle').textContent = p.name || '';
+            document.getElementById('vpSub').textContent = `${p.company || ''} · অর্ডার ${bnNum(p.ordered_pcs || 0)} · পেল ${bnNum(p.delivered_pcs || 0)} পিস`;
+            const rows = p.retailers || [];
+            document.getElementById('vpList').innerHTML = rows.length ? rows.map((r) => {
+                const tag = r.ready_sale ? 'রেডি সেল' : r.status === 'cancelled' ? 'বাতিল' : (r.status === 'assigned' || r.status === 'pending') ? 'যাওয়া বাকি' : '';
+                const cls = r.delivered_pcs >= r.ordered_pcs ? 'is-ok' : r.delivered_pcs > 0 ? 'is-warn' : 'is-bad';
+                return `<div class="vp-row"><span><b>${escapeHtml(r.name || 'দোকান')}</b>${tag ? `<small>${tag}</small>` : ''}</span><span class="tabular">${bnNum(r.ordered_pcs)}</span><b class="tabular ${tag === 'যাওয়া বাকি' ? '' : cls}">${tag === 'যাওয়া বাকি' ? '—' : bnNum(r.delivered_pcs)}</b></div>`;
+            }).join('') : '<p class="muted small">এই পণ্যের কোনো দোকানের অর্ডার নেই।</p>';
+            openModal('vanProductModal');
+        };
+        app.addEventListener('click', (e) => { const c = e.target.closest('[data-vs-product]'); if (c) showProduct(c); });
         searchInput?.addEventListener('input', () => {
             const q = searchInput.value.trim().toLowerCase();
             app.querySelectorAll('[data-search]').forEach((el) => {

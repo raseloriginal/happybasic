@@ -150,6 +150,33 @@ final class DsrDelivery
             ];
         }
 
+        // per product: which shop ordered how much and how much it got
+        foreach (self::db()->fetchAll(
+            "SELECT oi.product_id, o.retailer_id, o.status, o.is_ready_sale, r.name AS retailer, r.address,
+                    SUM(oi.ordered_pcs) AS ordered, SUM(oi.delivered_pcs) AS delivered
+             FROM order_items oi JOIN orders o ON o.id = oi.order_id LEFT JOIN retailers r ON r.id = o.retailer_id
+             WHERE o.trip_id = ? GROUP BY oi.product_id, o.retailer_id, o.status, o.is_ready_sale, r.name, r.address
+             ORDER BY r.name",
+            [$tripId]
+        ) as $x) {
+            if (!isset($out[(int) $x['product_id']])) {
+                continue;
+            }
+            $out[(int) $x['product_id']]['retailers'][] = [
+                'id' => (int) $x['retailer_id'],
+                'name' => (string) ($x['retailer'] ?? ''),
+                'address' => (string) ($x['address'] ?? ''),
+                'status' => $x['status'],
+                'ready_sale' => (bool) $x['is_ready_sale'],
+                'ordered_pcs' => (int) $x['ordered'],
+                'delivered_pcs' => (int) $x['delivered'],
+            ];
+        }
+        foreach ($out as &$p) {
+            $p['retailers'] ??= [];
+        }
+        unset($p);
+
         return $out;
     }
 
@@ -228,6 +255,7 @@ final class DsrDelivery
             $collected[(int) $c['retailer_id']] = (float) $c['amt'];
         }
         $van = self::vanStock($trip['id']);
+        $requests = DueRequest::forTrip((int) $trip['id']);
 
         $stops = [];
         foreach ($orders as $o) {
@@ -249,6 +277,7 @@ final class DsrDelivery
                     'due_amount' => 0.0,
                     'cancel_reason' => '',
                     'loaded_at' => $trip['dispatched_at'] ?? null,
+                    'due_request' => $requests[$rid] ?? null,
                 ];
             }
             $st = &$stops[$rid];
@@ -529,6 +558,8 @@ final class DsrDelivery
                 );
             }
             self::syncVan($db, $trip['id']);
+            // due left at the shop → partner must approve it
+            DueRequest::sync($db, $trip, $retailerId);
         });
     }
 
@@ -553,7 +584,31 @@ final class DsrDelivery
             $db->execute('DELETE FROM delivery_damages WHERE trip_id = ? AND retailer_id = ?', [$trip['id'], $retailerId]);
             $db->execute('DELETE FROM retailer_due_collections WHERE trip_id = ? AND retailer_id = ?', [$trip['id'], $retailerId]);
             self::syncVan($db, $trip['id']);
+            DueRequest::forget($db, (int) $trip['id'], $retailerId);
         });
+    }
+
+    /**
+     * Partner refused the due: every order of the shop is cancelled (goods count back into the van, money taken for
+     * them goes back to the shop). An old due the DSR collected at that shop stays collected.
+     */
+    public static function cancelStopForDue(Database $db, int $tripId, int $retailerId, string $note): void
+    {
+        $ids = array_column($db->fetchAll('SELECT id FROM orders WHERE trip_id = ? AND retailer_id = ? AND is_ready_sale = 0', [$tripId, $retailerId]), 'id');
+        if ($ids === []) {
+            throw new HttpError('এই দোকানের কোনো অর্ডার এই ট্রিপে নেই।', 404);
+        }
+        $in = implode(',', array_map('intval', $ids));
+        $reason = 'বাকি অনুমোদন হয়নি — মাল ফেরত' . ($note !== '' ? ' (' . $note . ')' : '');
+        $db->execute(
+            "UPDATE orders SET status = 'cancelled', cancel_reason = ?, delivered_base_total = 0, delivered_sr_total = 0, delivery_oc = 0,
+                damage_amount = 0, paid_amount = 0, due_amount = 0, platform_fee_amount = 0 WHERE id IN ({$in})",
+            [mb_substr($reason, 0, 255)]
+        );
+        $db->execute("UPDATE order_items SET delivered_pcs = 0, delivery_oc = 0 WHERE order_id IN ({$in})");
+        $db->execute("DELETE FROM due_approvals WHERE order_id IN ({$in})");
+        $db->execute('DELETE FROM delivery_damages WHERE trip_id = ? AND retailer_id = ?', [$tripId, $retailerId]);
+        self::syncVan($db, $tripId);
     }
 
     // ------------------------------------------------------------ ready sale

@@ -90,7 +90,7 @@ final class ProductController extends PartnerController
 
         $qpu = (int) $data['quantity_per_unit'];
         if ($qpu < 1 || $qpu > 100000) {
-            throw new HttpError('প্রতি ইউনিটে পিস সংখ্যা কমপক্ষে ১ হতে হবে।', 422, ['quantity_per_unit' => ['কমপক্ষে ১ হতে হবে।']]);
+            throw new HttpError('প্রতি ইউনিটে পিস সংখ্যা কমপক্ষে 1 হতে হবে।', 422, ['quantity_per_unit' => ['কমপক্ষে 1 হতে হবে।']]);
         }
         $buy = round((float) ($data['buy_price'] ?? 0), 4);
         $sell = round((float) $data['sell_price'], 2);

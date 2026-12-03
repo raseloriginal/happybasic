@@ -31,7 +31,8 @@ final class PartnerNav
             'unsettled' => $unsettled,
             'step' => $step,
             'damage' => Damage::pendingCount($partnerId),
-            'dues' => count(array_filter(Due::all($partnerId), static fn(array $d): bool => $d['state'] === 'pending')),
+            'requests' => $req = DueRequest::pendingCount($partnerId),
+            'dues' => $req + count(array_filter(Due::all($partnerId), static fn(array $d): bool => $d['state'] === 'pending')),
         ];
     }
 }

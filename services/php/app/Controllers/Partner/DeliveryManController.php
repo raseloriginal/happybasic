@@ -82,7 +82,7 @@ final class DeliveryManController extends PartnerController
     public function resetPassword(Request $request, int $id): Response
     {
         return $this->action(function () use ($request, $id): array {
-            $data = $this->check($request, ['password' => $this->passwordRule(true)]);
+            $data = $this->check($request, ['password' => $this->pinRule(true)], ['password.regex' => 'পিন ঠিক 4 সংখ্যার হবে।']);
             $row = DeliveryMan::resetPassword($this->partnerId(), $id, (string) $data['password']);
             $this->log('Updated', 'DSR', "Partner reset password of DSR \"{$row['name']}\"");
             return ['message' => "\"{$row['name']}\"-এর পাসওয়ার্ড রিসেট হয়েছে। নতুন পাসওয়ার্ডটি DSR-কে দিন।"];
@@ -108,13 +108,13 @@ final class DeliveryManController extends PartnerController
             'daily_wage' => 'nullable|numeric',
         ];
         if ($creating) {
-            $rules['password'] = $this->passwordRule(true);
+            $rules['password'] = $this->pinRule(true);
         }
         $data = $this->check($request, $rules);
 
         $salary = (float) $data['salary'];
         if ($salary < 0 || $salary > 9999999) {
-            throw new HttpError('বেতন ০ থেকে ৯৯,৯৯,৯৯৯-এর মধ্যে হতে হবে।', 422, ['salary' => ['সঠিক বেতন দিন।']]);
+            throw new HttpError('বেতন 0 থেকে 99,99,999-এর মধ্যে হতে হবে।', 422, ['salary' => ['সঠিক বেতন দিন।']]);
         }
 
         $wage = (float) ($data['daily_wage'] ?? 0);

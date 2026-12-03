@@ -8,7 +8,7 @@
     const SRC = { company: 'কোম্পানি', dealer: 'ডিলার', hub: 'হাব' };
     const BOX = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5M12 22V12"/></svg>';
 
-    /** "৪ কার্টন" or "৪ কার্টন + ৩ পিস". */
+    /** "4 কার্টন" or "4 কার্টন + 3 পিস". */
     function qty(pcs, it) {
         const q = Math.max(1, Number(it.qty_per_unit || 1));
         if (q === 1) return `${H.bnNum(pcs)} পিস`;
@@ -94,7 +94,7 @@
             drawer();
         }
 
-        /** "= ৫ ডজন + ৩ পিস" under the pieces box (only when a unit holds more than one piece). */
+        /** "= 5 ডজন + 3 পিস" under the pieces box (only when a unit holds more than one piece). */
         const conv = (r) => {
             const p = products.find((x) => x.id === r.pid);
             return p.qty_per_unit > 1 && r.pcs > 0 ? `= ${qty(r.pcs, p)}` : '';
@@ -165,7 +165,7 @@
                             </div>
                             <label class="lt-photo ${f.photo ? 'has-file' : ''}">
                                 <span class="lt-photo-ic">📷</span>
-                                <span class="lt-photo-t"><b>${esc(f.photo ? f.photo.name : f.hasPhoto ? 'চালানের ছবি আছে' : 'চালানের ছবি তুলুন')}</b><small>${f.photo ? '✓ যুক্ত হয়েছে · বদলাতে আবার চাপুন' : f.hasPhoto ? 'নতুন ছবি দিলে আগেরটা বদলে যাবে' : 'ঐচ্ছিক · JPG / PNG, ৫ MB পর্যন্ত'}</small></span>
+                                <span class="lt-photo-t"><b>${esc(f.photo ? f.photo.name : f.hasPhoto ? 'চালানের ছবি আছে' : 'চালানের ছবি তুলুন')}</b><small>${f.photo ? '✓ যুক্ত হয়েছে · বদলাতে আবার চাপুন' : f.hasPhoto ? 'নতুন ছবি দিলে আগেরটা বদলে যাবে' : 'ঐচ্ছিক · JPG / PNG, 5 MB পর্যন্ত'}</small></span>
                                 <input type="file" accept="image/jpeg,image/png,image/webp" capture="environment" name="challan_photo">
                             </label>
                         </section>

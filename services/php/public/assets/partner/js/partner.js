@@ -54,7 +54,7 @@
     };
 
     function bnDigits(val) {
-        return String(val ?? '').replace(/\d/g, (d) => BN_DIGITS[Number(d)]);
+        return String(val ?? '');
     }
 
     function bnNum(n, decimals = 0) {
@@ -254,8 +254,8 @@
 
     /** App URL for a path ("/partner/lots"), honouring a sub-folder install. */
     function url(path) {
-        const dash = document.querySelector('.brand-link')?.getAttribute('href') || '/partner/dashboard';
-        return dash.replace(/\/partner\/dashboard$/, '') + path;
+        const dash = document.querySelector('.brand-link')?.getAttribute('href') || '/partner/orders';
+        return dash.replace(/\/partner\/[^/]*$/, '') + path;
     }
 
     function formError(form, message) {
@@ -492,6 +492,39 @@
         setButtonLoading, withButtonLoading, openModal, closeAllModals, formError, submitAction, reloadPage,
         registerPage: (init) => pageModules.push(init),
     };
+
+    // Due requests from the road: keep the bell up to date on every page
+    (function dueWatch() {
+        const bell = document.getElementById('dueBell');
+        if (!bell) return;
+        let last = Number(bell.dataset.count) || 0;
+        const paint = (n) => {
+            const b = bell.querySelector('[data-bell-n]');
+            b.textContent = bnDigits(n);
+            b.hidden = n === 0;
+            bell.classList.toggle('is-on', n > 0);
+        };
+        const check = async (push) => {
+            try {
+                const r = await api('GET', `${bell.dataset.url}?count=1`);
+                const n = Number(r.count) || 0;
+                if (n > last) {
+                    showToast(push?.body ? `🔔 ${push.body}` : '🔔 ডেলিভারি থেকে নতুন বাকির অনুরোধ এসেছে');
+                    bell.classList.remove('is-ring');
+                    void bell.offsetWidth;
+                    bell.classList.add('is-ring');
+                }
+                if (n !== last && /\/partner\/dues(\/|$)/.test(window.location.pathname)) reloadPage();
+                last = n;
+                paint(n);
+            } catch { /* offline: try again later */ }
+        };
+        const rt = typeof EventSource === 'function' ? new EventSource(url('/rt/partner'), { withCredentials: true }) : null;
+        rt?.addEventListener('due_request', (e) => { let d = {}; try { d = JSON.parse(e.data || '{}'); } catch { /* */ } check(d); });
+        rt?.addEventListener('error', () => { if (rt.readyState === 2) rt.close(); });
+        setInterval(() => { if (!document.hidden) check(); }, 25000);
+        document.addEventListener('visibilitychange', () => { if (!document.hidden) check(); });
+    })();
 
     // Page scripts load after this file; run once they have registered.
     document.addEventListener('DOMContentLoaded', initPage);

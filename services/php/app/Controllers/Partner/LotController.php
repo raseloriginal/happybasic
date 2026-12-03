@@ -144,7 +144,7 @@ final class LotController extends PartnerController
             throw new HttpError('ছবি আপলোড হয়নি। আবার চেষ্টা করুন।', 422);
         }
         if ($file['size'] > self::MAX_PHOTO_BYTES) {
-            throw new HttpError('ছবি ৫ MB-এর বেশি হতে পারবে না।', 422);
+            throw new HttpError('ছবি 5 MB-এর বেশি হতে পারবে না।', 422);
         }
         $info = @getimagesize($file['tmp_name']);
         $ext = self::PHOTO_TYPES[$info['mime'] ?? ''] ?? null;

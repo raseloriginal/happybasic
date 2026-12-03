@@ -132,7 +132,10 @@ class _VanStockPageState extends State<VanStockPage> {
     final left = (a - b - r) < 0 ? 0 : a - b - r;
     final img = '${p['image'] ?? ''}';
     Widget n(int v, TextStyle s) => Expanded(flex: 10, child: Text(bn(v), textAlign: TextAlign.right, style: s));
-    return Container(
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: () => _showShops(p),
+      child: Container(
       padding: const EdgeInsets.symmetric(vertical: 7),
       decoration: BoxDecoration(border: first ? null : const Border(top: BorderSide(color: HC.line))),
       child: Row(children: [
@@ -155,6 +158,63 @@ class _VanStockPageState extends State<VanStockPage> {
         n(b, hs(13, w: w7, color: HC.blue, num: true)),
         n(r, hs(13, color: HC.ink2, num: true)),
         n(left, hs(13, w: w8, num: true)),
+      ]),
+    ),
+    );
+  }
+
+  void _showShops(Map<String, dynamic> p) => showModalBottomSheet<void>(
+        context: context,
+        isScrollControlled: true,
+        backgroundColor: Colors.white,
+        shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+        builder: (c) {
+          final shops = ((p['retailers'] as List?) ?? const []).cast<Map<String, dynamic>>();
+          return SafeArea(
+            child: ConstrainedBox(
+              constraints: BoxConstraints(maxHeight: MediaQuery.of(c).size.height * .75),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(18, 16, 18, 12),
+                child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  Text('${p['name']}', style: hs(17, w: w7)),
+                  Text('${p['company'] ?? ''} · অর্ডার ${bn(int0(p['ordered_pcs']))} · পেল ${bn(int0(p['delivered_pcs']))} পিস', style: hs(12, color: HC.muted, num: true)),
+                  gap12,
+                  Row(children: [
+                    Expanded(child: Text('দোকান', style: hs(11, color: HC.muted))),
+                    SizedBox(width: 64, child: Text('অর্ডার', textAlign: TextAlign.right, style: hs(11, color: HC.muted))),
+                    SizedBox(width: 64, child: Text('পেল', textAlign: TextAlign.right, style: hs(11, color: HC.muted))),
+                  ]),
+                  if (shops.isEmpty) Padding(padding: const EdgeInsets.only(top: 10), child: Text('এই পণ্যের কোনো দোকানের অর্ডার নেই।', style: hs(13, color: HC.muted))),
+                  Flexible(
+                    child: ListView(shrinkWrap: true, children: [
+                      for (final r in shops) _shopRow(r),
+                    ]),
+                  ),
+                  gap12,
+                  HBtn('বন্ধ', kind: HBtnKind.line, height: 46, onTap: () => Navigator.pop(c)),
+                ]),
+              ),
+            ),
+          );
+        },
+      );
+
+  Widget _shopRow(Map<String, dynamic> r) {
+    final o = int0(r['ordered_pcs']), d = int0(r['delivered_pcs']);
+    final st = '${r['status']}';
+    final tag = r['ready_sale'] == true ? 'রেডি সেল' : st == 'cancelled' ? 'বাতিল' : (st == 'assigned' || st == 'pending') ? 'যাওয়া বাকি' : '';
+    final wait = tag == 'যাওয়া বাকি';
+    final c = d >= o ? const Color(0xFF12805C) : d > 0 ? const Color(0xFFB45309) : HC.red;
+    return Container(
+      padding: const EdgeInsets.symmetric(vertical: 9),
+      decoration: const BoxDecoration(border: Border(top: BorderSide(color: HC.line))),
+      child: Row(children: [
+        Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text('${r['name']}', style: hs(14, w: w6)),
+          if (tag.isNotEmpty) Text(tag, style: hs(11, color: HC.muted)),
+        ])),
+        SizedBox(width: 64, child: Text(bn(o), textAlign: TextAlign.right, style: hs(14, num: true))),
+        SizedBox(width: 64, child: Text(wait ? '—' : bn(d), textAlign: TextAlign.right, style: hs(14, w: w7, color: wait ? HC.muted : c, num: true))),
       ]),
     );
   }

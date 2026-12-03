@@ -73,7 +73,7 @@ $qty = static function (array $it): string {
 <body>
 <div class="bar">
     <a href="<?= e(url('/partner/ready-sell')) ?>">‹ রেডি সেলে ফিরুন</a>
-    <span>A4 · ২ কপি (অফিস + কাস্টমার)</span>
+    <span>A4 · 2 কপি · উপরে অফিস কপি · নিচে কাস্টমার কপি · মাঝের দাগে কাটুন ✂</span>
     <button type="button" onclick="window.print()">🖨 প্রিন্ট করুন</button>
 </div>
 <div class="page">

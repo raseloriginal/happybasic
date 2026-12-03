@@ -93,7 +93,7 @@ $formData = array_map(static fn(array $c): array => [
             <table class="data-table">
                 <thead><tr><th>তারিখ</th><th>বিবরণ</th><th class="text-right">মাল নিলাম (−)</th><th class="text-right">জমা দিলাম (+)</th><th class="text-right">ব্যালেন্স</th><th></th></tr></thead>
                 <tbody>
-                    <tr class="bank-open-row"><td class="tabular nowrap">শুরু</td><td><span class="muted">শুরুর ব্যালেন্স</span></td><td></td><td></td><td class="text-right tabular"><b>৳০</b></td><td></td></tr>
+                    <tr class="bank-open-row"><td class="tabular nowrap">শুরু</td><td><span class="muted">শুরুর ব্যালেন্স</span></td><td></td><td></td><td class="text-right tabular"><b>৳0</b></td><td></td></tr>
                     <?php foreach ($sel['book']['entries'] as $en): $LE = $look($en['net']); $isLot = $en['type_key'] === 'lot_purchase'; ?>
                         <tr data-kind="<?= $en['kind'] ?>">
                             <td class="tabular nowrap"><?= e(Bn::date($en['date'])) ?></td>
@@ -135,16 +135,16 @@ $formData = array_map(static fn(array $c): array => [
         </div>
         <form id="bankForm" class="modal-form" novalidate data-companies="<?= e(json_encode($formData, JSON_UNESCAPED_UNICODE)) ?>" data-selected="<?= (int) $companyId ?>">
             <div class="modal-body bank-form">
-                <div class="bank-step"><span class="bank-step-l">১. কোন কোম্পানি?</span><div class="chip-row" data-bank-cos></div></div>
-                <div class="bank-step"><span class="bank-step-l">২. কোন লটের টাকা?</span><div class="bank-lot-pick" data-bank-lots></div></div>
-                <div class="bank-step"><span class="bank-step-l">৩. কীভাবে দিলেন?</span>
+                <div class="bank-step"><span class="bank-step-l">1. কোন কোম্পানি?</span><div class="chip-row" data-bank-cos></div></div>
+                <div class="bank-step"><span class="bank-step-l">2. কোন লটের টাকা?</span><div class="bank-lot-pick" data-bank-lots></div></div>
+                <div class="bank-step"><span class="bank-step-l">3. কীভাবে দিলেন?</span>
                     <div class="chip-row">
                         <button type="button" class="chip is-active" data-bank-method="bank">🏦 ব্যাংক</button>
                         <button type="button" class="chip" data-bank-method="bkash">📱 বিকাশ</button>
                         <button type="button" class="chip" data-bank-method="cash">💵 নগদ হাতে</button>
                     </div>
                 </div>
-                <label class="bank-step"><span class="bank-step-l">৪. কত টাকা জমা দিলেন?</span><input name="amount" type="number" inputmode="decimal" min="0.01" step="0.01" placeholder="যেমন 105000" required></label>
+                <label class="bank-step"><span class="bank-step-l">4. কত টাকা জমা দিলেন?</span><input name="amount" type="number" inputmode="decimal" min="0.01" step="0.01" placeholder="যেমন 105000" required></label>
                 <div class="form-grid">
                     <div class="form-group"><label for="bk_date">তারিখ</label><input id="bk_date" name="date" type="date" value="<?= date('Y-m-d') ?>" max="<?= date('Y-m-d') ?>" required></div>
                     <div class="form-group"><label for="bk_note">রেফারেন্স (ঐচ্ছিক)</label><input id="bk_note" name="note" type="text" maxlength="180" placeholder="স্লিপ / TrxID"></div>

@@ -17,6 +17,7 @@ use Core\Router;
 $router->group(['prefix' => 'sr', 'middleware' => [CsrfMiddleware::class]], static function (Router $router): void {
     $router->get('/login', [PanelAuthController::class, 'showSr'])->name('sr.login');
     $router->post('/login', [PanelAuthController::class, 'srLogin']);
+    $router->post('/login/lookup', [PanelAuthController::class, 'srLookup']);
     $router->post('/logout', [PanelAuthController::class, 'srLogout'])->name('sr.logout');
 
     $router->group(['middleware' => [SrAuthMiddleware::class, IdempotencyMiddleware::class]], static function (Router $router): void {

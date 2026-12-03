@@ -303,6 +303,10 @@ final class TripSettlement
     public static function submit(array $dsr, array $notes, ?string $dsrNote = null): array
     {
         $trip = DsrDelivery::editableTrip($dsr['id']);
+        $blocked = DueRequest::blocker((int) $trip['id']);
+        if ($blocked !== null) {
+            throw new HttpError($blocked, 422);
+        }
         $s = self::compute($trip['id']);
         if ($s['counts']['pending'] > 0) {
             throw new HttpError("{$s['counts']['pending']} order(s) are not delivered or cancelled yet. Finish every stop first.", 422);

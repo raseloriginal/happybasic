@@ -38,9 +38,9 @@
                 const after = sel.net + t[3] * m.amt;
                 box.innerHTML = shell(`${esc(sel.name)} · নতুন এন্ট্রি`, `
                     <div class="dm-types">${TYPES.map(([k, l, s]) => `<button type="button" class="dm-type ${m.type === k ? 'is-on' : ''}" data-type="${k}"><b>${l}</b><small>${s}</small></button>`).join('')}</div>
-                    <div class="dm-amt"><button type="button" data-step="-500">−৫০০</button><input type="number" inputmode="numeric" min="1" value="${m.amt}" data-amt aria-label="টাকা"><button type="button" data-step="500">+৫০০</button></div>
+                    <div class="dm-amt"><button type="button" data-step="-500">−500</button><input type="number" inputmode="numeric" min="1" value="${m.amt}" data-amt aria-label="টাকা"><button type="button" data-step="500">+500</button></div>
                     <label class="pd-lb">তারিখ<input class="pd-in" type="date" value="${m.date}" max="${new Date().toISOString().slice(0, 10)}" data-date></label>
-                    <label class="pd-lb">নোট (ঐচ্ছিক)<input class="pd-in" maxlength="200" value="${esc(m.note)}" placeholder="যেমন নগদ / বিকাশ / ট্রিপ ২ · খুচরা কম" data-note></label>
+                    <label class="pd-lb">নোট (ঐচ্ছিক)<input class="pd-in" maxlength="200" value="${esc(m.note)}" placeholder="যেমন নগদ / বিকাশ / ট্রিপ 2 · খুচরা কম" data-note></label>
                     <div class="bk-after ${after >= 0 ? 'tone-box-ok' : 'tone-box-danger'}" data-hint>এখন ${sg(sel.net)} → এন্ট্রির পর ${sg(after)}</div>`,
                 `<button type="submit" class="pd-save" data-save ${m.amt > 0 ? '' : 'disabled'}>সেভ করুন · ${tk(m.amt)}</button>`);
                 return;
@@ -55,8 +55,8 @@
                     <label class="pd-lb">মাসিক বেতন (৳)<input class="pd-in" name="salary" type="number" min="0" value="${esc(String(p.salary ?? 0))}"></label>
                 </div>
                 ${edit ? `<label class="dm-check"><input type="checkbox" name="active" ${p.status_key !== 'inactive' ? 'checked' : ''}> চালু আছে (বন্ধ করলে অ্যাপে লগইন হবে না)</label>
-                    <label class="pd-lb">নতুন পাসওয়ার্ড (বদলাতে চাইলে)<input class="pd-in" name="password" minlength="6" placeholder="খালি রাখলে আগেরটাই থাকবে"></label>`
-                    : '<label class="pd-lb">পাসওয়ার্ড *<input class="pd-in" name="password" minlength="6" required placeholder="অন্তত ৬ অক্ষর"></label>'}
+                    <label class="pd-lb">নতুন পিন (4 সংখ্যা, বদলাতে চাইলে)<input class="pd-in" name="password" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" placeholder="খালি রাখলে আগেরটাই থাকবে"></label>`
+                    : '<label class="pd-lb">পিন * (4 সংখ্যা)<input class="pd-in" name="password" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" required placeholder="যেমন 1234"></label>'}
                 <div class="lt-hint">${edit ? 'ফোন বদলালে নতুন নম্বরে অ্যাপে লগইন করতে হবে।' : 'সেভ করলে এই ফোন নম্বর আর পাসওয়ার্ডে ডেলিভারি অ্যাপে লগইন করা যাবে। আজ থেকে হাজিরা গোনা শুরু হবে।'}</div>`,
             `<button type="button" class="bk-sec" data-x>বাতিল</button><button type="submit" class="pd-save" data-save>${edit ? 'সেভ করুন' : 'ডেলিভারি ম্যান যোগ করুন'}</button>`);
         }

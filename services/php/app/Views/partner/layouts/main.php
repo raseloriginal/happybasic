@@ -4,9 +4,9 @@ use App\Support\Bn;
 
 $nav = PartnerNav::state((int) ($currentPartner['id'] ?? 0));
 $navMemo = ['key' => 'orders', 'label' => 'মেমো', 'path' => '/partner/orders', 'icon' => '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M16 13H8M16 17H8M10 9H8"/>'];
+$navReady = ['key' => 'ready-sell', 'label' => 'রেডি সেল', 'path' => '/partner/ready-sell', 'icon' => '<path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/><path d="M3 6h18M16 10a4 4 0 0 1-8 0"/>'];
 $navGroups = [
     'মাল' => [
-        ['key' => 'ready-sell', 'label' => 'রেডি সেল (গুদাম বিক্রি)', 'path' => '/partner/ready-sell', 'icon' => '<path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/><path d="M3 6h18M16 10a4 4 0 0 1-8 0"/>'],
         ['key' => 'stock', 'label' => 'স্টক', 'path' => '/partner/stock', 'icon' => '<path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5M12 22V12"/>'],
         ['key' => 'products', 'label' => 'পণ্য', 'path' => '/partner/products', 'icon' => '<path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z"/><path d="M3 6h18"/><path d="M16 10a4 4 0 0 1-8 0"/>'],
         ['key' => 'lots', 'label' => 'লট (মাল আসা)', 'path' => '/partner/lots', 'icon' => '<rect x="1" y="3" width="15" height="13" rx="1.5"/><path d="M16 8h4l3 3v5h-7V8z"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/>'],
@@ -61,7 +61,7 @@ $navOn = static fn(string $key): string => ($activeNav ?? '') === $key ? ' is-ac
 
     <aside class="sidebar" id="sidebar">
         <div class="sidebar-brand">
-            <a href="<?= e(url('/partner/dashboard')) ?>" class="brand-link">
+            <a href="<?= e(url('/partner/orders')) ?>" class="brand-link">
                 <span class="brand-mark" aria-hidden="true"><img src="<?= e(asset('images/logo.jpg')) ?>" alt="<?= e(config('app.name', 'HappyBasic')) ?>"></span>
                 <span class="brand-text">
                     <strong><?= e($currentPartner['name'] ?? config('app.name', 'HappyBasic')) ?></strong>
@@ -74,27 +74,24 @@ $navOn = static fn(string $key): string => ($activeNav ?? '') === $key ? ' is-ac
         </div>
 
         <nav class="sidebar-nav" aria-label="প্রধান মেনু">
-            <span class="nav-label">এখন</span>
+            <span class="nav-label">দিনের কাজ · ধাপে ধাপে</span>
+            <?php foreach ($navSteps as $i => $st): $n = $i + 1; ?>
+                <a href="<?= e(url($st['path'])) ?>" class="nav-item nav-step<?= $navOn($st['key']) ?>" data-nav-key="<?= e($st['key']) ?>" title="<?= e($st['sub']) ?>">
+                    <i class="nav-step-dot"><?= Bn::digits($n) ?></i>
+                    <span class="nav-text"><?= e($st['label']) ?></span>
+                </a>
+            <?php endforeach; ?>
+
+            <span class="nav-label">বিক্রি</span>
             <a href="<?= e(url($navMemo['path'])) ?>" class="nav-item<?= $navOn('orders') ?>" data-nav-key="orders">
                 <?= $navIcon($navMemo['icon']) ?>
                 <span class="nav-text"><?= e($navMemo['label']) ?></span>
             </a>
+            <a href="<?= e(url($navReady['path'])) ?>" class="nav-item<?= $navOn('ready-sell') ?>" data-nav-key="ready-sell">
+                <?= $navIcon($navReady['icon']) ?>
+                <span class="nav-text"><?= e($navReady['label']) ?></span>
+            </a>
 
-            <span class="nav-steps-head">দিনের কাজ · ধাপে ধাপে<em><?= Bn::digits($nav['step']) ?>/৩</em></span>
-            <span class="nav-steps-bar"><i style="width: <?= round($nav['step'] / 3 * 100) ?>%"></i></span>
-            <?php foreach ($navSteps as $i => $st): $n = $i + 1; ?>
-                <a href="<?= e(url($st['path'])) ?>" class="nav-item nav-step<?= $navOn($st['key']) ?>" data-nav-key="<?= e($st['key']) ?>">
-                    <span class="nav-step-rail">
-                        <i class="nav-step-dot<?= $n < $nav['step'] ? ' is-done' : ($n === $nav['step'] ? ' is-run' : '') ?>"><?= $n < $nav['step'] ? '✓' : Bn::digits($n) ?></i>
-                        <?php if ($n < 3): ?><i class="nav-step-line"></i><?php endif; ?>
-                    </span>
-                    <span class="nav-step-body">
-                        <small><?= e($st['when']) ?></small>
-                        <b><?= e($st['label']) ?></b>
-                        <u class="<?= $st['bad'] ? 'is-bad' : '' ?>"><?= e($st['sub']) ?></u>
-                    </span>
-                </a>
-            <?php endforeach; ?>
 
             <?php foreach ($navGroups as $group => $items): ?>
                 <span class="nav-label"><?= e($group) ?></span>
@@ -135,6 +132,10 @@ $navOn = static fn(string $key): string => ($activeNav ?? '') === $key ? ' is-ac
                 <h1 class="page-title" id="partnerPageTitle"><?= e($title ?? 'ড্যাশবোর্ড') ?></h1>
             </div>
             <div class="topbar-right">
+                <a href="<?= e(url('/partner/dues')) ?>#requests" class="due-bell<?= $nav['requests'] ? ' is-on' : '' ?>" id="dueBell" data-count="<?= (int) $nav['requests'] ?>" data-url="<?= e(url('/partner/due-requests')) ?>" title="ডেলিভারি থেকে বাকির অনুরোধ" aria-label="বাকির অনুরোধ">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>
+                    <b data-bell-n<?= $nav['requests'] ? '' : ' hidden' ?>><?= Bn::digits((string) $nav['requests']) ?></b>
+                </a>
                 <div id="partnerTopbarActions" class="topbar-actions"><?= $this->yield('topbar_actions') ?></div>
             </div>
         </header>
@@ -149,7 +150,7 @@ $navOn = static fn(string $key): string => ($activeNav ?? '') === $key ? ' is-ac
 <div class="toast-stack" id="toastStack" aria-live="polite"></div>
 
 <script src="<?= e(asset('partner/js/partner.js')) ?>"></script>
-<?php foreach (['trips', 'settlements', 'products', 'lots', 'delivery-men', 'orders-ledger', 'attendance', 'dsr-monitor', 'dues', 'live', 'stock', 'bank', 'day-closing', 'settings', 'ready-sell'] as $pageJs): ?>
+<?php foreach (['trips', 'settlements', 'products', 'lots', 'delivery-men', 'orders-ledger', 'attendance', 'dsr-monitor', 'dues', 'live', 'stock', 'bank', 'day-closing', 'settings', 'ready-sell', 'due-requests'] as $pageJs): ?>
 <script src="<?= e(asset("partner/js/pages/{$pageJs}.js")) ?>"></script>
 <?php endforeach; ?>
 </body>

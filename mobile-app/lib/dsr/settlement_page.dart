@@ -23,6 +23,8 @@ class _SettlementPageState extends State<SettlementPage> {
   final _note = TextEditingController();
   final _key = GlobalKey<AsyncBodyState>();
   static const _green = Color(0xFF12805C);
+  /// Server's reason the trip cannot be handed in yet (due waiting for the partner / goods not back).
+  String? _blocked;
 
   @override
   void dispose() {
@@ -64,6 +66,7 @@ class _SettlementPageState extends State<SettlementPage> {
           builder: (context, d, reload) {
             final trip = d['trip'] == null ? null : _m(d['trip']);
             final s = d['settlement'] == null ? null : _m(d['settlement']);
+            _blocked = d['blocked']?.toString();
             final counts = s == null ? const <String, dynamic>{} : _m(s['counts']);
             final done = int0(counts['orders']) - int0(counts['pending']);
             return SkyBox(
@@ -113,7 +116,8 @@ class _SettlementPageState extends State<SettlementPage> {
     final cash = s['cash'] == null ? null : _m(s['cash']);
     final status = '${trip['settlement_status'] ?? ''}';
     final editable = trip['editable'] == true;
-    final pending = int0(counts['pending']);
+    final blocked = '${_blocked ?? ''}';
+    final pending = int0(counts['pending']) + (blocked.isNotEmpty ? 1 : 0); // any block keeps the submit buttons off
     final net = num0(sum['net_pay']);
     final dues = (s['due_details'] as List?)?.map(_m).toList() ?? [];
     final readySale = num0(sum['ready_sale']), priorDue = num0(sum['prior_due_collected']), oc = num0(sum['delivery_oc']);
@@ -191,7 +195,9 @@ class _SettlementPageState extends State<SettlementPage> {
       if (status == 'returned')
         Padding(padding: const EdgeInsets.only(bottom: 12), child: DBanner('পার্টনার ফেরত পাঠিয়েছেন${'${trip['review_note'] ?? ''}'.isNotEmpty ? ': ${trip['review_note']}' : ''}। যাচাই করে পুনরায় জমা দিন।', returned: true))
       else if (pending > 0)
-        Padding(padding: const EdgeInsets.only(bottom: 12), child: DBanner('এখনো ${bn(pending)}টি অর্ডার বাকি আছে। জমা দেওয়ার আগে সব দোকান ডেলিভারি বা বাতিল করুন।')),
+        Padding(padding: const EdgeInsets.only(bottom: 12), child: DBanner('এখনো ${bn(pending)}টি দোকান বাকি (নীল) আছে। জমা দেওয়ার আগে সব দোকান ডেলিভারি বা বাতিল করুন।'))
+      else if (blocked.isNotEmpty)
+        Padding(padding: const EdgeInsets.only(bottom: 12), child: DBanner(blocked)),
       Container(
         padding: const EdgeInsets.fromLTRB(18, 14, 18, 12),
         decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(24), boxShadow: HC.lift),

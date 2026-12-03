@@ -37,9 +37,9 @@ $money = static fn(float $v): string => '৳' . Bn::digits(number_format($v, 0))
     </section>
 
     <div class="rs-bar" data-bar>
-        <div class="rs-bar-t"><small data-cnt>০টি পণ্য · মোট</small><b data-total>৳০</b></div>
+        <div class="rs-bar-t"><small data-cnt>0টি পণ্য · মোট</small><b data-total>৳0</b></div>
         <label class="rs-paid">জমা দিল ৳<input type="number" min="0" step="1" inputmode="numeric" data-paid value="0"></label>
-        <div class="rs-bar-d"><small data-due-l>বাকি</small><b data-due>৳০</b></div>
+        <div class="rs-bar-d"><small data-due-l>বাকি</small><b data-due>৳0</b></div>
         <button type="button" class="rs-sell" data-sell-btn disabled>✓ বিক্রি করুন</button>
     </div>
 

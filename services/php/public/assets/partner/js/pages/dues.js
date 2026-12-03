@@ -102,7 +102,7 @@
                     <div class="pd-dbody">
                         <div class="bk-now">এখন মোট বাকি <b>${tk(s.bal)}</b>${can < s.bal - 0.004 ? `<small>এখন নেওয়া যায় ${tk(can)} · বাকিটা অনুমোদন বা ভ্যানের হিসাবের অপেক্ষায়</small>` : ''}</div>
                         <label class="pd-lb">কত টাকা জমা দিচ্ছেন<input class="stl-amt" type="number" inputmode="decimal" min="1" placeholder="৳" value="${esc(st.amt)}" data-amt></label>
-                        <div class="pd-chips">${[['পুরো বাকি', can], ['অর্ধেক', Math.round(can / 2)], ['৳৫০০', 500]].filter(([, v]) => v > 0 && v <= can + 0.004)
+                        <div class="pd-chips">${[['পুরো বাকি', can], ['অর্ধেক', Math.round(can / 2)], ['৳500', 500]].filter(([, v]) => v > 0 && v <= can + 0.004)
                             .map(([l, v]) => `<button type="button" class="pd-chip ${Number(st.amt) === v ? 'is-on' : ''}" data-quick="${v}">${l}</button>`).join('')}</div>
                         <div class="pd-lb">কীভাবে<div class="pd-chips">${METHODS.map(([k, l]) => `<button type="button" class="pd-chip ${st.method === k ? 'is-on' : ''}" data-method="${k}">${l}</button>`).join('')}</div></div>
                         <div class="pd-lb">কোন বাকি থেকে কাটবে (পুরনো আগে)<div class="bk-alloc" data-alloc>${alloc}</div></div>

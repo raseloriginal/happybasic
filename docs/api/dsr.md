@@ -67,8 +67,22 @@ Rules (enforced by the server):
 
 Response: `{ ok, message, trip, selectedDate, orders, vanStock, damageProducts }` (fresh state).
 
+### Due needs the partner's approval
+When a saved stop leaves due (not paid in full), a **due request** goes to the partner (push + partner panel bell).
+Every stop in `orders` carries `due_request`:
+```json
+{ "id": 12, "status": "pending|approved|rejected", "due": 1910, "paid": 500, "note": "সীমা পার হয়ে যাবে", "returned": false, "must_return": false }
+```
+`null` = no due asked. `approved` → the due stands. `rejected` → the server has already cancelled every order of that shop
+(goods count back into the van, money taken for them goes back to the shop); `must_return: true` until the DSR confirms below.
+Saving the stop again with a different due asks again; paying in full removes the request.
+`POST /dsr/settlement` is refused (422) while a request is `pending` or rejected goods are not back.
+
+## `POST /dsr/stops/{retailer}/returned` (online only)
+After a refused due: the DSR confirms the goods are back from the shop. Returns fresh state.
+
 ## `POST /dsr/stops/{retailer}/reset` (online only)
-Puts a saved stop back to `Pending` (undo). Returns fresh state.
+Puts a saved stop back to `Pending` (undo); also drops its due request. Returns fresh state.
 
 ## `POST /dsr/damages` — damage returns for one shop (offline-capable)
 ```json

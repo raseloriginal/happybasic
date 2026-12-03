@@ -94,7 +94,7 @@ class _DsrHomeState extends State<DsrHome> {
               ]),
             ),
           ),
-          bottomNavigationBar: Frame(
+          bottomNavigationBar: _tab == 1 ? null : Frame(
             shrink: true,
             color: HC.outer,
             child: HTabBar(index: _tab, onTap: _go, items: const [

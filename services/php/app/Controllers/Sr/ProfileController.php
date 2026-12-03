@@ -74,7 +74,7 @@ final class ProfileController extends Controller
             $sr = SrAuthMiddleware::sr();
             $data = $this->check($request, [
                 'current_password' => 'required|string|max:255',
-                'password' => $this->passwordRule(true),
+                'password' => $this->pinRule(true),
                 'password_confirmation' => 'required|string|max:255',
             ]);
             if ($data['password'] !== $data['password_confirmation']) {

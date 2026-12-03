@@ -39,11 +39,11 @@
             const rate = rateOf(p);
             return `<div class="rs-row${pcs ? ' is-on' : ''}" data-pid="${p.id}">
                 <span class="rs-p"><span class="rs-img" style="background:${esc(p.tint || '#f1f5f9')}">${p.image ? `<img src="${esc(p.image)}" alt="">` : esc(p.code || '')}</span>
-                    <span><b>${esc(p.name)}</b><small class="${left < p.qty_per_unit ? 'is-low' : ''}">${esc(p.company)}${box ? ` · ১ ${unit} = ${H.bnDigits(p.qty_per_unit)} পিস` : ''} · গুদামে ${H.bnDigits(left)} পিস</small></span></span>
+                    <span><b>${esc(p.name)}</b><small class="${left < p.qty_per_unit ? 'is-low' : ''}">${esc(p.company)}${box ? ` · 1 ${unit} = ${H.bnDigits(p.qty_per_unit)} পিস` : ''} · গুদামে ${H.bnDigits(left)} পিস</small></span></span>
                 <span class="rs-step">${box ? `<button type="button" data-step="c" data-d="-1" ${q.c ? '' : 'disabled'} aria-label="কমান">−</button><b>${H.bnDigits(q.c)}</b><button type="button" data-step="c" data-d="1" ${left >= p.qty_per_unit ? '' : 'disabled'} aria-label="বাড়ান">+</button>` : '<b>—</b>'}</span>
                 <span class="rs-step"><button type="button" data-step="p" data-d="-1" ${q.p ? '' : 'disabled'} aria-label="কমান">−</button><b>${H.bnDigits(q.p)}</b><button type="button" data-step="p" data-d="1" ${left > 0 ? '' : 'disabled'} aria-label="বাড়ান">+</button></span>
                 <span><input class="rs-rate${Math.abs(rate - p.rate) > 0.0001 ? ' is-changed' : ''}" type="number" min="0" step="0.01" value="${rate}" data-rate aria-label="দাম/পিস"></span>
-                <b class="rs-tot${pcs ? '' : ' is-zero'}">${pcs ? tk(pcs * rate) : '৳০'}</b>
+                <b class="rs-tot${pcs ? '' : ' is-zero'}">${pcs ? tk(pcs * rate) : '৳0'}</b>
             </div>`;
         }
 
@@ -66,7 +66,7 @@
             d.classList.toggle('is-due', due > 0);
             d.classList.toggle('is-ok', t > 0 && due <= 0);
             $('[data-due-l]').textContent = due > 0 ? 'বাকি থাকবে' : 'বাকি';
-            $('[data-due]').textContent = due > 0 ? tk(due) : (t > 0 ? 'পুরো জমা ✓' : '৳০');
+            $('[data-due]').textContent = due > 0 ? tk(due) : (t > 0 ? 'পুরো জমা ✓' : '৳0');
             const btn = $('[data-sell-btn]');
             const homeDue = st.cust?.type === 'home' && due > 0;
             btn.disabled = st.done || !st.cust || t <= 0 || st.paid > t || homeDue;
@@ -109,7 +109,7 @@
                 e.target.classList.toggle('is-changed', Math.abs(st.rate[pid] - byId[pid].rate) > 0.0001);
                 const pcs = pcsOf(byId[pid]);
                 const tot = e.target.closest('[data-pid]').querySelector('.rs-tot');
-                tot.textContent = pcs ? tk(pcs * st.rate[pid]) : '৳০';
+                tot.textContent = pcs ? tk(pcs * st.rate[pid]) : '৳0';
                 bar();
             } else if (e.target.matches('[data-paid]')) {
                 const v = parseFloat(e.target.value);

@@ -36,6 +36,20 @@ final class AuthController extends Controller
         });
     }
 
+    /** Login step 1: the name and role behind a phone, so the PIN screen can greet the person. */
+    public function lookup(Request $request): Response
+    {
+        return $this->action(function () use ($request): array {
+            $data = $this->check($request, ['phone' => 'required|string|max:30']);
+            $u = PanelAuth::lookup((string) $data['phone']);
+            if ($u === null) {
+                throw new HttpError('এই নম্বরে কোনো অ্যাকাউন্ট নেই।', 404);
+            }
+
+            return ['name' => $u['name'], 'role' => $u['role']];
+        });
+    }
+
     public function me(): Response
     {
         return $this->action(fn(): array => ['role' => ApiAuthMiddleware::user()['role'], 'profile' => self::profile(ApiAuthMiddleware::user())]);
@@ -67,7 +81,7 @@ final class AuthController extends Controller
             }
             $data = $this->check($request, [
                 'current_password' => 'required|string|max:255',
-                'password' => $this->passwordRule(true),
+                'password' => $this->pinRule(true),
                 'password_confirmation' => 'required|string|max:255',
             ]);
             if ($data['password'] !== $data['password_confirmation']) {

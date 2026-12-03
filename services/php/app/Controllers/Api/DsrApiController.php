@@ -95,7 +95,8 @@ final class DsrApiController extends DsrController
         return $this->action(function (): array {
             $trip = $this->viewTrip();
 
-            return ['trip' => $trip, 'selectedDate' => $this->viewDate($trip), 'settlement' => $trip ? TripSettlement::compute($trip['id']) : null];
+            return ['trip' => $trip, 'selectedDate' => $this->viewDate($trip), 'settlement' => $trip ? TripSettlement::compute($trip['id']) : null,
+                'blocked' => $trip ? \App\Models\DueRequest::blocker((int) $trip['id']) : null];
         });
     }
 

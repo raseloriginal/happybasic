@@ -94,6 +94,9 @@ $router->group(['prefix' => 'partner', 'middleware' => [CsrfMiddleware::class]],
         $router->post('/dues/settings', [DueController::class, 'settings']);
         $router->post('/dues/limits/{retailer:\d+}', [DueController::class, 'shopLimit']);
         $router->post('/dues/shops/{retailer:\d+}/collect', [DueController::class, 'collectShop']);
+        $router->get('/due-requests', [DueController::class, 'requests']);
+        $router->post('/due-requests/{id:\d+}/approve', [DueController::class, 'approveRequest']);
+        $router->post('/due-requests/{id:\d+}/reject', [DueController::class, 'rejectRequest']);
         $router->post('/dues/{id:\d+}/approve', [DueController::class, 'approve']);
         $router->post('/dues/{id:\d+}/collect', [DueController::class, 'collect']);
         $router->post('/dues/{id:\d+}/return', [DueController::class, 'takeBack']);

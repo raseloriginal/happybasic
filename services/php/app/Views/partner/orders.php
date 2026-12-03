@@ -7,7 +7,6 @@
      data-orders="<?= e(json_encode($orders, JSON_UNESCAPED_UNICODE)) ?>"
      data-trips-url="<?= e(url('/partner/trips')) ?>"
      data-leaflet-css="<?= e(asset('vendor/leaflet/leaflet.css')) ?>" data-leaflet-js="<?= e(asset('vendor/leaflet/leaflet.js')) ?>" data-tiles-js="<?= e(asset('shared/js/map-tiles.js')) ?>">
-    <section class="mm-kpis" id="mmKpis"></section>
 
     <div class="mm-filters">
         <form method="GET" action="<?= e(url('/partner/orders')) ?>" data-spa-get class="mm-dates">

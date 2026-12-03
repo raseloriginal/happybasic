@@ -20,6 +20,7 @@ use Core\Router;
 $router->group(['prefix' => 'dsr', 'middleware' => [CsrfMiddleware::class]], static function (Router $router): void {
     $router->get('/login', [PanelAuthController::class, 'showDsr'])->name('dsr.login');
     $router->post('/login', [PanelAuthController::class, 'dsrLogin']);
+    $router->post('/login/lookup', [PanelAuthController::class, 'dsrLookup']);
     $router->post('/logout', [PanelAuthController::class, 'dsrLogout'])->name('dsr.logout');
 
     $router->group(['middleware' => [DsrAuthMiddleware::class, IdempotencyMiddleware::class]], static function (Router $router): void {
@@ -32,6 +33,8 @@ $router->group(['prefix' => 'dsr', 'middleware' => [CsrfMiddleware::class]], sta
         $router->get('/retailers', [DeliveryController::class, 'retailers']);
         $router->post('/stops/{retailer:\d+}', [DeliveryController::class, 'saveStop']);
         $router->post('/stops/{retailer:\d+}/reset', [DeliveryController::class, 'resetStop']);
+        $router->post('/stops/{retailer:\d+}/returned', [DeliveryController::class, 'returned']);
+        $router->post('/stops/{retailer:\d+}/due-request', [DeliveryController::class, 'askDue']);
         $router->post('/damages', [DeliveryController::class, 'saveDamages']);
         $router->post('/ready-sales', [DeliveryController::class, 'readySale']);
         $router->delete('/ready-sales/{id:\d+}', [DeliveryController::class, 'deleteReadySale']);

@@ -38,7 +38,7 @@ $fields = [
                     </label>
                     <span class="st-logo-t">
                         <b>ব্যবসার লোগো</b>
-                        <small>মেমো, ইনভয়েস আর লেজার প্রিন্টে এই লোগো আর নাম যাবে · JPG/PNG, ৩ MB পর্যন্ত</small>
+                        <small>মেমো, ইনভয়েস আর লেজার প্রিন্টে এই লোগো আর নাম যাবে · JPG/PNG, 3 MB পর্যন্ত</small>
                         <?php if (!empty($p['logo_path'])): ?><button type="button" class="st-link" data-remove-logo>লোগো সরান</button><?php endif; ?>
                     </span>
                 </div>

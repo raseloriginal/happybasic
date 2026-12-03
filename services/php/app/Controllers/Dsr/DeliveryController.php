@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Controllers\Dsr;
 
 use App\Models\DsrDelivery;
+use App\Models\DueRequest;
 use App\Support\HttpError;
 use Core\Request;
 use Core\Response;
@@ -111,8 +112,50 @@ final class DeliveryController extends DsrController
                 \App\Services\Push::publish(array_map(static fn(int $u): string => "user:{$u}", \App\Services\Push::srUsersOfStop($trip['id'], $retailer)), 'refresh');
             }
 
-            return ['message' => 'ডেলিভারি সংরক্ষিত হয়েছে।'] + $this->stateData();
+            $req = DueRequest::$fresh;
+            if ($req !== null) {
+                $this->notifyPartner($req, $retailer);
+            }
+
+            return ['message' => $req !== null
+                ? 'ডেলিভারি সংরক্ষিত হয়েছে। বাকি ' . \App\Support\Bn::money((float) $req['due']) . ' পার্টনারের অনুমোদনে গেছে।'
+                : 'ডেলিভারি সংরক্ষিত হয়েছে।'] + $this->stateData();
         });
+    }
+
+    /** DSR asks the partner to allow the due left at this shop. */
+    public function askDue(int $retailer): Response
+    {
+        return $this->action(function () use ($retailer): array {
+            $req = DueRequest::ask($this->dsr(), $retailer);
+            $this->notifyPartner($req, $retailer);
+            $this->log('Updated', "DSR asked due approval for retailer #{$retailer}");
+
+            return ['message' => 'বাকি ' . \App\Support\Bn::money((float) $req['due']) . '-এর অনুমোদন চেয়ে পার্টনারকে পাঠানো হয়েছে।'] + $this->stateData();
+        });
+    }
+
+    /** DSR brought the goods of a refused due back from the shop. */
+    public function returned(int $retailer): Response
+    {
+        return $this->action(function () use ($retailer): array {
+            DueRequest::markReturned($this->dsr(), $retailer);
+            $this->log('Updated', "DSR brought goods back from retailer #{$retailer} (due refused)");
+            \App\Services\Push::publish(['partner:' . $this->dsr()['partner_id']], 'due_request', []);
+
+            return ['message' => 'মাল ফেরত নেওয়া হয়েছে।'] + $this->stateData();
+        });
+    }
+
+    private function notifyPartner(array $req, int $retailer): void
+    {
+        $dsr = $this->dsr();
+        $db = \Core\Database::getInstance();
+        $shop = $db->fetch('SELECT name FROM retailers WHERE id = ?', [$retailer])['name'] ?? 'দোকান';
+        $partner = $db->fetch('SELECT user_id FROM partners WHERE id = ?', [$dsr['partner_id']]);
+        $body = "{$shop} · বাকি " . \App\Support\Bn::money((float) $req['due']) . " · DSR {$dsr['name']}";
+        \App\Services\Push::toUsers([(int) ($partner['user_id'] ?? 0)], 'বাকির অনুমোদন চাই', $body, ['type' => 'due_request', 'id' => (int) $req['id']]);
+        \App\Services\Push::publish(['partner:' . $dsr['partner_id']], 'due_request', ['id' => (int) $req['id'], 'title' => 'বাকির অনুমোদন চাই', 'body' => $body]);
     }
 
     public function resetStop(int $retailer): Response

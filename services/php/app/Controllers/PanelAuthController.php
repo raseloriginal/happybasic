@@ -18,7 +18,7 @@ final class PanelAuthController extends Controller
     use JsonActions;
 
     private const PANELS = [
-        'partner' => ['role' => 'partner', 'title' => 'পার্টনার প্যানেল', 'home' => '/partner/dashboard'],
+        'partner' => ['role' => 'partner', 'title' => 'পার্টনার প্যানেল', 'home' => '/partner/orders'],
         'sr' => ['role' => 'sr', 'title' => 'SR অ্যাপ', 'home' => '/sr/order'],
         'dsr' => ['role' => 'dsr', 'title' => 'DSR ডেলিভারি', 'home' => '/dsr/dashboard'],
         'retailer' => ['role' => 'retailer', 'title' => 'দোকান প্যানেল', 'home' => '/retailer'],
@@ -30,7 +30,7 @@ final class PanelAuthController extends Controller
             return $this->redirect('/retailer');
         }
 
-        return $this->view('retailer.login', ['action' => url('/retailer/login'), 'home' => url('/retailer')]);
+        return $this->view('auth.pin-login', ['panelTitle' => self::PANELS['retailer']['title'], 'action' => url('/retailer/login'), 'lookup' => url('/retailer/login/lookup'), 'home' => url('/retailer')]);
     }
 
     public function retailerLogin(Request $request): Response
@@ -88,11 +88,44 @@ final class PanelAuthController extends Controller
         return $this->logout('sr');
     }
 
+    public function srLookup(Request $request): Response
+    {
+        return $this->lookup($request, 'sr');
+    }
+
+    public function dsrLookup(Request $request): Response
+    {
+        return $this->lookup($request, 'dsr');
+    }
+
+    public function retailerLookup(Request $request): Response
+    {
+        return $this->lookup($request, 'retailer');
+    }
+
+    /** PIN login step 1: the name behind a phone for this panel. */
+    private function lookup(Request $request, string $panel): Response
+    {
+        return $this->action(function () use ($request, $panel): array {
+            $data = $this->check($request, ['phone' => 'required|string|max:30']);
+            $u = PanelAuth::lookup((string) $data['phone'], [self::PANELS[$panel]['role']]);
+            if ($u === null) {
+                throw new HttpError('এই নম্বরে কোনো অ্যাকাউন্ট নেই।', 404);
+            }
+
+            return ['name' => $u['name']];
+        });
+    }
+
     private function show(string $panel): Response
     {
         $cfg = self::PANELS[$panel];
         if (PanelAuth::user($panel, $cfg['role']) !== null) {
             return $this->redirect($cfg['home']);
+        }
+
+        if ($panel !== 'partner') {
+            return $this->view('auth.pin-login', ['panelTitle' => $cfg['title'], 'action' => url("/{$panel}/login"), 'lookup' => url("/{$panel}/login/lookup"), 'home' => url($cfg['home'])]);
         }
 
         return $this->view('auth.panel-login', [

@@ -347,8 +347,13 @@ class _DeliveryPageState extends State<DeliveryPage> {
             if (dist != null && pending) (dist < 1000 ? '${bn(dist.round())} মি' : '${bn((dist / 1000).toStringAsFixed(1))} কিমি'),
             tk(pending ? stopBill(s) : stopCash(s)),
           ].join(' · ');
+    final req = s['due_request'] is Map ? Map<String, dynamic>.from(s['due_request'] as Map) : null;
     final (chipText, chipBg, chipFg) = queued
         ? ('সিঙ্ক বাকি', HC.chip, HC.ink2)
+        : req != null && req['status'] == 'pending'
+        ? ('⏳ বাকি অনুমোদন বাকি', const Color(0xFFFFF4E5), const Color(0xFFA35A00))
+        : req != null && req['must_return'] == true
+        ? ('↩ মাল ফেরত আনুন', const Color(0xFFFFE9E6), HC.red)
         : switch (st) {
             'Delivered' => ('✓ দেওয়া', const Color(0xFFE7F6EE), _green),
             'Partial' => ('আংশিক', const Color(0xFFFFF4E5), const Color(0xFFA35A00)),

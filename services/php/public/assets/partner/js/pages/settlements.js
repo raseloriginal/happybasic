@@ -39,6 +39,34 @@
         if (!app) return;
         const list = JSON.parse(app.dataset.settlements || '[]');
         const forms = {};
+
+        // The DSR hands in the trip → open it here at once (realtime event, 20 s poll as fallback)
+        const waiting = list.some((s) => s.trip.status_key === 'dispatched');
+        const rt = typeof EventSource === 'function' ? new EventSource(H.url('/rt/partner'), { withCredentials: true }) : null;
+        const alive = () => document.body.contains(app);
+        rt?.addEventListener('settlement', (e) => {
+            if (!alive()) { rt.close(); return; }
+            let d = {}; try { d = JSON.parse(e.data || '{}'); } catch { /* */ }
+            H.showToast(`🧾 ${d.body || 'DM ভ্যানের হিসাব জমা দিয়েছে'}`);
+            H.reloadPage();
+        });
+        rt?.addEventListener('error', () => { if (rt.readyState === 2) rt.close(); });
+        if (waiting) {
+            const poll = setInterval(async () => {
+                if (!alive()) { clearInterval(poll); rt?.close(); return; }
+                if (document.hidden) return;
+                try {
+                    const html = await (await fetch(window.location.href, { credentials: 'same-origin' })).text();
+                    const m = html.match(/data-settlements="([^"]*)"/);
+                    const box = document.createElement('textarea');
+                    box.innerHTML = m ? m[1] : '[]';
+                    const fresh = JSON.parse(box.value || '[]');
+                    const now = fresh.filter((s) => s.trip.status_key === 'in_review').map((s) => s.trip.id);
+                    const before = list.filter((s) => s.trip.status_key === 'in_review').map((s) => s.trip.id);
+                    if (now.some((id) => !before.includes(id))) { clearInterval(poll); H.showToast('🧾 DM ভ্যানের হিসাব জমা দিয়েছে'); H.reloadPage(); }
+                } catch { /* offline: try again */ }
+            }, 20000);
+        }
         let cur = list.find((s) => s.trip.id === Number(app.dataset.selected))
             || list.find((s) => s.trip.status_key === 'in_review') || list[0] || null;
 
@@ -89,8 +117,16 @@
                 return;
             }
             if (t.status_key !== 'in_review') {
-                el.innerHTML = `<div class="stl-note">${esc(H.bnDigits(t.code))} রাস্তায় · ${H.bnNum(s.counts.stops_done)}/${H.bnNum(s.counts.stops_total)} দোকান
-                    ${t.settlement_status === 'returned' && t.review_note ? `<span class="tone-warn">DM-কে ফেরত পাঠানো হয়েছে: “${esc(t.review_note)}”</span>` : '<span>DM হিসাব জমা দিলে এখানে আসবে</span>'}</div>`;
+                const total = s.counts.stops_total || 0;
+                const done = s.counts.stops_done || 0;
+                const pct = total ? Math.round(done / total * 100) : 0;
+                el.innerHTML = `<div class="stl-wait">
+                    <span class="stl-wait-ic" aria-hidden="true">🚚</span>
+                    <b>${esc(H.bnDigits(t.code))} · ${esc(t.dsr)} এখনো হিসাব জমা দেয়নি</b>
+                    ${t.settlement_status === 'returned' && t.review_note ? `<span class="tone-warn">DM-কে ফেরত পাঠানো হয়েছে: “${esc(t.review_note)}”</span>` : ''}
+                    <span class="stl-wait-bar"><i style="width:${pct}%"></i></span>
+                    <span class="muted">${H.bnNum(done)}/${H.bnNum(total)} দোকান শেষ · সব দোকান শেষ করে DM হিসাব জমা দিলে ফেরত মাল, ড্যামেজ, SR ওভার আর ক্যাশ — সব এখানে নিজে খুলে যাবে</span>
+                </div>`;
                 return;
             }
             el.innerHTML = review(s);
@@ -203,13 +239,13 @@
                     <div class="stl-drawer-head"><span>🧾</span><span><b>খরচ যোগ করুন</b><small>DM ${esc(s.trip.dsr)} · ${esc(H.bnDigits(s.trip.code))}</small></span>
                         <button type="button" data-exp-close aria-label="বন্ধ">✕</button></div>
                     <div class="stl-drawer-body">
-                        <div class="stl-fld"><b>১. কিসের খরচ?</b><div class="stl-cats">${EXP.map(([k, i, n]) => `
+                        <div class="stl-fld"><b>1. কিসের খরচ?</b><div class="stl-cats">${EXP.map(([k, i, n]) => `
                             <button type="button" class="stl-cat ${f.exp.type === k ? 'is-on' : ''}" data-exp-type="${k}" aria-pressed="${f.exp.type === k}"><span>${i}</span><small>${n}</small></button>`).join('')}</div></div>
-                        <label class="stl-fld"><b>২. কত টাকা?</b><input type="number" inputmode="numeric" min="1" class="stl-amt" value="${esc(f.exp.amt)}" placeholder="যেমন 150" data-exp-amt></label>
-                        <label class="stl-fld"><b>৩. কোথায়?</b><input type="text" maxlength="200" class="stl-place" value="${esc(f.exp.place)}" placeholder="যেমন: বাঘা টোল প্লাজা" data-exp-place></label>
+                        <label class="stl-fld"><b>2. কত টাকা?</b><input type="number" inputmode="numeric" min="1" class="stl-amt" value="${esc(f.exp.amt)}" placeholder="যেমন 150" data-exp-amt></label>
+                        <label class="stl-fld"><b>3. কোথায়?</b><input type="text" maxlength="200" class="stl-place" value="${esc(f.exp.place)}" placeholder="যেমন: বাঘা টোল প্লাজা" data-exp-place></label>
                         <button type="button" class="stl-exp-save" data-exp-save ${amt > 0 ? '' : 'disabled'}>${amt > 0 ? `+ যোগ করুন · ${tk(amt)}` : 'টাকার অঙ্ক লিখুন'}</button>
                         <div class="stl-exp-list">
-                            <div class="stl-exp-tot"><b>এই ট্রিপের খরচ</b><b class="num tone-danger">মোট ${tk(s.summary.daily_expenses)}</b></div>
+                            <div class="stl-exp-tot"><b>আজকের খরচ</b><b class="num tone-danger">মোট ${tk(s.summary.daily_expenses)}</b></div>
                             ${s.expenses.map((x) => `
                                 <div class="stl-exp-row"><span class="stl-exp-ic">${EXP_ICON[x.category] || '➕'}</span>
                                     <span class="stl-exp-main"><b>${esc(x.title)}</b><small class="muted">📍 ${esc(x.note || 'জায়গা লেখা হয়নি')}</small></span>

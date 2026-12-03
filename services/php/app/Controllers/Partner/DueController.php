@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Controllers\Partner;
 
 use App\Models\Due;
+use App\Models\DueRequest;
+use App\Support\Bn;
 use Core\Request;
 use Core\Response;
 
@@ -23,6 +25,7 @@ final class DueController extends PartnerController
             'books' => Due::shopBooks($id, $dues),
             'settings' => Due::settings($id),
             'today' => Due::collectedToday($id),
+            'requests' => DueRequest::forPartner($id),
         ]);
     }
 
@@ -70,6 +73,44 @@ final class DueController extends PartnerController
             Due::saveShopLimit($this->partnerId(), $retailer, $v === null || $v === '' ? null : (float) $v);
             return ['message' => 'দোকানের সীমা সংরক্ষিত হয়েছে।'];
         });
+    }
+
+    /** GET /partner/due-requests — for the bell and the dues page. */
+    public function requests(): Response
+    {
+        return $this->action(fn(): array => ['count' => DueRequest::pendingCount($this->partnerId())]
+            + (isset($_GET['count']) ? [] : ['requests' => DueRequest::forPartner($this->partnerId())]));
+    }
+
+    public function approveRequest(int $id): Response
+    {
+        return $this->action(function () use ($id): array {
+            $q = DueRequest::approve($this->partnerId(), $id, (int) $this->partner()['user_id']);
+            $this->tellDsr($q, 'বাকি অনুমোদন হয়েছে', 'বাকি ' . Bn::money((float) $q['due']) . ' রাখা যাবে।');
+            $this->log('Approved', 'Due', "Due request #{$id} approved (৳{$q['due']})");
+
+            return ['message' => 'বাকি অনুমোদন হয়েছে। DSR-কে জানানো হয়েছে।'];
+        });
+    }
+
+    public function rejectRequest(Request $request, int $id): Response
+    {
+        return $this->action(function () use ($request, $id): array {
+            $note = trim((string) $request->input('note', ''));
+            $q = DueRequest::reject($this->partnerId(), $id, (int) $this->partner()['user_id'], mb_substr($note, 0, 200));
+            $back = (float) $q['paid'] > 0.004 ? ' দোকানকে ' . Bn::money((float) $q['paid']) . ' ফেরত দিন।' : '';
+            $this->tellDsr($q, 'বাকি দেওয়া যাবে না — মাল ফেরত আনুন', 'দোকান থেকে সব মাল ভ্যানে ফেরত আনুন।' . $back . ($note !== '' ? " কারণ: {$note}" : ''));
+            $this->log('Updated', 'Due', "Due request #{$id} refused, delivery cancelled");
+
+            return ['message' => 'বাকি বাতিল হয়েছে। অর্ডার বাতিল করা হয়েছে, DSR-কে মাল ফেরত আনতে বলা হয়েছে।'];
+        });
+    }
+
+    private function tellDsr(array $q, string $title, string $body): void
+    {
+        $shop = \Core\Database::getInstance()->fetch('SELECT name FROM retailers WHERE id = ?', [$q['retailer_id']])['name'] ?? '';
+        \App\Services\Push::toUsers(\App\Services\Push::tripDsrUser((int) $q['trip_id']), $title, "{$shop}: {$body}", ['type' => 'due_request', 'retailer' => (int) $q['retailer_id']]);
+        \App\Services\Push::publish(['partner:' . $this->partnerId()], 'due_request', []);
     }
 
     private function run(string $action, string $what, string $message, callable $task): Response

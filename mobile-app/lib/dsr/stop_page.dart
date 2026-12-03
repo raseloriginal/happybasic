@@ -156,8 +156,9 @@ class _StopPageState extends State<StopPage> {
     final r = await busy(context, () => OfflineQueue.write('POST', '/dsr/stops/${_s['id']}', body: body, label: '${_s['retailer_name']}-এর ডেলিভারি'));
     if (r == null || !mounted) return;
     HapticFeedback.heavyImpact();
+    final newDue = (_shouldPay - (paid < _shouldPay ? paid : _shouldPay)).clamp(0, double.infinity).toDouble();
     await Navigator.of(context).push(MaterialPageRoute(builder: (_) => _DeliveredPage(
-          stop: _s, orders: _orders, paid: paid, queued: r.queued,
+          stop: _s, orders: _orders, paid: paid, queued: r.queued, due: _orders.every((o) => o.cancelled) ? 0 : newDue,
           invoice: () => _invoice(paid),
         )));
     if (mounted) Navigator.pop(context, true);
@@ -167,6 +168,29 @@ class _StopPageState extends State<StopPage> {
     if (!await confirm(context, 'ডেলিভারি পূর্বাবস্থায় নেবেন?', body: 'দোকানটি আবার "বাকি আছে" তালিকায় যাবে।', yes: 'হ্যাঁ', danger: true)) return;
     if (!mounted) return;
     final r = await busy(context, () => ApiClient.send('POST', '/dsr/stops/${_s['id']}/reset', opId: ApiClient.newOpId()));
+    if (r != null && mounted) {
+      toast(context, (r['message'] ?? 'হয়েছে।').toString());
+      Navigator.pop(context, true);
+    }
+  }
+
+  /// Partner's answer to the due asked at this shop (null = no due asked).
+  Map<String, dynamic>? get _req => _s['due_request'] is Map ? _m(_s['due_request']) : null;
+
+  /// The shop has due: ask the partner to allow it.
+  Future<void> _ask() async {
+    final r = await busy(context, () => ApiClient.send('POST', '/dsr/stops/${_s['id']}/due-request', opId: ApiClient.newOpId()));
+    if (r != null && mounted) {
+      toast(context, (r['message'] ?? 'অনুরোধ পাঠানো হয়েছে।').toString());
+      Navigator.pop(context, true);
+    }
+  }
+
+  /// Partner refused the due: the DSR confirms the goods are back in the van.
+  Future<void> _returned() async {
+    if (!await confirm(context, 'সব মাল ভ্যানে ফেরত এনেছেন?', body: 'দোকান থেকে এই অর্ডারের সব মাল ফেরত এনে, দোকানের দেওয়া টাকা ফেরত দিয়ে তারপর চাপুন।', yes: 'হ্যাঁ, এনেছি')) return;
+    if (!mounted) return;
+    final r = await busy(context, () => ApiClient.send('POST', '/dsr/stops/${_s['id']}/returned', opId: ApiClient.newOpId()));
     if (r != null && mounted) {
       toast(context, (r['message'] ?? 'হয়েছে।').toString());
       Navigator.pop(context, true);
@@ -291,6 +315,14 @@ class _StopPageState extends State<StopPage> {
               Padding(
                 padding: const EdgeInsets.only(top: 12),
                 child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  if (_req != null) ...[
+                    dueRequestBox('${_req!['status']}', num0(_req!['due']), paid: num0(_req!['paid']), returned: _req!['returned'] == true,
+                        note: _req!['note']?.toString(), onReturned: _req!['must_return'] == true && widget.editable ? _returned : null),
+                    gap12,
+                  ] else if (!_pending && num0(_s['due_amount']) > 0.009) ...[
+                    dueRequestBox('none', num0(_s['due_amount']), onAsk: _can ? _ask : null),
+                    gap12,
+                  ],
                   if (_oldDue > 0) ...[
                     Container(
                       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
@@ -560,7 +592,14 @@ class _PaySheetState extends State<_PaySheet> {
         const SizedBox(height: 6),
         HKv('নতুন বাকি', tk(newDue), valueColor: newDue > 0.009 ? HC.red : HC.ink),
       ])),
-      if (newDue > 0.009) Padding(padding: const EdgeInsets.only(top: 8), child: Text('বাকি ${tk(newDue)} দোকানের হিসাবে যোগ হবে।', style: hs(12, color: HC.muted))),
+      if (newDue > 0.009)
+        Container(
+          margin: const EdgeInsets.only(top: 10),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+          decoration: BoxDecoration(color: const Color(0xFFFFF4E5), borderRadius: BorderRadius.circular(14)),
+          child: Text('বাকি ${tk(newDue)} থাকবে। সেভের পর "বাকির অনুমোদন চান" চাপুন — পার্টনার না দিলে সব মাল ফেরত আনতে হবে।',
+              style: hs(12.5, w: w6, color: const Color(0xFFA35A00))),
+        ),
       gap16,
       Row(children: [
         Expanded(flex: 10, child: HBtn('বাতিল', kind: HBtnKind.line, onTap: () => Navigator.pop(context))),
@@ -573,10 +612,10 @@ class _PaySheetState extends State<_PaySheet> {
 
 /// DM4 — delivered: what was handed over, cash received, a short undo window.
 class _DeliveredPage extends StatefulWidget {
-  const _DeliveredPage({required this.stop, required this.orders, required this.paid, required this.queued, required this.invoice});
+  const _DeliveredPage({required this.stop, required this.orders, required this.paid, required this.queued, required this.invoice, this.due = 0});
   final Map<String, dynamic> stop;
   final List<_Order> orders;
-  final double paid;
+  final double paid, due;
   final bool queued;
   final VoidCallback invoice;
   @override
@@ -604,6 +643,16 @@ class _DeliveredPageState extends State<_DeliveredPage> {
   void dispose() {
     _t?.cancel();
     super.dispose();
+  }
+
+  bool _asked = false;
+
+  Future<void> _ask() async {
+    final r = await busy(context, () => ApiClient.send('POST', '/dsr/stops/${widget.stop['id']}/due-request', opId: ApiClient.newOpId()));
+    if (r != null && mounted) {
+      toast(context, (r['message'] ?? 'অনুরোধ পাঠানো হয়েছে।').toString());
+      setState(() => _asked = true);
+    }
   }
 
   Future<void> _undo() async {
@@ -678,6 +727,10 @@ class _DeliveredPageState extends State<_DeliveredPage> {
                   ),
                 ]),
               ),
+              if (widget.due > 0.009) ...[
+                gap12,
+                dueRequestBox(_asked ? 'pending' : 'none', widget.due, onAsk: widget.queued || _asked ? null : _ask),
+              ],
               if (!widget.queued && _left > 0) ...[
                 gap12,
                 HCard(
@@ -968,4 +1021,46 @@ class _Bars extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _Bars old) => old.code != code;
+}
+
+/// The partner's answer to a due left at a shop: waiting / approved / refused (bring the goods back).
+Widget dueRequestBox(String status, double due, {double paid = 0, bool returned = false, String? note, VoidCallback? onReturned, VoidCallback? onAsk}) {
+  final (bg, fg, icon, title, body) = switch (status) {
+    'none' => (const Color(0xFFFFF4E5), const Color(0xFFA35A00), '!', 'বাকি ${tk(due)} · অনুমোদন চাওয়া হয়নি',
+        'পার্টনার অনুমোদন দিলে বাকি থাকবে, না দিলে সব মাল ফেরত আনতে হবে। অনুমোদন ছাড়া হিসাব জমা দেওয়া যাবে না।'),
+    'approved' => (const Color(0xFFE7F6EE), const Color(0xFF12805C), '✓', 'বাকি অনুমোদন হয়েছে', 'বাকি ${tk(due)} দোকানের হিসাবে থাকবে।'),
+    'rejected' when returned => (HC.chip, HC.ink2, '↩', 'মাল ফেরত এসেছে', 'বাকি দেওয়া হয়নি, অর্ডার বাতিল।'),
+    'rejected' => (
+        HC.redSoft, HC.red, '!', 'বাকি দেওয়া যাবে না — মাল ফেরত আনুন',
+        'পার্টনার অনুমোদন দেননি। দোকান থেকে সব মাল ভ্যানে ফেরত আনুন${paid > 0.009 ? ', দোকানকে ${tk(paid)} ফেরত দিন' : ''}।${note != null && note.isNotEmpty ? '\nকারণ: $note' : ''}'
+      ),
+    _ => (const Color(0xFFFFF4E5), const Color(0xFFA35A00), '⏳', 'বাকি ${tk(due)} · পার্টনারের অনুমোদনের অপেক্ষায়', 'অনুমোদন না দিলে দোকান থেকে মাল ফেরত আনতে হবে। উত্তর এলে নোটিফিকেশন পাবেন।'),
+  };
+  return Container(
+    padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+    decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(18), border: Border.all(color: fg.withValues(alpha: .35))),
+    child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Container(
+          width: 30, height: 30, alignment: Alignment.center,
+          decoration: BoxDecoration(color: fg, shape: BoxShape.circle),
+          child: Text(icon, style: hs(14, w: w8, color: Colors.white, h: 1)),
+        ),
+        const SizedBox(width: 10),
+        Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(title, style: hs(14, w: w7, color: fg, num: true)),
+          const SizedBox(height: 2),
+          Text(body, style: hs(12.5, color: HC.ink2, num: true)),
+        ])),
+      ]),
+      if (onAsk != null) ...[
+        const SizedBox(height: 10),
+        HBtn('বাকির অনুমোদন চান', kind: HBtnKind.blue, height: 46, onTap: onAsk),
+      ],
+      if (onReturned != null) ...[
+        const SizedBox(height: 10),
+        HBtn('✓ মাল ফেরত এনেছি', kind: HBtnKind.danger, height: 46, onTap: onReturned),
+      ],
+    ]),
+  );
 }

@@ -357,7 +357,11 @@ final class DayClosing
                         COUNT(DISTINCT o.id) AS orders,
                         COALESCE(SUM(o.delivered_base_total), 0) AS sales_base,
                         COALESCE(SUM(o.delivered_sr_total), 0) AS sales_sr,
-                        COALESCE(SUM(o.delivery_oc), 0) AS net_oc
+                        COALESCE(SUM(o.delivery_oc), 0) AS net_oc,
+                        COALESCE((SELECT SUM(GREATEST(oi.delivery_oc, 0)) FROM order_items oi JOIN orders o2 ON o2.id = oi.order_id
+                                  WHERE o2.trip_id IN ({$idList}) AND o2.sr_id = s.id AND o2.status <> 'cancelled'), 0) AS over_oc,
+                        COALESCE((SELECT SUM(LEAST(oi.delivery_oc, 0)) FROM order_items oi JOIN orders o2 ON o2.id = oi.order_id
+                                  WHERE o2.trip_id IN ({$idList}) AND o2.sr_id = s.id AND o2.status <> 'cancelled'), 0) AS comm_oc
                  FROM orders o
                  JOIN salesmen s ON s.id = o.sr_id
                  JOIN companies c ON c.id = s.company_id
@@ -373,6 +377,8 @@ final class DayClosing
                     'sales_base' => round((float) $r['sales_base'], 2),
                     'sales_sr' => round((float) $r['sales_sr'], 2),
                     'net_oc' => round((float) $r['net_oc'], 2),
+                    'over' => round((float) $r['over_oc'], 2),
+                    'commission' => round(abs((float) $r['comm_oc']), 2),
                 ];
             }
         }

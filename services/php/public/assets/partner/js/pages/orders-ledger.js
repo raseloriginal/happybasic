@@ -43,7 +43,9 @@
             const wait = orders.filter((o) => stage(o) === 'wait');
             const done = orders.filter((o) => stage(o) === 'done');
             const k = (l, v, s, t) => `<article class="mm-kpi ${t ? `tone-box-${t}` : ''}"><span>${l}</span><b>${v}</b><small>${s}</small></article>`;
-            document.getElementById('mmKpis').innerHTML = k('মেমো', `${H.bnNum(live.length)}টি`, tk(sum(live)))
+            const box = document.getElementById('mmKpis');
+            if (!box) return;
+            box.innerHTML = k('মেমো', `${H.bnNum(live.length)}টি`, tk(sum(live)))
                 + k('অপেক্ষমান', `${H.bnNum(wait.length)}টি`, `${tk(sum(wait))} · মার্কেটে পাঠানো বাকি`, 'warn')
                 + k('ডেলিভারি হয়েছে', `${H.bnNum(done.length)}টি`, tk(sum(done)), 'ok')
                 + k('SR ওভার/কমিশন (O/C)', sg(ocSum(orders)), 'বেজ দরের তুলনায়');

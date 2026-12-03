@@ -125,7 +125,19 @@ final class Bn
 
     public static function digits(string|int|float $value): string
     {
+        if (self::english()) {
+            return (string) $value;
+        }
+
         return str_replace(self::EN, self::BN, (string) $value);
+    }
+
+    /** The partner panel shows every number in English digits. */
+    private static function english(): bool
+    {
+        static $on = null;
+
+        return $on ??= (bool) preg_match('#/partner(/|\?|$)#', (string) ($_SERVER['REQUEST_URI'] ?? ''));
     }
 
     public static function num(int|float $value, int $decimals = 0): string

@@ -103,10 +103,15 @@ final class PanelAuth
         } elseif ($user['role'] === 'retailer') {
             $password = \App\Models\Retailer::phoneKey($password);
         }
+        if ($user !== null && $user['role'] === 'retailer' && preg_match('/^\d{4}$/', $password) === 1) {
+            // a shop's PIN is the last 4 digits of its phone
+            $key = \App\Models\Retailer::phoneKey((string) $user['phone']);
+            $password = substr($key, -4) === $password ? $key : '';
+        }
 
         if ($user === null || !password_verify($password, (string) $user['password'])) {
             ActivityLog::record('Failed', 'Auth', 'Failed app sign-in for ' . mb_substr($phoneInput, 0, 40), $user !== null ? (int) $user['id'] : null);
-            throw new HttpError('ফোন নম্বর বা পাসওয়ার্ড ভুল।', 422);
+            throw new HttpError('ভুল পিন · আবার চেষ্টা করুন', 422);
         }
         if ($user['status'] !== 'active') {
             throw new HttpError('এই অ্যাকাউন্টটি সচল নয়। অ্যাডমিনের সাথে যোগাযোগ করুন।', 403);
@@ -139,6 +144,34 @@ final class PanelAuth
         return null;
     }
 
+    /**
+     * Login step 1 (app and PWA): whose phone is this? Returns the name + role, or null.
+     *
+     * @param list<string> $roles
+     * @return array{name: string, role: string}|null
+     */
+    public static function lookup(string $phoneInput, array $roles = ['sr', 'dsr', 'retailer']): ?array
+    {
+        $db = Database::getInstance();
+        $phone = Phone::normalize($phoneInput);
+        $u = null;
+        if ($phone !== null) {
+            $in = "'" . implode("','", array_map('addslashes', $roles)) . "'";
+            $u = $db->fetch("SELECT name, role, phone FROM users WHERE phone = ? AND role IN ({$in}) AND status = 'active' AND deleted_at IS NULL LIMIT 1", [$phone]);
+        }
+        if ($u === null && in_array('retailer', $roles, true) && ($shop = \App\Models\Retailer::loginPhone($phoneInput)) !== null) {
+            $r = $db->fetch("SELECT name, phone FROM retailers WHERE phone = ? AND status = 'active' LIMIT 1", [$shop]);
+
+            return $r === null ? null : ['name' => (string) $r['name'], 'role' => 'retailer'];
+        }
+        if ($u !== null && $u['role'] === 'retailer') {
+            $shop = $db->fetch("SELECT name FROM retailers WHERE phone = ? AND status = 'active' LIMIT 1", [$u['phone']]);
+            $u['name'] = $shop['name'] ?? $u['name'];
+        }
+
+        return $u === null ? null : ['name' => (string) $u['name'], 'role' => (string) $u['role']];
+    }
+
     /** @return array<string, mixed> the user row after checking the phone + password of a role */
     private static function verify(Request $request, string $panel, string $role, string $phoneInput, string $password): array
     {
@@ -155,6 +188,10 @@ final class PanelAuth
             $password = \App\Models\Retailer::phoneKey($password);
             if ($phone !== null) {
                 \App\Models\Retailer::ensureAccount($phone);
+                if (preg_match('/^\d{4}$/', $password) === 1) {
+                    $key = \App\Models\Retailer::phoneKey($phone);
+                    $password = substr($key, -4) === $password ? $key : '';
+                }
             }
         }
         $user = $phone === null ? null : Database::getInstance()->fetch(
@@ -164,7 +201,7 @@ final class PanelAuth
 
         if ($user === null || !password_verify($password, (string) $user['password'])) {
             ActivityLog::record('Failed', 'Auth', "Failed {$panel} sign-in for " . mb_substr($phoneInput, 0, 40), $user !== null ? (int) $user['id'] : null);
-            throw new HttpError('Invalid phone number or password.', 422);
+            throw new HttpError(in_array($role, ['sr', 'dsr', 'retailer'], true) ? 'ভুল পিন · আবার চেষ্টা করুন' : 'Invalid phone number or password.', 422);
         }
         if ($user['status'] !== 'active') {
             throw new HttpError('This account is not active. Please contact your administrator.', 403);

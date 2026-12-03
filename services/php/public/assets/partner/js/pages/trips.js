@@ -6,7 +6,7 @@
     const color = (s) => PALETTE[[...String(s || '')].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7) % PALETTE.length];
     const initial = (s) => esc([...String(s || '?').trim()][0] || '?');
 
-    /** "৫ কার্টন" / "৫ কার্টন ৩ পিস" / "১২ পিস" for a product's pieces. */
+    /** "5 কার্টন" / "5 কার্টন 3 পিস" / "12 পিস" for a product's pieces. */
     function qty(pcs, it) {
         const q = Math.max(1, Number(it.qty_per_unit || 1));
         if (q === 1) return `${H.bnNum(pcs)} পিস`;
@@ -43,8 +43,6 @@
             const st = trips.map(stage);
             const gone = st.filter((s) => s === 'gone').length;
             const cur = st.includes('ready') ? 3 : st.includes('load') ? 2 : 1;
-            document.getElementById('ofdSteps').innerHTML = ['ট্রিপ তৈরি (SR → ডেলিভারিম্যান)', 'ট্রিপে চেপে মাল তুলুন', 'ডিসপ্যাচ করুন']
-                .map((t, i) => `<span class="ofd-step-chip ${i + 1 === cur ? 'is-on' : ''}">${H.bnNum(i + 1)} ${t}</span>`).join('');
             document.getElementById('ofdHelp').textContent = cur === 3 ? 'মাল তোলা শেষ — ট্রিপের সবুজ “ডিসপ্যাচ করুন” চাপুন'
                 : cur === 2 ? 'যে ট্রিপের মাল তুলবেন, তার “মাল তুলুন” চাপুন'
                     : '“+ নতুন ট্রিপ” চেপে SR-দের ডেলিভারিম্যানের সাথে জুড়ুন';
@@ -63,9 +61,8 @@
                 return `
                 <article class="ofd-card ${s === 'gone' ? 'is-gone' : ''} ${last === t.id && s !== 'gone' ? 'is-last' : ''}" data-trip="${t.id}">
                     <div class="ofd-card-top"><b>${esc(H.bnDigits(t.code))}</b><span class="badge ${lab[1]}">${esc(lab[0])}</span></div>
-                    <div class="ofd-dm"><span class="ofd-av" style="background:${color(t.dsr)}">${initial(t.dsr)}</span><span><b>${esc(t.dsr)}</b><span class="muted small">ডেলিভারিম্যান</span></span></div>
-                    <div class="ofd-srline"><b>SR:</b> ${t.srs.length ? t.srs.map((x) => esc(x.name)).join(', ') : 'SR বাছাই হয়নি'}</div>
-                    <div class="ofd-meta"><span>${H.bnNum(t.retailers)}টি দোকান · ${esc(H.bnDigits(units(t)))} কার্টন</span><b>${H.formatMoney(t.order_value)}</b></div>
+                    <div class="ofd-dm"><span class="ofd-av">${initial(t.dsr)}</span><span><b>🚚 ${esc(t.dsr)}</b><span class="muted small">SR: ${t.srs.length ? t.srs.map((x) => esc(x.name)).join(', ') : 'বাছাই হয়নি'}</span></span></div>
+                    <div class="ofd-meta"><span><small>দোকান</small><b>${H.bnNum(t.retailers)}</b></span><span><small>কার্টন</small><b>${esc(H.bnDigits(units(t)))}</b></span><span class="is-total"><small>মোট</small><b>${H.formatMoney(t.order_value)}</b></span></div>
                     <div class="ofd-actions">
                         ${s === 'load' ? '<button type="button" class="btn btn-secondary" data-edit>বদলান</button>' : ''}
                         <button type="button" class="btn ofd-act is-${s}" data-act ${s === 'gone' ? 'disabled' : ''}>${btn}</button>

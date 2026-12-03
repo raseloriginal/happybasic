@@ -67,7 +67,7 @@ $productsJson = json_encode($list, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS |
                 $avail = max(0, $disp - $deliv);
                 $oc = (float) ($p['delivery_oc'] ?? 0);
                 ?>
-                <div class="van-stock-mobile-card" data-search="<?= e(strtolower(($p['name'] ?? '') . ' ' . ($p['company'] ?? ''))) ?>">
+                <div class="van-stock-mobile-card" data-vs-product="<?= (int) $p['id'] ?>" role="button" tabindex="0" data-search="<?= e(strtolower(($p['name'] ?? '') . ' ' . ($p['company'] ?? ''))) ?>">
                     <div class="vsm-head">
                         <div>
                             <strong><?= e($p['name'] ?? '') ?></strong>
@@ -99,4 +99,19 @@ $productsJson = json_encode($list, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS |
         </div>
     </article>
 </section>
+
+<div class="modal-overlay modal-top modal-center" id="vanProductModal" aria-hidden="true">
+    <div class="modal-panel dialog-card" role="dialog" aria-modal="true" aria-labelledby="vpTitle">
+        <div class="modal-head">
+            <div><h3 id="vpTitle" class="section-title"></h3><span class="muted small" id="vpSub"></span></div>
+            <button type="button" class="icon-btn" data-close-modal="vanProductModal" aria-label="বন্ধ করুন">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18M6 6l12 12"/></svg>
+            </button>
+        </div>
+        <div class="modal-body">
+            <div class="vp-row vp-head"><span>দোকান</span><span>অর্ডার</span><span>পেল</span></div>
+            <div id="vpList"></div>
+        </div>
+    </div>
+</div>
 <?php $this->endSection(); ?>

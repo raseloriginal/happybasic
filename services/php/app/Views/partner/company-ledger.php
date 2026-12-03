@@ -12,7 +12,7 @@ $today = date('Y-m-d');
 $presets = [
     'এই মাস' => [date('Y-m-01'), $today],
     'গত মাস' => [date('Y-m-01', strtotime('first day of last month')), date('Y-m-t', strtotime('last day of last month'))],
-    'শেষ ৩ মাস' => [date('Y-m-d', strtotime('-3 months +1 day')), $today],
+    'শেষ 3 মাস' => [date('Y-m-d', strtotime('-3 months +1 day')), $today],
     'এই বছর' => [date('Y-01-01'), $today],
 ];
 $coName = '';
@@ -141,7 +141,7 @@ foreach ($summary as $c) {
         </div>
 
         <div class="ls-words"><b>কথায়:</b> <?= e(Bn::words((float) $statement['closing'])) ?><?= abs((float) $statement['closing']) > 0.004 ? ((float) $statement['closing'] < 0 ? ' (অগ্রিম)' : ' (দিতে হবে)') : '' ?></div>
-        <p class="ls-foot">মাল নিলাম = কোম্পানিকে দেনা বাড়ে · জমা দিলাম = দেনা কমে। ব্যালেন্সে “অগ্রিম” = আপনি বেশি দিয়েছেন, “দিতে হবে” = কোম্পানি পাবে। এই স্টেটমেন্ট Happy সিস্টেম থেকে তৈরি; গরমিল থাকলে ৭ দিনের মধ্যে জানান।</p>
+        <p class="ls-foot">মাল নিলাম = কোম্পানিকে দেনা বাড়ে · জমা দিলাম = দেনা কমে। ব্যালেন্সে “অগ্রিম” = আপনি বেশি দিয়েছেন, “দিতে হবে” = কোম্পানি পাবে। এই স্টেটমেন্ট Happy সিস্টেম থেকে তৈরি; গরমিল থাকলে 7 দিনের মধ্যে জানান।</p>
 
         <div class="ls-sign"><span>প্রস্তুতকারী</span><span>পার্টনার স্বাক্ষর</span><span>কোম্পানি প্রতিনিধি</span></div>
     </article>

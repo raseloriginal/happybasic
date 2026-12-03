@@ -34,6 +34,7 @@ $router->group(['prefix' => 'api/v1', 'middleware' => [ApiMiddleware::class]], s
     $router->get('/ping', static fn() => \Core\Response::json(['ok' => true, 'time' => time()]));
     $router->get('/app/version', [AppReleaseController::class, 'latest']);
     $router->post('/auth/login', [AuthController::class, 'login']);
+    $router->post('/auth/lookup', [AuthController::class, 'lookup']);
 
     // Any signed-in role
     $router->group(['middleware' => [ApiAuthMiddleware::class]], static function (Router $router): void {
@@ -78,6 +79,8 @@ $router->group(['prefix' => 'api/v1', 'middleware' => [ApiMiddleware::class]], s
         $router->get('/retailers', [DsrDelivery::class, 'retailers']);
         $router->post('/stops/{retailer:\d+}', [DsrDelivery::class, 'saveStop']);
         $router->post('/stops/{retailer:\d+}/reset', [DsrDelivery::class, 'resetStop']);
+        $router->post('/stops/{retailer:\d+}/returned', [DsrDelivery::class, 'returned']);
+        $router->post('/stops/{retailer:\d+}/due-request', [DsrDelivery::class, 'askDue']);
         $router->post('/damages', [DsrDelivery::class, 'saveDamages']);
         $router->post('/ready-sales', [DsrDelivery::class, 'readySale']);
         $router->delete('/ready-sales/{id:\d+}', [DsrDelivery::class, 'deleteReadySale']);
