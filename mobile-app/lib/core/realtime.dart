@@ -116,7 +116,7 @@ class Realtime {
       if (j is Map<String, dynamic>) d = j;
     } catch (_) {}
     if (event == 'notify') {
-      Notifier.show('${d['title'] ?? 'হ্যাপি বাংলাদেশ'}', '${d['body'] ?? ''}', nid: d['nid']?.toString());
+      Notifier.show('${d['title'] ?? 'Happy'}', '${d['body'] ?? ''}', nid: d['nid']?.toString());
     }
     _events.add(event == 'notify' ? 'refresh' : event);
   }

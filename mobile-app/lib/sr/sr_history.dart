@@ -521,7 +521,7 @@ class _SrOrderDetailPageState extends State<SrOrderDetailPage> {
           const SizedBox(height: 14),
           Center(child: CustomPaint(size: const Size(150, 34), painter: _Barcode('${o['code']}'))),
           const SizedBox(height: 6),
-          Text('ধন্যবাদ · Happy Bangladesh', textAlign: TextAlign.center, style: m),
+          Text('ধন্যবাদ · Happy', textAlign: TextAlign.center, style: m),
         ]),
       ),
     );

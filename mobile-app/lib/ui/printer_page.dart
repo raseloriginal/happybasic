@@ -34,7 +34,7 @@ class _PrinterPageState extends State<PrinterPage> {
 
   Future<void> _test() async {
     final err = await PrinterService.print([
-      ReceiptLine('হ্যাপি বাংলাদেশ', style: ReceiptStyle.title, center: true),
+      ReceiptLine('Happy', style: ReceiptStyle.title, center: true),
       ReceiptLine('টেস্ট প্রিন্ট ✓', center: true),
       ReceiptLine.rule(),
       ReceiptLine('পণ্য', right: '৳১,২৩৪'),

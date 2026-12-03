@@ -78,7 +78,7 @@ final class SalesmanController extends AdminController
             'name' => 'required|string|max:120',
             'number' => 'required|string|max:30',
             'company_id' => 'required|integer',
-            'password' => $this->pinRule($creating),
+            'password' => $this->passwordRule($creating),
             'daily_target' => 'nullable|numeric|min:0|max:9999999999',
         ], [
             'partner_id.required' => 'Please select a partner.',

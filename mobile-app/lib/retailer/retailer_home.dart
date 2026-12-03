@@ -63,7 +63,7 @@ class _RetailerHomeState extends State<RetailerHome> {
       final unread = int0(r['unread']);
       if (!_first && unread > _unread && !Realtime.instance.connected) {
         final first = (r['events'] as List).map(_m).firstWhere((e) => e['unread'] == true, orElse: () => {});
-        Notifier.show('Happy Bangladesh', (first['title'] ?? 'নতুন খবর আছে').toString());
+        Notifier.show('Happy', (first['title'] ?? 'নতুন খবর আছে').toString());
       }
       _first = false;
       if (mounted) setState(() => _unread = unread);

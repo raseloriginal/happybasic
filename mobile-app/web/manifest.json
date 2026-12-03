@@ -1,6 +1,6 @@
 {
-    "name": "happy_bangladesh",
-    "short_name": "happy_bangladesh",
+    "name": "Happy",
+    "short_name": "Happy",
     "start_url": ".",
     "display": "standalone",
     "background_color": "#0175C2",

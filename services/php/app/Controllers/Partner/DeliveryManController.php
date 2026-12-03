@@ -82,7 +82,7 @@ final class DeliveryManController extends PartnerController
     public function resetPassword(Request $request, int $id): Response
     {
         return $this->action(function () use ($request, $id): array {
-            $data = $this->check($request, ['password' => $this->pinRule(true)], ['password.regex' => 'পিন ঠিক 4 সংখ্যার হবে।']);
+            $data = $this->check($request, ['password' => $this->passwordRule(true)]);
             $row = DeliveryMan::resetPassword($this->partnerId(), $id, (string) $data['password']);
             $this->log('Updated', 'DSR', "Partner reset password of DSR \"{$row['name']}\"");
             return ['message' => "\"{$row['name']}\"-এর পাসওয়ার্ড রিসেট হয়েছে। নতুন পাসওয়ার্ডটি DSR-কে দিন।"];
@@ -108,7 +108,7 @@ final class DeliveryManController extends PartnerController
             'daily_wage' => 'nullable|numeric',
         ];
         if ($creating) {
-            $rules['password'] = $this->pinRule(true);
+            $rules['password'] = $this->passwordRule(true);
         }
         $data = $this->check($request, $rules);
 

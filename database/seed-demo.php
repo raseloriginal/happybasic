@@ -25,7 +25,6 @@ use App\Models\{CompanyLedger, Company, DayClosing, Dealer, DeliveryMan, DsrMoni
 use Core\Database;
 
 const PASS = 'demo1234';
-const PIN = '1234'; // SR / DSR app PIN
 mt_srand(20261202);
 
 $db = Database::getInstance();
@@ -366,7 +365,7 @@ foreach ($PARTNERS as $pi => $cfg) {
         $viaDealer = $co === $d['company'];
         $sr = Salesman::create(['partner_id' => $pid, 'company_id' => $companyId[$co], 'ownership' => $viaDealer ? 'dealer' : 'owned',
             'dealer_id' => $viaDealer ? (int) $dealer['id'] : null, 'dealer_profit_share' => $viaDealer ? $d['share'] : null,
-            'name' => $name, 'phone' => sprintf('017991%d02%02d', $pi + 1, $si + 1), 'password' => PIN, 'status' => 'active', 'daily_target' => 15000]);
+            'name' => $name, 'phone' => sprintf('017991%d02%02d', $pi + 1, $si + 1), 'password' => PASS, 'status' => 'active', 'daily_target' => 15000]);
         $photo = "uploads/sr/demo-{$cfg['key']}-sr{$si}.png";
         DemoImages::person($public . $photo, pick(['#1F5FD6', '#0B7A40', '#7A3FD1', '#C2325E', '#E59A12']));
         $db->execute('UPDATE salesmen SET photo_path = ?, area = ?, monthly_target = 400000 WHERE id = ?',
@@ -381,7 +380,7 @@ foreach ($PARTNERS as $pi => $cfg) {
 
     $dsrs = [];
     foreach ($cfg['dsrs'] as $di => [$name, $zone, $vehicle]) {
-        $dm = DeliveryMan::create($pid, ['name' => $name, 'phone' => sprintf('017991%d03%02d', $pi + 1, $di + 1), 'password' => PIN,
+        $dm = DeliveryMan::create($pid, ['name' => $name, 'phone' => sprintf('017991%d03%02d', $pi + 1, $di + 1), 'password' => PASS,
             'salary' => 0, 'daily_wage' => 600, 'status' => 'active']);
         $photo = "uploads/dsr/demo-{$cfg['key']}-dm{$di}.png";
         DemoImages::person($public . $photo, pick(['#0B4EA2', '#2E7D32', '#8E24AA', '#C62828']), true);
@@ -858,7 +857,7 @@ unset($w);
 
 // ---------------------------------------------------------------------------------------------------------------
 say('');
-say('Demo ready. Password for every account: ' . PASS . ' (SR / DSR app PIN ' . PIN . ')');
+say('Demo ready. Password for every account: ' . PASS . ' (every app account also opens with PIN 1234)');
 foreach ($PARTNERS as $pi => $cfg) {
     say("  {$cfg['name']}  partner login: {$cfg['phone']}  (/partner/login)");
     foreach ($cfg['srs'] as $si => [$co, $name]) {

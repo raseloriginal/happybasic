@@ -55,8 +55,8 @@
                     <label class="pd-lb">মাসিক বেতন (৳)<input class="pd-in" name="salary" type="number" min="0" value="${esc(String(p.salary ?? 0))}"></label>
                 </div>
                 ${edit ? `<label class="dm-check"><input type="checkbox" name="active" ${p.status_key !== 'inactive' ? 'checked' : ''}> চালু আছে (বন্ধ করলে অ্যাপে লগইন হবে না)</label>
-                    <label class="pd-lb">নতুন পিন (4 সংখ্যা, বদলাতে চাইলে)<input class="pd-in" name="password" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" placeholder="খালি রাখলে আগেরটাই থাকবে"></label>`
-                    : '<label class="pd-lb">পিন * (4 সংখ্যা)<input class="pd-in" name="password" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" required placeholder="যেমন 1234"></label>'}
+                    <label class="pd-lb">নতুন পাসওয়ার্ড (বদলাতে চাইলে)<input class="pd-in" name="password" minlength="6" placeholder="খালি রাখলে আগেরটাই থাকবে"></label>`
+                    : '<label class="pd-lb">পাসওয়ার্ড *<input class="pd-in" name="password" minlength="6" required placeholder="অন্তত 6 অক্ষর"></label>'}
                 <div class="lt-hint">${edit ? 'ফোন বদলালে নতুন নম্বরে অ্যাপে লগইন করতে হবে।' : 'সেভ করলে এই ফোন নম্বর আর পাসওয়ার্ডে ডেলিভারি অ্যাপে লগইন করা যাবে। আজ থেকে হাজিরা গোনা শুরু হবে।'}</div>`,
             `<button type="button" class="bk-sec" data-x>বাতিল</button><button type="submit" class="pd-save" data-save>${edit ? 'সেভ করুন' : 'ডেলিভারি ম্যান যোগ করুন'}</button>`);
         }

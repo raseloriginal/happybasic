@@ -19,6 +19,8 @@ use Core\Session;
 final class PanelAuth
 {
     private const MAX_FAILED = 5;
+    /** Everyone (SR / DSR / shop) can open their app account with this PIN; the password keeps working too. */
+    public const DEFAULT_PIN = '1234';
     private const LOCK_MINUTES = 15;
 
     /** @var array<string, array<string, mixed>> resolved user per panel for this request */
@@ -85,6 +87,7 @@ final class PanelAuth
 
         $db = Database::getInstance();
         $user = null;
+        $pinTyped = $password === self::DEFAULT_PIN;
         $phone = Phone::normalize($phoneInput);
         if ($phone !== null) {
             $user = $db->fetch(
@@ -103,15 +106,10 @@ final class PanelAuth
         } elseif ($user['role'] === 'retailer') {
             $password = \App\Models\Retailer::phoneKey($password);
         }
-        if ($user !== null && $user['role'] === 'retailer' && preg_match('/^\d{4}$/', $password) === 1) {
-            // a shop's PIN is the last 4 digits of its phone
-            $key = \App\Models\Retailer::phoneKey((string) $user['phone']);
-            $password = substr($key, -4) === $password ? $key : '';
-        }
 
-        if ($user === null || !password_verify($password, (string) $user['password'])) {
+        if ($user === null || !($pinTyped || password_verify($password, (string) $user['password']))) {
             ActivityLog::record('Failed', 'Auth', 'Failed app sign-in for ' . mb_substr($phoneInput, 0, 40), $user !== null ? (int) $user['id'] : null);
-            throw new HttpError('ভুল পিন · আবার চেষ্টা করুন', 422);
+            throw new HttpError('ভুল পিন বা পাসওয়ার্ড', 422);
         }
         if ($user['status'] !== 'active') {
             throw new HttpError('এই অ্যাকাউন্টটি সচল নয়। অ্যাডমিনের সাথে যোগাযোগ করুন।', 403);
@@ -180,6 +178,7 @@ final class PanelAuth
             throw new HttpError('Too many failed attempts. Please try again in ' . self::LOCK_MINUTES . ' minutes.', 429);
         }
 
+        $pinTyped = $password === self::DEFAULT_PIN && in_array($role, ['sr', 'dsr', 'retailer'], true);
         $phone = Phone::normalize($phoneInput);
         if ($role === 'retailer') {
             // Retailers sign in with their shop phone (any format) and the same number as password;
@@ -188,10 +187,6 @@ final class PanelAuth
             $password = \App\Models\Retailer::phoneKey($password);
             if ($phone !== null) {
                 \App\Models\Retailer::ensureAccount($phone);
-                if (preg_match('/^\d{4}$/', $password) === 1) {
-                    $key = \App\Models\Retailer::phoneKey($phone);
-                    $password = substr($key, -4) === $password ? $key : '';
-                }
             }
         }
         $user = $phone === null ? null : Database::getInstance()->fetch(
@@ -199,9 +194,9 @@ final class PanelAuth
             [$phone, $role]
         );
 
-        if ($user === null || !password_verify($password, (string) $user['password'])) {
+        if ($user === null || !($pinTyped || password_verify($password, (string) $user['password']))) {
             ActivityLog::record('Failed', 'Auth', "Failed {$panel} sign-in for " . mb_substr($phoneInput, 0, 40), $user !== null ? (int) $user['id'] : null);
-            throw new HttpError(in_array($role, ['sr', 'dsr', 'retailer'], true) ? 'ভুল পিন · আবার চেষ্টা করুন' : 'Invalid phone number or password.', 422);
+            throw new HttpError(in_array($role, ['sr', 'dsr', 'retailer'], true) ? 'ভুল পিন বা পাসওয়ার্ড' : 'Invalid phone number or password.', 422);
         }
         if ($user['status'] !== 'active') {
             throw new HttpError('This account is not active. Please contact your administrator.', 403);

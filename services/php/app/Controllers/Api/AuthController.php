@@ -81,7 +81,7 @@ final class AuthController extends Controller
             }
             $data = $this->check($request, [
                 'current_password' => 'required|string|max:255',
-                'password' => $this->pinRule(true),
+                'password' => $this->passwordRule(true),
                 'password_confirmation' => 'required|string|max:255',
             ]);
             if ($data['password'] !== $data['password_confirmation']) {

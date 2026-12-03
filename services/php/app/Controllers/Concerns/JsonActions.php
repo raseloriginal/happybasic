@@ -69,12 +69,6 @@ trait JsonActions
     }
 
     /** @return list<string> */
-    /** App users (SR / DSR) sign in with a 4-digit PIN, stored as their password. */
-    protected function pinRule(bool $required): array
-    {
-        return [$required ? 'required' : 'nullable', 'string', 'regex:/^\d{4}$/'];
-    }
-
     protected function passwordRule(bool $required): array
     {
         return [$required ? 'required' : 'nullable', 'string', 'min:6', 'max:72'];

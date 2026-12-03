@@ -76,7 +76,7 @@ class Tracker extends ChangeNotifier {
       distanceFilter: _live ? 0 : 20,
       intervalDuration: Duration(seconds: _live ? 1 : 20),
       foregroundNotificationConfig: const ForegroundNotificationConfig(
-        notificationTitle: 'হ্যাপি বাংলাদেশ',
+        notificationTitle: 'Happy',
         notificationText: 'লোকেশন ট্র্যাকিং চালু আছে',
         notificationIcon: AndroidResource(name: 'ic_stat_hb', defType: 'drawable'),
         enableWakeLock: true,

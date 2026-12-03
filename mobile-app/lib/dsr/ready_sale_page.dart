@@ -110,7 +110,7 @@ class _ReadySalePageState extends State<ReadySalePage> {
   }
 
   List<ReceiptLine> _receiptLines(Map<String, dynamic> r) => [
-        ReceiptLine('হ্যাপি বাংলাদেশ', style: ReceiptStyle.title, center: true),
+        ReceiptLine('Happy', style: ReceiptStyle.title, center: true),
         ReceiptLine('রেডি সেল', center: true),
         ReceiptLine.rule(),
         ReceiptLine('${r['retailer']}', style: ReceiptStyle.bold),

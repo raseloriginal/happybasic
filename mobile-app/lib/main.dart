@@ -36,7 +36,7 @@ class HappyApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'হ্যাপি বাংলাদেশ',
+      title: 'Happy',
       debugShowCheckedModeBanner: false,
       theme: buildTheme(role: context.select<AuthState, String?>((a) => a.signedIn ? a.role : null)),
       // Without these delegates Flutter has no Bengali MaterialLocalizations and TextField / dialogs / date pickers crash.

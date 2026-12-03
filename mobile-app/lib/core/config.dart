@@ -4,5 +4,5 @@ class AppConfig {
   static const String defaultBase =
       String.fromEnvironment('API_BASE', defaultValue: 'https://v2.happybangladesh.com');
 
-  static const String appName = 'হ্যাপি বাংলাদেশ';
+  static const String appName = 'Happy';
 }

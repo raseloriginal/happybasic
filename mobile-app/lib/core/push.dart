@@ -11,7 +11,7 @@ final FlutterLocalNotificationsPlugin localNotifications = FlutterLocalNotificat
 
 const AndroidNotificationChannel hbChannel = AndroidNotificationChannel(
   'hb_default',
-  'হ্যাপি বাংলাদেশ',
+  'Happy',
   description: 'অর্ডার, ডেলিভারি ও সেটেলমেন্টের খবর',
   importance: Importance.high,
 );
