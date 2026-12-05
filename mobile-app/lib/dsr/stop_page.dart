@@ -136,6 +136,11 @@ class _StopPageState extends State<StopPage> {
   Future<void> _pay() async {
     final paid = await showHSheet<double>(context, builder: (_) => _PaySheet(name: '${_s['retailer_name']}', bill: _shouldPay, oldDue: _oldDue, initial: _pending ? _shouldPay : num0(_s['paid_amount']) + num0(_s['old_due_collected'])));
     if (paid == null || !mounted) return;
+    await _save(paid);
+  }
+
+  /// Sends the stop to the server (or the offline queue) and shows the result page.
+  Future<void> _save(double paid) async {
     final body = {
       'orders': [
         for (final o in _orders)
@@ -213,6 +218,8 @@ class _StopPageState extends State<StopPage> {
       }
       _cancelReason = picked;
     });
+    // Whole shop cancelled: save right away, nothing to collect
+    await _save(0);
   }
 
   Widget _glass(Widget child, {VoidCallback? onTap, String? label}) => Semantics(
@@ -577,7 +584,7 @@ class _PaySheetState extends State<_PaySheet> {
       if (over) Padding(padding: const EdgeInsets.only(top: 6), child: Text('সর্বোচ্চ ${tk(_cap)} নেওয়া যাবে।', style: hs(12, w: w6, color: HC.red))),
       gap8,
       Row(children: [
-        quick('পুরো বাকি · ৳০', 0),
+        quick('পুরো বাকি · ৳0', 0),
         const SizedBox(width: 8),
         quick('পুরো পেমেন্ট · ${tk(widget.bill)}', widget.bill),
         if (widget.oldDue > 0) ...[const SizedBox(width: 8), quick('আগের বাকিসহ · ${tk(_cap)}', _cap)],

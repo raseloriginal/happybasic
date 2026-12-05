@@ -197,7 +197,7 @@ final class Product
         self::db()->execute(
             'INSERT INTO products (partner_id, company_id, category_id, sku, name, image_path, unit_type, qty_per_unit, dealer_margin, company_price, base_price, mrp, status)
              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-            [$partnerId, $d['company_id'], $d['category_id'], $d['sku'], $d['name'], $d['image_path'], $d['unit_type'], $d['qty_per_unit'], $d['dealer_margin'],
+            [$partnerId, $d['company_id'], $d['category_id'], $d['sku'] ?? null, $d['name'], $d['image_path'], $d['unit_type'], $d['qty_per_unit'], $d['dealer_margin'],
                 $d['buy_price'] ?? 0, $d['sell_price'] ?? 0, $d['mrp'], $d['status']]
         );
 
@@ -230,7 +230,7 @@ final class Product
         self::db()->execute(
             'UPDATE products SET company_id = ?, category_id = ?, sku = ?, name = ?, image_path = COALESCE(?, image_path), unit_type = ?,
                 qty_per_unit = ?, dealer_margin = ?, company_price = ?, mrp = ?, base_price = ?, status = ? WHERE id = ?',
-            [$d['company_id'], $d['category_id'], $d['sku'], $d['name'], $d['image_path'], $d['unit_type'], $d['qty_per_unit'], $d['dealer_margin'], $buy, $d['mrp'], $base, $d['status'], $id]
+            [$d['company_id'], $d['category_id'], array_key_exists('sku', $d) ? $d['sku'] : $current['sku'], $d['name'], $d['image_path'], $d['unit_type'], $d['qty_per_unit'], $d['dealer_margin'], $buy, $d['mrp'], $base, $d['status'], $id]
         );
 
         return self::findOrFail($partnerId, $id);

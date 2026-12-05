@@ -2,6 +2,7 @@
 
 <?php $this->section('topbar_actions'); ?>
 <?php if ($companies !== []): ?>
+<button type="button" class="btn btn-secondary" data-prod-bulk>একসাথে অনেক পণ্য</button>
 <button type="button" class="btn btn-primary" data-prod-new>+ নতুন পণ্য</button>
 <?php endif; ?>
 <?php $this->endSection(); ?>

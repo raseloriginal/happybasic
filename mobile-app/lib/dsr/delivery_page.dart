@@ -184,6 +184,26 @@ class _DeliveryPageState extends State<DeliveryPage> {
     return 12742000 * asin(sqrt(a));
   }
 
+  /// Visiting order: pending shops nearest-first from where I stand (each next = closest to the previous), then finished ones.
+  List<Map<String, dynamic>> _route(List<Map<String, dynamic>> stops) {
+    bool has(Map s) => num0(s['lat']) != 0 || num0(s['lng']) != 0;
+    final left = stops.where((s) => s['status'] == 'Pending' && has(s)).toList();
+    final out = <Map<String, dynamic>>[];
+    double? lat = _lat, lng = _lng;
+    if (lat == null && left.isNotEmpty) {
+      lat = num0(left.first['lat']);
+      lng = num0(left.first['lng']);
+    }
+    while (left.isNotEmpty) {
+      left.sort((a, b) => GeoFilter.metres(lat!, lng!, num0(a['lat']), num0(a['lng'])).compareTo(GeoFilter.metres(lat, lng, num0(b['lat']), num0(b['lng']))));
+      final n = left.removeAt(0);
+      out.add(n);
+      lat = num0(n['lat']);
+      lng = num0(n['lng']);
+    }
+    return [...out, ...stops.where((s) => !out.contains(s))];
+  }
+
   void _fitAll(List<Map<String, dynamic>> stops) {
     final pts = [for (final s in stops) if (num0(s['lat']) != 0) LatLng(num0(s['lat']), num0(s['lng']))];
     if (_lat != null) pts.add(LatLng(_lat!, _lng!));
@@ -192,7 +212,7 @@ class _DeliveryPageState extends State<DeliveryPage> {
       if (pts.length == 1) {
         _map.move(pts.first, 17);
       } else {
-        _map.fitCamera(CameraFit.bounds(bounds: LatLngBounds.fromPoints(pts), padding: const EdgeInsets.all(36), maxZoom: 18));
+        _map.fitCamera(CameraFit.bounds(bounds: LatLngBounds.fromPoints(pts), padding: const EdgeInsets.fromLTRB(48, 140, 48, 300), maxZoom: 18));
       }
     } catch (_) {/* map not ready */}
   }
@@ -219,7 +239,7 @@ class _DeliveryPageState extends State<DeliveryPage> {
     final d = _data!;
     final trip = d['trip'] == null ? null : _m(d['trip']);
     final date = d['selectedDate'].toString();
-    final stops = ((d['orders'] as List?) ?? const []).map(_m).toList();
+    final stops = _route(((d['orders'] as List?) ?? const []).map(_m).toList());
     final vanStock = ((d['vanStock'] as List?) ?? const []).map(_m).toList();
     final editable = trip != null && trip['editable'] == true;
     final done = stops.where((s) => s['status'] != 'Pending').length;
@@ -404,18 +424,22 @@ class _DeliveryPageState extends State<DeliveryPage> {
   /// Map pin (design DM2): white pill with a status badge + shop name, a stem and a dot.
   Widget _pin(Map<String, dynamic> s, int number, bool next) {
     final st = '${s['status']}';
+    final done = st != 'Pending';
     final (badge, color) = switch (st) {
       'Delivered' => ('✓', _green),
       'Due' || 'Partial' => ('!', _amber),
       'Cancelled' => ('×', HC.red),
       _ => (bn(number), HC.blue),
     };
-    return Column(mainAxisSize: MainAxisSize.min, children: [
+    return AnimatedScale(
+      scale: next ? 1.08 : 1, duration: const Duration(milliseconds: 250),
+      child: Opacity(opacity: done && st != 'Cancelled' ? .7 : 1, child: Column(mainAxisSize: MainAxisSize.min, children: [
       Container(
         padding: const EdgeInsets.fromLTRB(4, 4, 10, 4),
         decoration: BoxDecoration(
           color: next ? HC.blue : Colors.white, borderRadius: BorderRadius.circular(999),
-          boxShadow: const [BoxShadow(color: Color(0x380A1640), blurRadius: 16, offset: Offset(0, 6))],
+          border: Border.all(color: next ? Colors.white : color.withValues(alpha: .35), width: 1.5),
+          boxShadow: [BoxShadow(color: (next ? HC.blue : const Color(0xFF0A1640)).withValues(alpha: next ? .45 : .2), blurRadius: next ? 20 : 14, offset: const Offset(0, 6))],
         ),
         child: Row(mainAxisSize: MainAxisSize.min, children: [
           Container(
@@ -431,12 +455,17 @@ class _DeliveryPageState extends State<DeliveryPage> {
         ]),
       ),
       Container(width: 2, height: 10, color: next ? HC.blue : color),
-      Container(width: 10, height: 10, decoration: BoxDecoration(shape: BoxShape.circle, color: next ? HC.blue : color, border: Border.all(color: Colors.white, width: 2))),
-    ]);
+      Container(width: 12, height: 12, decoration: BoxDecoration(shape: BoxShape.circle, color: next ? HC.blue : color, border: Border.all(color: Colors.white, width: 2.5),
+          boxShadow: [BoxShadow(color: (next ? HC.blue : color).withValues(alpha: .4), blurRadius: 8, spreadRadius: 2)])),
+    ])));
   }
 
   Widget _buildMap(List<Map<String, dynamic>> stops) {
     final first = stops.firstWhere((s) => num0(s['lat']) != 0, orElse: () => {});
+    final line = [
+      if (_lat != null) LatLng(_lat!, _lng!),
+      for (final s in stops) if (s['status'] == 'Pending' && num0(s['lat']) != 0) LatLng(num0(s['lat']), num0(s['lng'])),
+    ];
     final center = first.isNotEmpty ? LatLng(num0(first['lat']), num0(first['lng'])) : (_lat != null ? LatLng(_lat!, _lng!) : const LatLng(23.8645, 90.4005));
     return ColoredBox(
       color: const Color(0xFFE9EDF5),
@@ -446,15 +475,18 @@ class _DeliveryPageState extends State<DeliveryPage> {
           initialCenter: center, initialZoom: 15, maxZoom: 21,
           interactionOptions: const InteractionOptions(flags: InteractiveFlag.all & ~InteractiveFlag.rotate),
           onMapReady: () => _fitAll(stops),
+          backgroundColor: const Color(0xFFEEF1F6),
           onPositionChanged: (_, byUser) {
             if (byUser && _follow) setState(() => _follow = false);
           },
         ),
         children: [
           if (kMapTiles) const BaseMapLayer(),
-          if (stops.where((s) => num0(s['lat']) != 0).length > 1)
+          // soft wash so pins and route stand out (clean, modern look)
+          if (kMapTiles) const ColoredBox(color: Color(0x14FFFFFF), child: SizedBox.expand()),
+          if (line.length > 1)
             PolylineLayer(polylines: [
-              Polyline(points: [for (final s in stops) if (num0(s['lat']) != 0) LatLng(num0(s['lat']), num0(s['lng']))], color: const Color(0x991F4FE0), strokeWidth: 3, pattern: StrokePattern.dashed(segments: const [8, 6])),
+              Polyline(points: line, color: HC.blue, strokeWidth: 5, borderColor: Colors.white, borderStrokeWidth: 2.5, strokeCap: StrokeCap.round, strokeJoin: StrokeJoin.round),
             ]),
           MarkerLayer(markers: [
             for (var i = 0; i < stops.length; i++)

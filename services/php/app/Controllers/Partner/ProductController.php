@@ -7,7 +7,9 @@ namespace App\Controllers\Partner;
 use App\Models\Product;
 use App\Support\HttpError;
 use Core\Request;
+use Core\Database;
 use Core\Response;
+use Core\Validator;
 
 final class ProductController extends PartnerController
 {
@@ -36,7 +38,45 @@ final class ProductController extends PartnerController
             $data['image_path'] = $this->storeImage($request);
             $p = Product::present(Product::create($this->partnerId(), $data));
             $this->log('Created', 'Product', "Partner added product \"{$p['name']}\"");
-            return ['message' => "\"{$p['name']}\" পণ্যটি যোগ হয়েছে। দর ও স্টক নির্ধারণে একটি লট গ্রহণ করুন।", 'product' => $p];
+            return ['message' => "\"{$p['name']}\" পণ্যটি যোগ হয়েছে। লট গ্রহণ করলে কেনা দর + মার্জিন থেকে বিক্রি দর ঠিক হবে।", 'product' => $p];
+        });
+    }
+
+    /** Bulk add: JSON {rows:[{name, company_id, category_id, unit_type, quantity_per_unit, margin, mrp}]}; all or nothing. */
+    public function bulk(Request $request): Response
+    {
+        return $this->action(function () use ($request): array {
+            $rows = $request->json('rows');
+            if (!is_array($rows) || $rows === []) {
+                throw new HttpError('অন্তত একটি পণ্য লিখুন।', 422);
+            }
+            if (count($rows) > 500) {
+                throw new HttpError('একবারে সর্বোচ্চ ৫০০টি পণ্য যোগ করা যাবে।', 422);
+            }
+            $pid = $this->partnerId();
+            $made = Database::getInstance()->transaction(function () use ($rows, $pid): array {
+                $out = [];
+                $seen = [];
+                foreach (array_values($rows) as $i => $row) {
+                    $n = $i + 1;
+                    try {
+                        $data = $this->clean(is_array($row) ? $row : []);
+                        $key = $data['company_id'] . '|' . mb_strtolower($data['name']);
+                        if (isset($seen[$key])) {
+                            throw new HttpError("একই নাম দুইবার আছে (সারি {$seen[$key]})।", 422);
+                        }
+                        $seen[$key] = $n;
+                        $data['status'] = 'active';
+                        $data['image_path'] = null;
+                        $out[] = Product::present(Product::create($pid, $data));
+                    } catch (HttpError $e) {
+                        throw new HttpError("সারি {$n}: " . $e->getMessage(), 422, ['row' => [(string) $n]]);
+                    }
+                }
+                return $out;
+            });
+            $this->log('Created', 'Product', 'Partner bulk-added ' . count($made) . ' products');
+            return ['message' => count($made) . 'টি পণ্য যোগ হয়েছে। লট গ্রহণ করলে কেনা দর + মার্জিন থেকে বিক্রি দর ঠিক হবে।', 'products' => $made];
         });
     }
 
@@ -76,29 +116,41 @@ final class ProductController extends PartnerController
     /** @return array<string, mixed> */
     private function payload(Request $request): array
     {
-        $data = $this->check($request, [
+        return $this->clean($request->all());
+    }
+
+    /**
+     * @param array<string, mixed> $input
+     * @return array<string, mixed>
+     */
+    private function clean(array $input): array
+    {
+        $input = array_map(static fn($v) => is_string($v) ? trim($v) : $v, $input);
+        $rules = [
             'name' => 'required|string|max:150',
-            'sku' => 'nullable|string|max:50',
             'company_id' => 'required|integer',
             'category_id' => 'required|integer',
             'unit_type' => 'required|string|max:30',
             'quantity_per_unit' => 'required|integer',
-            'buy_price' => 'nullable|numeric',
-            'sell_price' => 'required|numeric',
+            'margin' => 'required|numeric',
             'mrp' => 'nullable|numeric',
-        ], ['company_id.required' => 'অনুগ্রহ করে কোম্পানি নির্বাচন করুন।', 'category_id.required' => 'অনুগ্রহ করে ক্যাটাগরি নির্বাচন করুন।']);
+        ];
+        $v = Validator::make($input, $rules, ['company_id.required' => 'অনুগ্রহ করে কোম্পানি নির্বাচন করুন।', 'category_id.required' => 'অনুগ্রহ করে ক্যাটাগরি নির্বাচন করুন।']);
+        if ($v->fails()) {
+            throw new HttpError($v->first() ?? 'Invalid input.', 422, $v->errors());
+        }
+        $data = $v->validated();
+        foreach (array_keys($rules) as $key) {
+            $data[$key] ??= null;
+        }
 
         $qpu = (int) $data['quantity_per_unit'];
         if ($qpu < 1 || $qpu > 100000) {
             throw new HttpError('প্রতি ইউনিটে পিস সংখ্যা কমপক্ষে 1 হতে হবে।', 422, ['quantity_per_unit' => ['কমপক্ষে 1 হতে হবে।']]);
         }
-        $buy = round((float) ($data['buy_price'] ?? 0), 4);
-        $sell = round((float) $data['sell_price'], 2);
-        if ($sell <= 0 || $sell > 9999999) {
-            throw new HttpError('বিক্রি দর সঠিক দিন (প্রতি পিস)।', 422, ['sell_price' => ['সঠিক দর দিন।']]);
-        }
-        if ($buy < 0 || $buy > 9999999) {
-            throw new HttpError('কেনা দর সঠিক দিন (প্রতি পিস)।', 422, ['buy_price' => ['সঠিক দর দিন।']]);
+        $margin = round((float) $data['margin'], 2);
+        if ($margin < 0 || $margin > 999) {
+            throw new HttpError('মার্জিন 0 থেকে 999% এর মধ্যে দিন।', 422, ['margin' => ['সঠিক মার্জিন দিন।']]);
         }
 
         $mrp = ($data['mrp'] ?? '') === '' || $data['mrp'] === null ? null : round((float) $data['mrp'], 2);
@@ -108,13 +160,11 @@ final class ProductController extends PartnerController
 
         return [
             'name' => (string) $data['name'],
-            'sku' => $data['sku'] ?: null,
             'company_id' => (int) $data['company_id'],
             'category_id' => (int) $data['category_id'],
             'unit_type' => (string) $data['unit_type'],
             'qty_per_unit' => $qpu,
-            'buy_price' => $buy,
-            'sell_price' => $sell,
+            'dealer_margin' => $margin,
             'mrp' => $mrp,
         ];
     }

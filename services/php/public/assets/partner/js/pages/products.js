@@ -51,20 +51,21 @@
         function open(p) {
             f = p ? {
                 id: p.id, name: p.name, co: p.company_id, cat: p.category_id, unit: p.unit_type, per: String(p.qty_per_unit),
-                buy: p.company_price_pc ? String(p.company_price_pc) : '', sell: p.dealer_price_pc ? String(p.dealer_price_pc) : '',
-                mrp: p.mrp ? String(p.mrp) : '', sku: p.sku || '', locked: p.has_lots, status: p.status_key === 'inactive' ? 'inactive' : 'active',
-            } : { id: 0, name: '', co: companies[0]?.id, cat: categories[0]?.id, unit: 'Carton', per: '12', buy: '', sell: '', mrp: '', sku: '', locked: false, status: 'active' };
+                buy: p.company_price_pc || 0, margin: String(p.dealer_margin ?? ''),
+                mrp: p.mrp ? String(p.mrp) : '', locked: p.has_lots, status: p.status_key === 'inactive' ? 'inactive' : 'active',
+            } : { id: 0, name: '', co: companies[0]?.id, cat: categories[0]?.id, unit: 'Carton', per: '12', buy: 0, margin: '', mrp: '', locked: false, status: 'active' };
             drawer();
             app.querySelector('[data-f="name"]')?.focus();
         }
 
         function profitText() {
-            const b = Number(f.buy); const s = Number(f.sell);
-            if (!(b > 0 && s > 0)) return ['কেনা আর বিক্রি দর দিলে লাভ দেখাবে', 'neutral'];
-            if (s < b) return ['বিক্রি দর কেনা দরের কম', 'danger'];
-            return [`প্রতি পিসে লাভ ${tk(s - b)} · প্রতি ${H.bnUnit(f.unit)}-এ ${tk((s - b) * (Number(f.per) || 0))}`, 'ok'];
+            const m = Number(f.margin); const b = Number(f.buy);
+            if (f.margin === '' || !(m >= 0)) return ['মার্জিন % লিখুন — লট এলে কেনা দর + মার্জিন = বিক্রি দর', 'neutral'];
+            if (!(b > 0)) return [`লট এলে বিক্রি দর = কেনা দর + ${H.bnNum(m)}% (যেমন কেনা ১০০ → বিক্রি ${tk(100 * (1 + m / 100))})`, 'ok'];
+            const s = Math.round(b * (1 + m / 100) * 100) / 100;
+            return [`কেনা ${tk(b)} + ${H.bnNum(m)}% = বিক্রি ${tk(s)} · প্রতি পিসে লাভ ${tk(s - b)}`, 'ok'];
         }
-        const ready = () => f.name.trim() && Number(f.buy) > 0 && Number(f.sell) > 0;
+        const ready = () => f.name.trim() && f.margin !== '' && Number(f.margin) >= 0 && Number(f.margin) <= 999;
 
         function drawer() {
             const box = document.getElementById('pdDrawer');
@@ -81,10 +82,8 @@
                         <div class="pd-grid">
                             <label class="pd-lb">ইউনিট<select class="pd-in" data-f="unit">${units.map((u) => `<option value="${esc(u)}" ${u === f.unit ? 'selected' : ''}>${esc(H.bnUnit(u))}</option>`).join('')}</select></label>
                             <label class="pd-lb">${esc(H.bnUnit(f.unit))}-এ কত পিস<input class="pd-in" type="number" min="1" data-f="per" value="${esc(f.per)}" ${f.locked ? 'disabled' : ''}></label>
-                            <label class="pd-lb">কেনা দর (পিস)<input class="pd-in" type="number" min="0" step="0.01" data-f="buy" value="${esc(f.buy)}" placeholder="৳" ${f.locked ? 'disabled' : ''}>${f.locked ? '<small class="muted">শেষ লট থেকে আসে</small>' : ''}</label>
-                            <label class="pd-lb">বিক্রি দর (দোকানে)<input class="pd-in" type="number" min="0" step="0.01" data-f="sell" value="${esc(f.sell)}" placeholder="৳"></label>
+                            <label class="pd-lb">মার্জিন (%)<input class="pd-in" type="number" min="0" max="999" step="0.01" data-f="margin" value="${esc(f.margin)}" placeholder="যেমন 5"></label>
                             <label class="pd-lb">MRP<input class="pd-in" type="number" min="0" step="0.01" data-f="mrp" value="${esc(f.mrp)}" placeholder="৳"></label>
-                            <label class="pd-lb">বারকোড<input class="pd-in" data-f="sku" value="${esc(f.sku)}" placeholder="স্ক্যান বা লিখুন" maxlength="50"></label>
                             <label class="pd-lb">ক্যাটাগরি<select class="pd-in" data-f="cat">${categories.map((c) => `<option value="${c.id}" ${String(c.id) === String(f.cat) ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select></label>
                             <label class="pd-lb">ছবি (ঐচ্ছিক)<input class="pd-in pd-file" type="file" accept="image/jpeg,image/png,image/webp" name="image"></label>
                         </div>
@@ -92,7 +91,7 @@
                         <div class="modal-error" data-form-error hidden></div>
                         ${f.id ? '<button type="button" class="pd-del" data-del>এই পণ্য মুছুন</button>' : ''}
                     </div>
-                    <div class="pd-dfoot"><button type="submit" class="pd-save" data-save ${ready() ? '' : 'disabled'}>${ready() ? 'পণ্য সেভ করুন' : 'নাম, কেনা দর আর বিক্রি দর লিখুন'}</button></div>
+                    <div class="pd-dfoot"><button type="submit" class="pd-save" data-save ${ready() ? '' : 'disabled'}>${ready() ? 'পণ্য সেভ করুন' : 'নাম আর মার্জিন লিখুন'}</button></div>
                 </form>
             </div>`;
         }
@@ -104,7 +103,7 @@
             box.className = `pd-profit-box tone-box-${tone}`;
             const save = app.querySelector('[data-save]');
             save.disabled = !ready();
-            save.textContent = ready() ? 'পণ্য সেভ করুন' : 'নাম, কেনা দর আর বিক্রি দর লিখুন';
+            save.textContent = ready() ? 'পণ্য সেভ করুন' : 'নাম আর মার্জিন লিখুন';
         }
 
         function upsert(p) {
@@ -169,10 +168,8 @@
             fd.append('category_id', f.cat);
             fd.append('unit_type', f.unit);
             fd.append('quantity_per_unit', f.per);
-            fd.append('buy_price', f.buy);
-            fd.append('sell_price', f.sell);
+            fd.append('margin', f.margin);
             fd.append('mrp', f.mrp);
-            fd.append('sku', f.sku.trim());
             if (f.id) fd.append('status', f.status);
             if (f.img) fd.append('image', f.img);
             H.formError(form, '');
@@ -186,7 +183,144 @@
             } catch (err) { H.formError(form, err.message); }
         });
 
-        document.querySelectorAll('[data-prod-new]').forEach((b) => b.addEventListener('click', () => open(null)));
+        // ------------------------------------------------------- bulk add
+        // One company + category for the batch; rows typed or pasted from Excel (name, unit, pcs, buy, sell, MRP, barcode).
+        const COLS = ['name', 'cat', 'unit', 'per', 'margin', 'mrp'];
+        const blank = () => ({ name: '', cat: String(bk?.rows.at(-1)?.cat || categories[0]?.id || ''), unit: 'Carton', per: '12', margin: '', mrp: '' });
+        let bk = null;
+        const unitOf = (v) => {
+            const t = String(v || '').trim().toLowerCase();
+            return units.find((u) => u.toLowerCase() === t || String(H.bnUnit(u)).toLowerCase() === t) || null;
+        };
+        const catOf = (v) => {
+            const t = String(v || '').trim().toLowerCase();
+            const c = categories.find((x) => x.name.toLowerCase() === t);
+            return c ? String(c.id) : null;
+        };
+        const touched = (x) => x.name.trim() || x.margin || x.mrp;
+        const filled = () => bk.rows.filter(touched);
+        const rowOk = (x) => x.name.trim() && x.margin !== '' && Number(x.margin) >= 0 && Number(x.margin) <= 999 && Number(x.per) >= 1;
+
+        function bulkFoot() {
+            const btn = app.querySelector('[data-bsave]');
+            if (!btn) return;
+            const list = filled();
+            const bad = list.filter((x) => !rowOk(x)).length;
+            btn.disabled = list.length === 0 || bad > 0;
+            btn.textContent = list.length === 0 ? 'পণ্যের তথ্য লিখুন'
+                : bad ? `${H.bnNum(bad)}টি সারিতে নাম / মার্জিন বাকি` : `${H.bnNum(list.length)}টি পণ্য সেভ করুন`;
+            app.querySelectorAll('[data-brow]').forEach((el) => {
+                const x = bk.rows[Number(el.dataset.brow)];
+                el.classList.toggle('is-bad', !!x && !!touched(x) && !rowOk(x));
+            });
+        }
+
+        function bulk() {
+            const box = document.getElementById('pdDrawer');
+            if (!bk) { box.innerHTML = ''; return; }
+            const cell = (i, k, x, attrs = '') => `<input class="pd-in" data-b="${k}" data-i="${i}" value="${esc(x[k])}" ${attrs}>`;
+            box.innerHTML = `
+            <div class="stl-drawer">
+                <button type="button" class="stl-scrim" data-bclose aria-label="বন্ধ করুন"></button>
+                <form class="stl-drawer-panel pd-form pd-bulk" role="dialog" aria-label="একসাথে অনেক পণ্য যোগ" novalidate>
+                    <div class="pd-dhead"><b>একসাথে অনেক পণ্য যোগ</b><button type="button" class="icon-btn" data-bclose aria-label="বন্ধ করুন">×</button></div>
+                    <div class="pd-dbody">
+                        <div class="pd-lb">কোম্পানি<div class="pd-chips">${companies.map((c) => `<button type="button" class="pd-chip ${String(bk.co) === String(c.id) ? 'is-on' : ''}" data-bco="${c.id}">${esc(c.name)}</button>`).join('')}</div></div>
+                        <p class="pd-bhint">💡 Excel থেকে কপি করে প্রথম ঘরে পেস্ট করুন — কলাম ক্রম: নাম · ক্যাটাগরি · ইউনিট · পিস · মার্জিন % · MRP। লট এলে কেনা দর + মার্জিন = বিক্রি দর</p>
+                        <div class="pd-bgrid">
+                            <div class="pd-brow pd-bhead"><span>#</span><span>পণ্যের নাম</span><span>ক্যাটাগরি</span><span>ইউনিট</span><span>পিস</span><span>মার্জিন %</span><span>MRP</span><span></span></div>
+                            ${bk.rows.map((x, i) => `
+                            <div class="pd-brow" data-brow="${i}">
+                                <span class="muted">${H.bnNum(i + 1)}</span>
+                                ${cell(i, 'name', x, 'maxlength="150" placeholder="নাম"')}
+                                <select class="pd-in" data-b="cat" data-i="${i}">${categories.map((c) => `<option value="${c.id}" ${String(c.id) === String(x.cat) ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select>
+                                <select class="pd-in" data-b="unit" data-i="${i}">${units.map((u) => `<option value="${esc(u)}" ${u === x.unit ? 'selected' : ''}>${esc(H.bnUnit(u))}</option>`).join('')}</select>
+                                ${cell(i, 'per', x, 'type="number" min="1"')}
+                                ${cell(i, 'margin', x, 'type="number" min="0" max="999" step="0.01" placeholder="%"')}
+                                ${cell(i, 'mrp', x, 'type="number" min="0" step="0.01" placeholder="৳"')}
+                                <button type="button" class="pd-bdel" data-bdel="${i}" aria-label="সারি মুছুন">×</button>
+                            </div>`).join('')}
+                        </div>
+                        <button type="button" class="pd-badd" data-badd>+ আরও ৫টি সারি</button>
+                        <div class="modal-error" data-form-error hidden></div>
+                    </div>
+                    <div class="pd-dfoot"><button type="submit" class="pd-save" data-bsave disabled></button></div>
+                </form>
+            </div>`;
+            bulkFoot();
+        }
+
+        function openBulk() {
+            f = null;
+            bk = { co: st.co !== 'all' ? st.co : companies[0]?.id, rows: [] };
+            bk.rows = Array.from({ length: 5 }, blank);
+            bulk();
+            app.querySelector('[data-b="name"]')?.focus();
+        }
+
+        app.addEventListener('paste', (e) => {
+            const el = e.target.closest('[data-b]');
+            if (!bk || !el) return;
+            const text = (e.clipboardData || window.clipboardData).getData('text');
+            if (!/[\t\n]/.test(text.trim())) return;
+            e.preventDefault();
+            const lines = text.replace(/\r/g, '').split('\n').filter((l) => l.trim());
+            const r0 = Number(el.dataset.i); const c0 = COLS.indexOf(el.dataset.b);
+            lines.forEach((line, li) => {
+                const ri = r0 + li;
+                while (bk.rows.length <= ri) bk.rows.push(blank());
+                line.split('\t').forEach((v, ci) => {
+                    const k = COLS[c0 + ci];
+                    if (!k) return;
+                    v = v.trim();
+                    if (k === 'cat') { bk.rows[ri].cat = catOf(v) || bk.rows[ri].cat; return; }
+                    if (k === 'unit') { bk.rows[ri].unit = unitOf(v) || bk.rows[ri].unit; return; }
+                    if (['per', 'margin', 'mrp'].includes(k)) v = v.replace(/[^\d.]/g, '');
+                    bk.rows[ri][k] = v;
+                });
+            });
+            bulk();
+            H.showToast(`${H.bnNum(lines.length)}টি সারি পেস্ট হয়েছে`);
+        });
+        app.addEventListener('input', (e) => {
+            const el = e.target.closest('[data-b]');
+            if (!bk || !el) return;
+            bk.rows[Number(el.dataset.i)][el.dataset.b] = el.value;
+            bulkFoot();
+        });
+        app.addEventListener('click', (e) => {
+            if (!bk) return;
+            if (e.target.closest('[data-bclose]')) { bk = null; bulk(); return; }
+            const co = e.target.closest('[data-bco]');
+            if (co) { bk.co = co.dataset.bco; app.querySelectorAll('[data-bco]').forEach((b) => b.classList.toggle('is-on', b === co)); return; }
+            if (e.target.closest('[data-badd]')) { for (let k = 0; k < 5; k++) bk.rows.push(blank()); bulk(); return; }
+            const del = e.target.closest('[data-bdel]');
+            if (del) { bk.rows.splice(Number(del.dataset.bdel), 1); if (!bk.rows.length) bk.rows.push(blank()); bulk(); }
+        });
+        app.addEventListener('submit', async (e) => {
+            const form = e.target.closest('.pd-bulk');
+            if (!form || !bk) return;
+            e.preventDefault();
+            const list = filled();
+            if (!list.length || list.some((x) => !rowOk(x))) return;
+            H.formError(form, '');
+            try {
+                const res = await H.withButtonLoading(form.querySelector('[data-bsave]'), 'সেভ হচ্ছে…', () => H.api('POST', H.url('/partner/products/bulk'), {
+                    rows: list.map((x) => ({
+                        name: x.name.trim(), company_id: bk.co, category_id: x.cat, unit_type: x.unit, quantity_per_unit: x.per,
+                        margin: x.margin, mrp: x.mrp,
+                    })),
+                }));
+                res.products.forEach((p) => products.unshift(p));
+                rows();
+                bk = null;
+                bulk();
+                H.showToast(res.message);
+            } catch (err) { H.formError(form, err.message); }
+        });
+
+        document.querySelectorAll('[data-prod-new]').forEach((b) => b.addEventListener('click', () => { bk = null; open(null); }));
+        document.querySelectorAll('[data-prod-bulk]').forEach((b) => b.addEventListener('click', openBulk));
         chips();
         rows();
     });
