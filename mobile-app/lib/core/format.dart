@@ -1,5 +1,4 @@
 /// Bangla number / money / date helpers — the same output as the PWA (App\Support\Bn and the panels' JS).
-const _bnDigits = ['০', '১', '২', '৩', '৪', '৫', '৬', '৭', '৮', '৯'];
 const _monthsShort = ['', 'জানু', 'ফেব্রু', 'মার্চ', 'এপ্রিল', 'মে', 'জুন', 'জুলাই', 'আগস্ট', 'সেপ্টে', 'অক্টো', 'নভে', 'ডিসে'];
 const _monthsFull = ['', 'জানুয়ারি', 'ফেব্রুয়ারি', 'মার্চ', 'এপ্রিল', 'মে', 'জুন', 'জুলাই', 'আগস্ট', 'সেপ্টেম্বর', 'অক্টোবর', 'নভেম্বর', 'ডিসেম্বর'];
 const _weekdays = ['', 'সোমবার', 'মঙ্গলবার', 'বুধবার', 'বৃহস্পতিবার', 'শুক্রবার', 'শনিবার', 'রবিবার'];
@@ -37,10 +36,12 @@ const _statuses = {
 };
 
 String bn(Object? v) {
+  // The design shows English digits everywhere (9,499 — not ৯,৪৯৯); Bangla digits from the server are converted too.
   final b = StringBuffer();
   for (final c in '$v'.runes) {
-    if (c >= 48 && c <= 57) {
-      b.write(_bnDigits[c - 48]);
+    final i = c - 0x09E6;
+    if (i >= 0 && i <= 9) {
+      b.writeCharCode(48 + i);
     } else {
       b.writeCharCode(c);
     }

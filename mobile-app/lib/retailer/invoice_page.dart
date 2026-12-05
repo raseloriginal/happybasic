@@ -182,7 +182,7 @@ class _InvoicePageState extends State<InvoicePage> {
                             context: context,
                             builder: (c) => AlertDialog(
                               title: const Text('সমস্যা জানান'),
-                              content: const Text('মাল কম, নষ্ট বা দাম ভুল হলে আপনার ডেলিভারি ম্যান বা SR-কে ফোন করুন। ২৪ ঘণ্টার মধ্যে জানালে ঠিক করা হবে।'),
+                              content: const Text('মাল কম, নষ্ট বা দাম ভুল হলে আপনার ডেলিভারি ম্যান বা SR-কে ফোন করুন। 24 ঘণ্টার মধ্যে জানালে ঠিক করা হবে।'),
                               actions: [TextButton(onPressed: () => Navigator.pop(c), child: const Text('ঠিক আছে'))],
                             ),
                           ))),
@@ -311,7 +311,7 @@ class _Paper extends StatelessWidget {
                   Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                     Text('আমার লাভ · সব MRP-তে বেচলে', style: hs(11, w: w7, color: HC.blue)),
                     if (o['profit_per_100'] != null)
-                      Text('প্রতি ৳১০০ কেনায় ${sMoney(o['profit_per_100'])}', style: hs(10, color: HC.blue, num: true)),
+                      Text('প্রতি ৳100 কেনায় ${sMoney(o['profit_per_100'])}', style: hs(10, color: HC.blue, num: true)),
                   ])),
                   Text(sMoney(o['profit']), style: hs(15, w: w7, color: HC.blue, num: true)),
                 ]),

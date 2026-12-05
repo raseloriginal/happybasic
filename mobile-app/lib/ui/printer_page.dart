@@ -37,7 +37,7 @@ class _PrinterPageState extends State<PrinterPage> {
       ReceiptLine('Happy', style: ReceiptStyle.title, center: true),
       ReceiptLine('টেস্ট প্রিন্ট ✓', center: true),
       ReceiptLine.rule(),
-      ReceiptLine('পণ্য', right: '৳১,২৩৪'),
+      ReceiptLine('পণ্য', right: '৳1,234'),
     ]);
     if (mounted) toast(context, err ?? 'প্রিন্ট হয়েছে।', error: err != null);
   }
@@ -51,7 +51,7 @@ class _PrinterPageState extends State<PrinterPage> {
         const Text('আগে ফোনের ব্লুটুথ সেটিংস থেকে প্রিন্টারটি পেয়ার করুন, তারপর এখানে বাছুন।', style: TextStyle(color: kMuted)),
         const SectionTitle('কাগজের মাপ'),
         SegmentedButton<int>(
-          segments: const [ButtonSegment(value: 58, label: Text('৫৮ মিমি')), ButtonSegment(value: 80, label: Text('৮০ মিমি'))],
+          segments: const [ButtonSegment(value: 58, label: Text('58 মিমি')), ButtonSegment(value: 80, label: Text('80 মিমি'))],
           selected: {_mm},
           onSelectionChanged: (s) async {
             setState(() => _mm = s.first);

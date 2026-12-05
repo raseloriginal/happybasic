@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../core/format.dart';
+import 'motion.dart';
 import 'pwa_kit.dart';
 
 /// "Happy অ্যাপ ডিজাইন" tokens (the design canvas shared by the retailer, SR and delivery-man apps).
@@ -27,6 +28,10 @@ class HC {
   static const redSoft = Color(0xFFFDECEA);
   static const redOnDark = Color(0xFFFF8A80);
   static const outer = Color(0xFFE3E8F2);
+  static const green = Color(0xFF17783F);
+  static const greenSoft = Color(0xFFE4F6EC);
+  static const red2 = Color(0xFFE5322D);
+  static const redSoft2 = Color(0xFFFDECEE);
 
   static const lift = [BoxShadow(color: Color(0x240A1640), blurRadius: 40, offset: Offset(0, 18))];
   static const liftSm = [BoxShadow(color: Color(0x260A1640), blurRadius: 16, offset: Offset(0, 6))];
@@ -230,7 +235,7 @@ class HCard extends StatelessWidget {
   }
 }
 
-enum HBtnKind { dark, line, blue, white, danger }
+enum HBtnKind { dark, line, blue, white, danger, sky }
 
 /// Big rounded button (54px): dark navy, outlined, blue, white or danger.
 class HBtn extends StatelessWidget {
@@ -252,11 +257,12 @@ class HBtn extends StatelessWidget {
       HBtnKind.blue => (HC.blue, Colors.white, null),
       HBtnKind.white => (Colors.white, HC.ink, null),
       HBtnKind.danger => (HC.redSoft, HC.red, null),
+      HBtnKind.sky => (HC.sky, Colors.white, null),
     };
     final enabled = onTap != null;
     return Semantics(
       button: true, enabled: enabled,
-      child: Opacity(
+      child: Press(enabled: enabled, child: Opacity(
         opacity: enabled ? 1 : .45,
         child: Material(
           color: bg,
@@ -280,7 +286,7 @@ class HBtn extends StatelessWidget {
             ),
           ),
         ),
-      ),
+      )),
     );
   }
 }
@@ -378,10 +384,12 @@ class HNavItem {
 
 /// Bottom tab bar: white bar, navy pill behind the active icon.
 class HTabBar extends StatelessWidget {
-  const HTabBar({super.key, required this.items, required this.index, required this.onTap});
+  const HTabBar({super.key, required this.items, required this.index, required this.onTap, this.active = HC.ink});
   final List<HNavItem> items;
   final int index;
   final ValueChanged<int> onTap;
+  /// Colour of the pill behind the active icon and of its label (SR: the design blue).
+  final Color active;
   @override
   Widget build(BuildContext context) {
     final bottom = MediaQuery.of(context).padding.bottom;
@@ -405,7 +413,7 @@ class HTabBar extends StatelessWidget {
                     AnimatedContainer(
                       duration: const Duration(milliseconds: 220), curve: Curves.easeOut,
                       width: items.length > 4 ? 48 : 56, height: 32,
-                      decoration: BoxDecoration(color: i == index ? HC.ink : Colors.transparent, borderRadius: BorderRadius.circular(16)),
+                      decoration: BoxDecoration(color: i == index ? active : Colors.transparent, borderRadius: BorderRadius.circular(16)),
                       child: Stack(clipBehavior: Clip.none, alignment: Alignment.center, children: [
                         Svg(items[i].icon, size: 20, color: i == index ? Colors.white : HC.muted, stroke: 1.8),
                         if (items[i].badge > 0)
@@ -413,13 +421,13 @@ class HTabBar extends StatelessWidget {
                             constraints: const BoxConstraints(minWidth: 16), height: 16, padding: const EdgeInsets.symmetric(horizontal: 4),
                             decoration: BoxDecoration(color: HC.red, borderRadius: BorderRadius.circular(8), border: Border.all(color: Colors.white, width: 1.5)),
                             alignment: Alignment.center,
-                            child: Text(items[i].badge > 9 ? '৯+' : bn(items[i].badge), style: hs(9, w: w8, color: Colors.white, h: 1)),
+                            child: Text(items[i].badge > 9 ? '9+' : bn(items[i].badge), style: hs(9, w: w8, color: Colors.white, h: 1)),
                           )),
                       ]),
                     ),
                     const SizedBox(height: 4),
                     Text(items[i].label, maxLines: 1, overflow: TextOverflow.ellipsis,
-                        style: hs(items.length > 4 ? 11 : 12, w: i == index ? w7 : w5, color: i == index ? HC.ink : HC.muted, h: 1.2)),
+                        style: hs(items.length > 4 ? 11 : 12, w: i == index ? w7 : w5, color: i == index ? active : HC.muted, h: 1.2)),
                   ]),
                 ),
               ),
@@ -785,7 +793,7 @@ const gap16 = SizedBox(height: 16);
 /// Signed money: +৳১২ / −৳১২ (৳০ without a sign).
 String sMoney(Object? v) {
   final n = num0(v);
-  if (n.abs() < .005) return '৳০';
+  if (n.abs() < .005) return '৳0';
   return '${n > 0 ? '+' : '−'}৳${numTrim(n.abs())}';
 }
 

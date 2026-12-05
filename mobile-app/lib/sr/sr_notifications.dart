@@ -76,7 +76,7 @@ class _SrNotificationsPageState extends State<SrNotificationsPage> {
                       lift: true, padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
                       child: events.isEmpty
                           ? Padding(padding: const EdgeInsets.symmetric(vertical: 18),
-                              child: Text('গত ১৪ দিনে কোনো খবর নেই', textAlign: TextAlign.center, style: hs(13, color: HC.muted)))
+                              child: Text('গত 14 দিনে কোনো খবর নেই', textAlign: TextAlign.center, style: hs(13, color: HC.muted)))
                           : Column(children: [
                               for (var i = 0; i < events.length; i++)
                                 Container(

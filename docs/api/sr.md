@@ -78,7 +78,7 @@ Body `{ "at": <unix seconds> }`. Completing makes the SR's orders assignable to 
 `{ ok, date, today, orders:[order] }`. Without `date` → the latest day that has orders.
 
 ### `GET /sr/profile?date=YYYY-MM-DD`
-`{ ok, date, today, day_summary:{date, stats, products:[{id,name,ordered_pcs,dispatched_pcs,delivered_pcs,returned_pcs,…}]}, profile, month, month_label }`
+`{ ok, date, today, day_summary:{date, stats, products:[{id,name,ordered_pcs,dispatched_pcs,delivered_pcs,returned_pcs,…}]}, profile, month, month_label, day_completed }` — `day_completed`: today's orders were marked done (SR7 "আজকের অর্ডার কাটা শেষ").
 
 ### `POST /sr/profile/photo` — `multipart/form-data`, field `photo` (JPG/PNG/WebP ≤ 3 MB; stored as a 160 px square WebP)
 `{ ok, message, photo }`.

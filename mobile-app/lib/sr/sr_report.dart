@@ -145,7 +145,7 @@ class _SrDayReportPageState extends State<SrDayReportPage> {
                 if (context.mounted) toast(context, 'রিপোর্ট কপি হয়েছে — যেকোনো অ্যাপে পেস্ট করে পাঠান।');
               }),
               const SizedBox(width: 8),
-              HBtn('প্রিন্ট', kind: HBtnKind.blue, height: 40, expand: false, onTap: () async {
+              HBtn('প্রিন্ট', kind: HBtnKind.sky, height: 40, expand: false, onTap: () async {
                 final err = await busy(context, () => PrinterService.print(_receipt(p, date, r)));
                 if (context.mounted) toast(context, err ?? 'প্রিন্ট হয়েছে।', error: err != null);
               }),
@@ -200,7 +200,7 @@ class _SrDayReportPageState extends State<SrDayReportPage> {
         Row(children: [Expanded(child: Text(k, style: bold ? b : n)), Text(v, style: (bold ? b : n).copyWith(color: c))]);
     Widget h(String t) => Padding(padding: const EdgeInsets.only(top: 18, bottom: 6), child: Text(t, style: hs(13, w: w8)));
     String z(double v) => v.abs() < 0.01 ? '—' : tk(v);
-    Color? ocC(double v) => v > 0.009 ? HC.blue : (v < -0.009 ? HC.red : null);
+    Color? ocC(double v) => v > 0.009 ? HC.green : (v < -0.009 ? HC.red2 : null);
     String oc(double v) => v.abs() < 0.01 ? '—' : sMoney(v);
     final shops = r.shops.values.toList();
     final sub = (o: shops.fold(0.0, (a, s) => a + s.order), d: shops.fold(0.0, (a, s) => a + s.delivered), c: shops.fold(0.0, (a, s) => a + s.cancelled), oc: shops.fold(0.0, (a, s) => a + s.oc));
@@ -224,7 +224,7 @@ class _SrDayReportPageState extends State<SrDayReportPage> {
           kv('(-) কম নিয়েছে', tk(r.less)),
           kv('= ডেলিভারি হয়েছে', tk(r.delivered), bold: true),
         ]),
-        h('১. দোকান অনুযায়ী · অর্ডার / ডেলিভারি / বাতিল'),
+        h('1. দোকান অনুযায়ী · অর্ডার / ডেলিভারি / বাতিল'),
         if (shops.isEmpty)
           Text('এই দিনে কোনো অর্ডার নেই', style: mu)
         else
@@ -252,10 +252,10 @@ class _SrDayReportPageState extends State<SrDayReportPage> {
           kv('মোট কমিশন', oc(r.comm), c: HC.red),
           kv('আমার পাওনা', oc(r.over + r.comm), bold: true),
         ]),
-        h('২. বাতিল / কম নেওয়ার কারণ'),
+        h('2. বাতিল / কম নেওয়ার কারণ'),
         if (r.reasons.isEmpty) Text('কিছু নেই', style: mu),
         for (final e in r.reasons.entries) Padding(padding: const EdgeInsets.symmetric(vertical: 3), child: kv(e.key, tk(e.value))),
-        h('৩. পণ্য অনুযায়ী (ডেলিভারি)'),
+        h('3. পণ্য অনুযায়ী (ডেলিভারি)'),
         if (prods.isEmpty) Text('এখনো ডেলিভারি হয়নি', style: mu),
         for (final e in prods) Padding(padding: const EdgeInsets.symmetric(vertical: 3), child: kv(e.key, tk(e.value))),
         const SizedBox(height: 40),

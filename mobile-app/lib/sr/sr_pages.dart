@@ -1,5 +1,4 @@
 import 'dart:io';
-import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
@@ -12,7 +11,10 @@ import '../core/session.dart';
 import '../ui/account.dart';
 import '../ui/common.dart';
 import '../ui/hkit.dart';
+import '../ui/motion.dart';
 import '../ui/printer_page.dart';
+import '../ui/pwa_kit.dart';
+import 'sr_motion.dart';
 import 'sr_notifications.dart';
 import 'sr_report.dart';
 
@@ -27,168 +29,244 @@ Future<void> signOut(BuildContext context) async {
   }
 }
 
-/// Ring with "৫৯% লক্ষ্য" in the middle (SR1).
-class _Ring extends StatelessWidget {
-  const _Ring(this.pct);
-  final int pct;
-  @override
-  Widget build(BuildContext context) => Semantics(
-        label: 'দৈনিক লক্ষ্যের ${bn(pct)}% হয়েছে',
-        child: SizedBox(
-          width: 84, height: 84,
-          child: CustomPaint(
-            painter: _RingPainter(pct / 100),
-            child: Center(child: Column(mainAxisSize: MainAxisSize.min, children: [
-              Text('${bn(pct)}%', style: hs(18, w: w7, color: Colors.white, h: 1.1)),
-              Text('লক্ষ্য', style: hs(10, color: HC.onSky, h: 1.1)),
-            ])),
-          ),
-        ),
-      );
+/// "আজকের অর্ডার কাটা শেষ" (or open the day again). Returns true when the server (or the queue) took it.
+Future<bool> completeDay(BuildContext context, {required bool reopen}) async {
+  final ok = await confirm(context, reopen ? 'আজকের দিন আবার খুলবেন?' : 'আজকের অর্ডার কাটা শেষ করবেন?',
+      body: reopen ? 'খুললে অর্ডার যোগ বা পরিবর্তন করতে পারবেন।' : 'শেষ করলে পার্টনারকে জানানো হবে, অর্ডারগুলো ডেলিভারি ট্রিপের জন্য প্রস্তুত হবে।',
+      yes: reopen ? 'খুলুন' : 'শেষ করুন');
+  if (!ok || !context.mounted) return false;
+  final r = await busy(context, () => OfflineQueue.write('POST', reopen ? '/sr/orders/reopen' : '/sr/orders/complete',
+      body: {'at': DateTime.now().millisecondsSinceEpoch ~/ 1000}, label: reopen ? 'দিন আবার খোলা' : 'আজকের অর্ডার সম্পন্ন', queueable: !reopen));
+  if (r == null || !context.mounted) return false;
+  toast(context, r.queued ? 'ইন্টারনেট এলে পার্টনারকে জানানো হবে।' : (r.data['message'] ?? 'হয়েছে।').toString());
+  return true;
 }
 
-class _RingPainter extends CustomPainter {
-  _RingPainter(this.v);
-  final double v;
-  @override
-  void paint(Canvas canvas, Size size) {
-    final c = size.center(Offset.zero);
-    const r = 36.0;
-    final base = Paint()..color = const Color(0x33FFFFFF)..style = PaintingStyle.stroke..strokeWidth = 8;
-    final fg = Paint()..color = Colors.white..style = PaintingStyle.stroke..strokeWidth = 8..strokeCap = StrokeCap.round;
-    canvas.drawCircle(c, r, base);
-    if (v > 0) canvas.drawArc(Rect.fromCircle(center: c, radius: r), -math.pi / 2, 2 * math.pi * v.clamp(0, 1), false, fg);
-  }
-
-  @override
-  bool shouldRepaint(covariant _RingPainter o) => o.v != v;
+/// "X কার্টন Y পিস" / "Y পিস".
+String qtyText(int pcs, int qpu, String unit) {
+  if (qpu <= 1 || pcs < qpu) return '${bn(pcs)} পিস';
+  final u = pcs ~/ qpu, e = pcs % qpu;
+  return '${bn(u)} $unit${e > 0 ? ' ${bn(e)} পিস' : ''}';
 }
 
-/// SR1 · আজ (design): who + bell, today's sale + target ring, মেমো · দোকান · ওভার · কমিশন, "নতুন অর্ডার".
+/// SR1 · আজ (design SR1গ): avatar + name + bell on the light page, blue sales card with the Happy mark and a
+/// target line, then "আজকের হিসাব" — memos, over, commission.
 class SrDashboardPage extends StatelessWidget {
-  const SrDashboardPage({super.key, required this.onNewOrder, required this.onHistory});
-  final VoidCallback onNewOrder, onHistory;
+  const SrDashboardPage({super.key, required this.onProfile});
+  final VoidCallback onProfile;
 
   static const icBell = '<path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20a2 2 0 0 0 4 0"/>';
-  static const icNew = '<circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/>';
+  static const _icMemo = '<path d="M6 3h9l4 4v14H6z"/><path d="M9 12h7M9 16h7"/>';
+  static const _icUp = '<path d="M12 19V5M6 11l6-6 6 6"/>';
+  static const _icDown = '<path d="M12 5v14M6 13l6 6 6-6"/>';
 
   @override
   Widget build(BuildContext context) {
     final photo = ApiClient.asset(context.watch<AuthState>().profile['photo']);
     return AsyncBody(
       sky: true,
+      bottom: 110,
       load: () => loadCached('sr_dashboard', () => ApiClient.get('/sr/dashboard')),
       builder: (context, d, reload) {
         final profile = _m(d['profile']);
         final today = _m(d['today']);
-        final todayValue = num0(today['value']);
+        final value = num0(today['value']);
         final target = num0(profile['daily_target']);
-        final pct = target > 0 ? (todayValue / target * 100).round().clamp(0, 100) : 0;
+        final pct = target > 0 ? (value / target * 100).round().clamp(0, 100) : 0;
         final name = '${profile['name'] ?? ''}';
-        final date = '${d['date'] ?? todayYmd()}';
-        return SkyBox(
-          height: 290,
-          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            SkyHead(
-              leading: LetterAvatar(name, size: 44, bg: HC.lilac, fg: HC.ink, fontSize: 17, image: photo == null ? null : NetImage(photo)),
-              kicker: 'SR · ${profile['company']} · ${profile['partner'] ?? ''}',
-              title: name,
-              trailing: GlassBtn(
-                icon: icBell, label: 'নোটিফিকেশন', dot: int0(d['unread']) > 0,
-                onTap: () async {
-                  await Navigator.of(context).push(MaterialPageRoute(builder: (_) => const SrNotificationsPage()));
-                  reload();
-                },
+        final blocks = <Widget>[
+          // head
+          Padding(
+            padding: const EdgeInsets.only(bottom: 4),
+            child: Row(children: [
+              Semantics(
+                button: true, label: 'আমি',
+                child: GestureDetector(
+                  onTap: onProfile,
+                  child: LetterAvatar(name, size: 48, bg: HC.sky, fg: Colors.white, fontSize: 19, image: photo == null ? null : NetImage(photo)),
+                ),
               ),
-            ),
-            const SizedBox(height: 16),
-            Padding(
-              padding: const EdgeInsets.only(bottom: 6),
-              child: Row(children: [
-                Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text('আজকের বিক্রি · ${dateBn(date)}', style: hs(12, color: HC.onSky)),
-                  const SizedBox(height: 2),
+              const SizedBox(width: 12),
+              Expanded(child: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis, style: hs(20, w: w8, h: 1.2))),
+              Semantics(
+                button: true, label: 'নোটিফিকেশন',
+                child: GestureDetector(
+                  onTap: () async {
+                    await Navigator.of(context).push(MaterialPageRoute(builder: (_) => const SrNotificationsPage()));
+                    reload();
+                  },
+                  child: Container(
+                    width: 48, height: 48,
+                    decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle),
+                    child: Stack(alignment: Alignment.center, children: [
+                      const Svg(icBell, size: 22, color: HC.ink, stroke: 1.9),
+                      if (int0(d['unread']) > 0)
+                        Positioned(top: 11, right: 12, child: Container(width: 10, height: 10,
+                            decoration: BoxDecoration(color: HC.red2, shape: BoxShape.circle, border: Border.all(color: Colors.white, width: 2)))),
+                    ]),
+                  ),
+                ),
+              ),
+            ]),
+          ),
+          // sales hero
+          Container(
+            height: 170,
+            decoration: BoxDecoration(color: HC.sky, borderRadius: BorderRadius.circular(26),
+                boxShadow: const [BoxShadow(color: Color(0xCC1A3FD6), blurRadius: 32, offset: Offset(0, 18), spreadRadius: -18)]),
+            clipBehavior: Clip.antiAlias,
+            child: Stack(children: [
+              const Positioned(right: -40, bottom: -56, child: IgnorePointer(child: HappyMark())),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 22, 20, 20),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Row(children: [
+                    Container(width: 8, height: 8, decoration: const BoxDecoration(color: Color(0xFF5BE38F), shape: BoxShape.circle)),
+                    const SizedBox(width: 8),
+                    Text('আজকের বিক্রি', style: hs(14, color: Colors.white.withValues(alpha: .9))),
+                  ]),
+                  const SizedBox(height: 14),
                   FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft,
-                      child: Text(tk(todayValue), style: hs(36, w: w8, color: Colors.white, ls: -.5, h: 1.15, num: true))),
-                ])),
-                const SizedBox(width: 16),
-                _Ring(pct),
-              ]),
-            ),
-            gap12,
-            HCard(
-              lift: true, padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 4),
-              child: HStrip(style: StripStyle.plain, valueSize: 20, [
-                HStat('মেমো', bn(int0(today['orders'])), labelOnTop: false),
-                HStat('দোকান', bn(int0(today['retailers'])), color: HC.ink2, labelOnTop: false),
-                HStat('ওভার', '+${tk(today['over_oc'])}', color: HC.blue, labelOnTop: false),
-                HStat('কমিশন', '−${tk(num0(today['comm_oc']).abs())}', color: HC.red, labelOnTop: false),
-              ]),
-            ),
-            gap12,
-            HBtn('নতুন অর্ডার', icon: icNew, onTap: onNewOrder, height: 52, radius: 18, fontSize: 17),
-          ]),
-        );
+                      child: Text(tk(value), style: hs(44, w: w8, color: Colors.white, h: 1, ls: -1.3, num: true))),
+                  const Spacer(),
+                  if (target > 0)
+                    Row(children: [
+                      Expanded(child: GrowBar(value: pct / 100)),
+                      const SizedBox(width: 10),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+                        decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(999)),
+                        child: Text('${bn(pct)}%', style: hs(13, w: w8, color: HC.sky, num: true)),
+                      ),
+                    ]),
+                ]),
+              ),
+            ]),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(4, 6, 4, 0),
+            child: Text('আজকের হিসাব', style: hs(13, w: w7, color: const Color(0xFF8A93A6))),
+          ),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+            decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(24),
+                boxShadow: const [BoxShadow(color: Color(0x59121A2B), blurRadius: 28, offset: Offset(0, 10), spreadRadius: -20)]),
+            child: Column(children: [
+              _HRow(icon: _icMemo, bg: HC.soft, fg: HC.sky, label: 'আজকের মেমো', value: bn(int0(today['orders']))),
+              _HRow(icon: _icUp, bg: HC.greenSoft, fg: HC.green, label: 'ওভার', value: '+${tk(today['over_oc'])}', valueColor: HC.green, top: true),
+              _HRow(icon: _icDown, bg: HC.redSoft2, fg: HC.red2, label: 'কমিশন', value: '−${tk(num0(today['comm_oc']).abs())}', valueColor: HC.red2, top: true),
+            ]),
+          ),
+        ];
+        return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          for (var i = 0; i < blocks.length; i++) Padding(padding: EdgeInsets.only(top: i == 0 ? 0 : 12), child: Rise(index: i + 1, child: blocks[i])),
+        ]);
       },
     );
   }
 }
 
-/// SR5 · সামারি tab: net (my due), memo · total, over / commission / net, product table.
+class _HRow extends StatelessWidget {
+  const _HRow({required this.icon, required this.bg, required this.fg, required this.label, required this.value, this.valueColor = HC.ink, this.top = false});
+  final String icon, label, value;
+  final Color bg, fg, valueColor;
+  final bool top;
+  @override
+  Widget build(BuildContext context) => Container(
+        padding: const EdgeInsets.symmetric(vertical: 14),
+        decoration: BoxDecoration(border: top ? const Border(top: BorderSide(color: Color(0xFFF0F2F6))) : null),
+        child: Row(children: [
+          Container(width: 48, height: 48, alignment: Alignment.center, decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(16)),
+              child: Svg(icon, size: 22, color: fg, stroke: 2)),
+          const SizedBox(width: 14),
+          Expanded(child: Text(label, style: hs(16, w: w6))),
+          Text(value, style: hs(22, w: w8, color: valueColor, num: true)),
+        ]),
+      );
+}
+
+/// SR5 · সামারি: total + memo count, over / commission / net, and what was ordered per product.
 class SrDaySummary extends StatelessWidget {
   const SrDaySummary(this.day, {super.key});
   final Map<String, dynamic> day;
   @override
   Widget build(BuildContext context) {
     final s = _m(day['stats']);
-    final products = (day['products'] as List?)?.map(_m).toList() ?? [];
+    final products = ((day['products'] as List?)?.map(_m) ?? const <Map<String, dynamic>>[]).where((p) => int0(p['ordered_pcs']) > 0).toList();
     final net = num0(s['oc']);
+    final over = num0(s['over_oc']), comm = num0(s['comm_oc']).abs();
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      HCard(
+      Rise(index: 3, child: HCard(
         lift: true, padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+          Row(children: [
             Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('নিট · আমার পাওনা', style: hs(12, color: HC.muted)),
-              Text(sMoney(net), style: hs(30, w: w8, color: net < 0 ? HC.red : HC.blue, h: 1.1, num: true)),
+              Text('মোট অর্ডার', style: hs(12, color: HC.muted)),
+              FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text(tk(s['value']), style: hs(30, w: w8, h: 1.15, num: true))),
             ])),
-            Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
-              Text('${bn(int0(s['orders']))}টি মেমো · মোট অর্ডার', style: hs(12, color: HC.muted)),
-              Text(tk(s['value']), style: hs(17, w: w7, num: true)),
+            HChip('${bn(int0(s['orders']))}টি মেমো', bg: HC.soft, fg: HC.sky, size: 12.5),
+          ]),
+          const SizedBox(height: 12),
+          Container(
+            padding: const EdgeInsets.only(top: 12),
+            decoration: const BoxDecoration(border: Border(top: BorderSide(color: Color(0xFFEEF1F6)))),
+            child: HStrip(style: StripStyle.plain, [
+              HStat('ওভার', '+${tk(over)}', color: HC.green),
+              HStat('কমিশন', '−${tk(comm)}', color: HC.red2),
+              HStat('নিট', sMoney(net), color: HC.sky),
             ]),
-          ]),
-          gap12,
-          HStrip(style: StripStyle.soft, [
-            HStat('ওভার', '+${tk(s['over_oc'])}', color: HC.blue),
-            HStat('কমিশন', '−${tk(num0(s['comm_oc']).abs())}', color: HC.red),
-            HStat('নিট', sMoney(net)),
-          ]),
+          ),
         ]),
-      ),
+      )),
       gap12,
-      HCard(
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+      Rise(index: 4, child: HCard(
+        radius: 22, padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          const _ProdRow(['পণ্য', 'অর্ডার', 'গেছে', 'নিয়েছে'], head: true),
+          Padding(
+            padding: const EdgeInsets.only(bottom: 4),
+            child: Row(children: [
+              Expanded(child: Text('পণ্য', style: hs(11, color: HC.muted))),
+              Text('অর্ডার', style: hs(11, color: HC.muted)),
+            ]),
+          ),
           if (products.isEmpty)
-            Padding(padding: const EdgeInsets.symmetric(vertical: 16), child: Text('এই তারিখে কোনো পণ্যের হিসাব নেই।', textAlign: TextAlign.center, style: hs(12, color: HC.muted)))
+            Padding(padding: const EdgeInsets.symmetric(vertical: 16), child: Text('এই তারিখে কোনো অর্ডার নেই।', textAlign: TextAlign.center, style: hs(12, color: HC.muted)))
           else
-            for (var i = 0; i < products.length; i++)
-              _ProdRow([
-                '${products[i]['name']}',
-                bn(int0(products[i]['ordered_pcs'])),
-                int0(products[i]['dispatched_pcs']) > 0 ? bn(int0(products[i]['dispatched_pcs'])) : '—',
-                int0(products[i]['delivered_pcs']) > 0 ? bn(int0(products[i]['delivered_pcs'])) : '—',
-              ], first: i == 0, soft: i.isOdd),
-          if (products.isNotEmpty && products.every((x) => int0(x['dispatched_pcs']) == 0))
-            Padding(padding: const EdgeInsets.only(top: 6), child: Text('ডেলিভারি কাল · গেছে/নিয়েছে তখন আসবে', style: hs(11, color: HC.muted))),
+            for (var i = 0; i < products.length; i++) _prodRow(products[i], i == 0),
         ]),
-      ),
+      )),
     ]);
+  }
+
+  Widget _prodRow(Map<String, dynamic> p, bool first) {
+    final q = int0(p['ordered_pcs']);
+    final k = int0(p['qty_per_unit']).clamp(1, 100000);
+    final unit = unitBn('${p['unit_type']}');
+    final tint = int.tryParse('FF${'${p['tint'] ?? ''}'.replaceFirst('#', '')}', radix: 16);
+    return Container(
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      decoration: BoxDecoration(border: first ? null : const Border(top: BorderSide(color: HC.line))),
+      child: Row(children: [
+        Container(
+          width: 34, height: 34, padding: const EdgeInsets.all(3),
+          decoration: BoxDecoration(color: tint == null ? HC.soft : Color(tint), borderRadius: BorderRadius.circular(10)),
+          clipBehavior: Clip.antiAlias,
+          child: NetImage(ApiClient.asset(p['image']), fit: BoxFit.contain,
+              fallback: Center(child: Text('${p['name']}'.characters.first, style: hs(14, w: w8, color: HC.ink2)))),
+        ),
+        const SizedBox(width: 10),
+        Expanded(child: Text('${p['name']}', maxLines: 1, overflow: TextOverflow.ellipsis, style: hs(13, w: w6))),
+        const SizedBox(width: 8),
+        Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
+          Text(qtyText(q, k, unit), style: hs(13, w: w7, num: true, h: 1.25)),
+          Text(k > 1 && q >= k ? 'মোট ${bn(q)} পিস' : (k > 1 ? '1 $unit = ${bn(k)} পিস' : ''), style: hs(10.5, color: const Color(0xFF8A93A6), num: true, h: 1.25)),
+        ]),
+      ]),
+    );
   }
 }
 
-/// SR7 · আমি (design): photo, name + ID, this month's target, links, version, logout.
+/// SR7 · আমি: photo (tap to change), name + ID, this month's target, day report, "অর্ডার কাটা শেষ", settings.
 class SrProfilePage extends StatefulWidget {
   const SrProfilePage({super.key});
   @override
@@ -197,6 +275,8 @@ class SrProfilePage extends StatefulWidget {
 
 class _SrProfilePageState extends State<SrProfilePage> {
   static const _months = ['জানুয়ারি', 'ফেব্রুয়ারি', 'মার্চ', 'এপ্রিল', 'মে', 'জুন', 'জুলাই', 'আগস্ট', 'সেপ্টেম্বর', 'অক্টোবর', 'নভেম্বর', 'ডিসেম্বর'];
+  static const _icReport = '<path d="M6 3h9l4 4v14H6z"/><path d="M9 12h7M9 16h7"/>';
+  bool? _done; // shown state right after a tap, until the next load
 
   Future<void> _pickPhoto(VoidCallback reload) async {
     final auth = context.read<AuthState>();
@@ -226,86 +306,80 @@ class _SrProfilePageState extends State<SrProfilePage> {
         final now = DateTime.tryParse('${d['today'] ?? ''}') ?? DateTime.now();
         final daysLeft = DateTime(now.year, now.month + 1, 0).day - now.day;
         final name = '${p['name'] ?? ''}';
-        return SkyBox(
-          height: 250,
-          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            Center(
-              child: Semantics(
-                button: true, label: 'ছবি পরিবর্তন করুন',
-                child: GestureDetector(
-                  onTap: () => _pickPhoto(reload),
-                  child: Stack(clipBehavior: Clip.none, children: [
-                    LetterAvatar(name, size: 72, ring: true, fontSize: 28, image: photo == null ? null : NetImage(photo)),
-                    Positioned(right: -2, bottom: -2, child: Container(
-                      width: 24, height: 24,
-                      decoration: BoxDecoration(color: HC.ink, shape: BoxShape.circle, border: Border.all(color: Colors.white, width: 2)),
-                      child: const Icon(Icons.photo_camera_rounded, size: 12, color: Colors.white),
-                    )),
-                  ]),
-                ),
+        final done = _done ?? d['day_completed'] == true;
+        final blocks = <Widget>[
+          Column(children: [
+            Semantics(
+              button: true, label: 'ছবি পরিবর্তন করুন',
+              child: GestureDetector(
+                onTap: () => _pickPhoto(reload),
+                child: LetterAvatar(name, size: 72, ring: true, fg: HC.blue, fontSize: 28, image: photo == null ? null : NetImage(photo)),
               ),
             ),
             const SizedBox(height: 10),
             Text(name, textAlign: TextAlign.center, maxLines: 1, overflow: TextOverflow.ellipsis, style: hs(20, w: w7, color: Colors.white)),
             Text('SR · ${p['company']} · ${p['partner']} · ID ${p['code'] ?? ''}', textAlign: TextAlign.center, maxLines: 2, overflow: TextOverflow.ellipsis, style: hs(12, color: HC.onSky)),
-            const SizedBox(height: 20),
-            HCard(
-              lift: true, padding: const EdgeInsets.all(18),
-              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                Row(children: [
-                  Expanded(child: Text('${_months[now.month - 1]}ের লক্ষ্য', style: hs(14, w: w7))),
-                  if (monthTarget > 0) HChip('${bn(monthPct)}%', size: 12),
-                ]),
-                gap12,
-                Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
-                  Expanded(child: FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft,
-                      child: Text(tk(monthValue), style: hs(26, w: w8, num: true, h: 1.1)))),
-                  if (monthTarget > 0) Text('/ ${tk(monthTarget)}', style: hs(13, color: HC.muted, num: true)),
-                ]),
-                gap12,
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(5),
-                  child: Container(
-                    height: 10, color: HC.chip, alignment: Alignment.centerLeft,
-                    child: FractionallySizedBox(
-                      widthFactor: monthPct / 100,
-                      child: Container(decoration: const BoxDecoration(gradient: LinearGradient(colors: [HC.sky, Color(0xFF5B8CFF)]))),
-                    ),
-                  ),
-                ),
-                gap12,
-                Text(monthTarget <= 0
-                    ? 'মাসিক লক্ষ্য নির্ধারিত নেই'
-                    : (monthValue >= monthTarget ? 'লক্ষ্য অর্জিত ✓' : 'আর ${tk(monthTarget - monthValue)} বাকি · ${bn(daysLeft)} দিন আছে'),
-                    style: hs(12, color: HC.muted, num: true)),
+            const SizedBox(height: 8),
+          ]),
+          HCard(
+            lift: true, padding: const EdgeInsets.all(18),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Row(children: [
+                Expanded(child: Text('${_months[now.month - 1]}ের লক্ষ্য', style: hs(14, w: w7))),
+                if (monthTarget > 0) HChip('${bn(monthPct)}%', bg: HC.soft, fg: HC.blue, size: 12),
               ]),
-            ),
-            gap12,
-            HCard(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: Column(children: [
-                _Link('দিনের রিপোর্ট', () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const SrDayReportPage()))),
-                _Link('পাসওয়ার্ড পরিবর্তন', top: true, () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const ChangePasswordPage()))),
-                _Link('ব্লুটুথ প্রিন্টার', () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const PrinterPage())), top: true),
-                _Link('সিঙ্ক অবস্থা', () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const PendingPage())), top: true),
-                Container(
-                  constraints: const BoxConstraints(minHeight: 46),
+              gap12,
+              Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+                Expanded(child: FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft,
+                    child: Text(tk(monthValue), style: hs(26, w: w8, num: true, h: 1.1)))),
+                if (monthTarget > 0) Text('/ ${tk(monthTarget)}', style: hs(13, color: HC.muted, num: true)),
+              ]),
+              gap12,
+              GrowBar(value: monthPct / 100, track: HC.chip, fill: HC.sky),
+              gap12,
+              Text(monthTarget <= 0
+                  ? 'মাসিক লক্ষ্য নির্ধারিত নেই'
+                  : (monthValue >= monthTarget ? 'লক্ষ্য অর্জিত ✓' : 'আর ${tk(monthTarget - monthValue)} বাকি · ${bn(daysLeft)} দিন আছে'),
+                  style: hs(12, color: HC.muted, num: true)),
+            ]),
+          ),
+          HBtn('দিনের রিপোর্ট তৈরি করুন', kind: HBtnKind.sky, icon: _icReport,
+              onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const SrDayReportPage()))),
+          _EndDayBtn(done: done, onTap: () async {
+            if (await completeDay(context, reopen: done)) {
+              setState(() => _done = !done);
+              reload();
+            }
+          }),
+          HCard(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: Column(children: [
+              _Link('পাসওয়ার্ড পরিবর্তন', () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const ChangePasswordPage()))),
+              _Link('ব্লুটুথ প্রিন্টার', () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const PrinterPage())), top: true),
+              _Link('সিঙ্ক অবস্থা', () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const PendingPage())), top: true),
+              Container(
+                constraints: const BoxConstraints(minHeight: 46),
+                decoration: const BoxDecoration(border: Border(top: BorderSide(color: HC.line))),
+                child: Row(children: [
+                  Expanded(child: Text('অ্যাপ সংস্করণ', style: hs(13, color: HC.muted))),
+                  Text('${ApiClient.versionName} (${ApiClient.buildNumber})', style: hs(13, color: HC.muted, num: true)),
+                ]),
+              ),
+              InkWell(
+                onTap: () => signOut(context),
+                child: Container(
+                  constraints: const BoxConstraints(minHeight: 50), alignment: Alignment.centerLeft,
                   decoration: const BoxDecoration(border: Border(top: BorderSide(color: HC.line))),
-                  child: Row(children: [
-                    Expanded(child: Text('অ্যাপ সংস্করণ', style: hs(13, color: HC.muted))),
-                    Text('${ApiClient.versionName} (${ApiClient.buildNumber})', style: hs(13, color: HC.muted, num: true)),
-                  ]),
+                  child: Text('লগআউট', style: hs(15, w: w7, color: HC.red)),
                 ),
-                InkWell(
-                  onTap: () => signOut(context),
-                  child: Container(
-                    constraints: const BoxConstraints(minHeight: 50), alignment: Alignment.centerLeft,
-                    decoration: const BoxDecoration(border: Border(top: BorderSide(color: HC.line))),
-                    child: Text('লগআউট', style: hs(15, w: w7, color: HC.red)),
-                  ),
-                ),
-              ]),
-            ),
+              ),
+            ]),
+          ),
+        ];
+        return SkyBox(
+          height: 250,
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            for (var i = 0; i < blocks.length; i++) Padding(padding: EdgeInsets.only(top: i == 0 ? 0 : 12), child: Rise(index: i + 1, child: blocks[i])),
           ]),
         );
       },
@@ -313,29 +387,29 @@ class _SrProfilePageState extends State<SrProfilePage> {
   }
 }
 
-class _ProdRow extends StatelessWidget {
-  const _ProdRow(this.cells, {this.head = false, this.first = false, this.soft = false});
-  final List<String> cells;
-  final bool head, first, soft;
+/// Red outlined "⏹ আজকের অর্ডার কাটা শেষ করুন"; once done it turns green (tap to open the day again).
+class _EndDayBtn extends StatelessWidget {
+  const _EndDayBtn({required this.done, required this.onTap});
+  final bool done;
+  final VoidCallback onTap;
   @override
-  Widget build(BuildContext context) => Container(
-        padding: EdgeInsets.symmetric(vertical: head ? 0 : 9).copyWith(bottom: head ? 4 : 9),
-        decoration: BoxDecoration(border: head || first ? null : const Border(top: BorderSide(color: HC.line))),
-        child: Row(children: [
-          Expanded(
-            flex: 11,
-            child: head
-                ? Text(cells[0], style: hs(11, color: HC.muted))
-                : Row(children: [
-                    LetterAvatar(cells[0], size: 26, radius: 8, bg: soft ? HC.soft : HC.chip, fg: soft ? HC.blue : HC.ink2, fontSize: 10),
-                    const SizedBox(width: 8),
-                    Expanded(child: Text(cells[0], maxLines: 2, overflow: TextOverflow.ellipsis, style: hs(13, w: w6))),
-                  ]),
+  Widget build(BuildContext context) => Semantics(
+        button: true,
+        child: Press(
+          child: Material(
+            color: done ? HC.greenSoft : Colors.white,
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16), side: done ? BorderSide.none : const BorderSide(color: HC.red2, width: 1.5)),
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              onTap: onTap,
+              child: Container(
+                height: 54, alignment: Alignment.center, padding: const EdgeInsets.symmetric(horizontal: 12),
+                child: Text(done ? '✓ আজকের অর্ডার কাটা শেষ · পার্টনারকে জানানো হয়েছে' : '⏹ আজকের অর্ডার কাটা শেষ করুন',
+                    maxLines: 1, overflow: TextOverflow.ellipsis, style: hs(done ? 14 : 15, w: w7, color: done ? HC.green : HC.red2)),
+              ),
+            ),
           ),
-          for (var i = 1; i < cells.length; i++)
-            Expanded(flex: 4, child: Text(cells[i], textAlign: TextAlign.right,
-                style: head ? hs(11, color: HC.muted) : hs(13, w: i == 1 ? w7 : FontWeight.w400, color: i == 1 ? HC.ink : HC.muted, num: true))),
-        ]),
+        ),
       );
 }
 

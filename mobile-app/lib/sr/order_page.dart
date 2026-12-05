@@ -4,21 +4,25 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
+import 'package:provider/provider.dart';
 
 import '../core/api.dart';
 import '../core/format.dart';
 import '../core/geo_filter.dart';
 import '../core/offline.dart';
 import '../core/realtime.dart';
+import '../core/session.dart';
 import '../core/tracker.dart';
 import '../ui/base_map.dart';
 import '../ui/common.dart';
 import '../ui/pwa_kit.dart';
 import '../ui/hkit.dart';
 import '../ui/me_layer.dart';
+import '../ui/motion.dart';
 import '../ui/tracker_banner.dart';
 import 'add_retailer.dart';
 import 'order_editor.dart';
+import 'sr_motion.dart';
 
 Map<String, dynamic> _m(Object? v) => Map<String, dynamic>.from((v ?? {}) as Map);
 
@@ -152,8 +156,6 @@ class _OrderPageState extends State<OrderPage> {
     return null;
   }
 
-  List<QueuedOp> get _pendingOrders => OfflineQueue.instance.ops.where((o) => o.method == 'POST' && o.path == '/sr/orders').toList();
-
   Future<void> _openEditor(List retailers, List products, Object? retailerId, {Map<String, dynamic>? existing}) async {
     Map<String, dynamic>? shop;
     for (final r in retailers) {
@@ -201,34 +203,44 @@ class _OrderPageState extends State<OrderPage> {
       if (_orderFor(orders, r['id']) == null) numbers['${r['id']}'] = ++n;
     }
 
-    return ListenableBuilder(
-      listenable: OfflineQueue.instance,
-      builder: (context, _) => Stack(children: [
-        Positioned.fill(child: _buildMap(shown, orders, numbers, retailers, products, completed)),
-        Positioned(
-          top: top + 14, left: 18, right: 18,
-          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            Row(children: [
-              if (widget.onBack != null) ...[_roundBtn(icon: Ic.back, label: 'ফিরে যান', onTap: widget.onBack!), const SizedBox(width: 10)],
-              Expanded(child: _searchBox()),
-              const SizedBox(width: 10),
-              _todayBtn(orders.length, completed, () => _openToday(day, orders, retailers, products, completed)),
-              const SizedBox(width: 10),
-              _roundBtn(icon: Ic.plus, label: 'নতুন দোকান যোগ করুন', onTap: _addShop, dark: true),
+    final auth = context.watch<AuthState>();
+    final photo = ApiClient.asset(auth.profile['photo']);
+    final me = '${auth.profile['name'] ?? 'আ'}';
+
+    // First open in a session: "লোকেশন খোঁজা হচ্ছে…", then the map comes into focus, pins pop, the list slides up.
+    return IntroOnce(
+      id: 'sr2',
+      hold: const Duration(milliseconds: 2050),
+      loader: MapLoader(shops: shown.length),
+      builder: (context, delay) => ListenableBuilder(
+        listenable: OfflineQueue.instance,
+        builder: (context, _) => Stack(children: [
+          Positioned.fill(child: Arrive(delay: delay, child: _buildMap(shown, orders, numbers, retailers, products, completed, delay,
+              SrMePin(photo: photo == null ? null : NetworkImage(photo), letter: me.characters.first, delay: delay + const Duration(milliseconds: 150))))),
+          Positioned(
+            top: top + 14, left: 18, right: 18,
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Row(children: [
+                if (widget.onBack != null) ...[_roundBtn(icon: Ic.back, label: 'ফিরে যান', onTap: widget.onBack!), const SizedBox(width: 10)],
+                Expanded(child: _searchBox()),
+                const SizedBox(width: 10),
+                _roundBtn(icon: Ic.plus, label: 'নতুন দোকান যোগ করুন', onTap: _addShop, dark: true),
+              ]),
+              if (_searchFocus.hasFocus && searching) _suggest(shown, orders, retailers, products),
+              const SizedBox(height: 10),
+              const TrackerBanner(role: 'sr'),
+              if (_stale)
+                Align(child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                  decoration: BoxDecoration(color: const Color(0xF00A1640), borderRadius: BorderRadius.circular(999)),
+                  child: Text('অফলাইন · সংরক্ষিত তালিকা', style: hs(12, w: w6, color: Colors.white)),
+                )),
             ]),
-            if (_searchFocus.hasFocus && searching) _suggest(shown, orders, retailers, products),
-            const SizedBox(height: 10),
-            const TrackerBanner(role: 'sr'),
-            if (_stale)
-              Align(child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                decoration: BoxDecoration(color: const Color(0xF00A1640), borderRadius: BorderRadius.circular(999)),
-                child: Text('অফলাইন · সংরক্ষিত তালিকা', style: hs(12, w: w6, color: Colors.white)),
-              )),
-          ]),
-        ),
-        Positioned.fill(child: _sheet(shown, orders, retailers, products, completed, searching, numbers)),
-      ]),
+          ),
+          Positioned.fill(child: Arrive(delay: delay == Duration.zero ? delay : delay + const Duration(milliseconds: 750), slide: true,
+              child: _sheet(shown, orders, retailers, products, completed, searching, numbers))),
+        ]),
+      ),
     );
   }
 
@@ -238,22 +250,10 @@ class _OrderPageState extends State<OrderPage> {
           onTap: onTap,
           child: Container(
             width: 46, height: 46,
-            decoration: BoxDecoration(color: dark ? HC.ink : Colors.white, shape: BoxShape.circle,
-                boxShadow: [BoxShadow(color: dark ? const Color(0x400A1640) : const Color(0x260A1640), blurRadius: 16, offset: const Offset(0, 6))]),
+            decoration: BoxDecoration(color: dark ? HC.sky : Colors.white, shape: BoxShape.circle,
+                boxShadow: [BoxShadow(color: dark ? const Color(0x401A3FD6) : const Color(0x260A1640), blurRadius: 16, offset: const Offset(0, 6))]),
             alignment: Alignment.center,
             child: Svg(icon, size: 20, color: dark ? Colors.white : HC.ink, stroke: 2.2),
-          ),
-        ),
-      );
-
-  Widget _todayBtn(int count, bool done, VoidCallback onTap) => Semantics(
-        button: true, label: 'আজকের অর্ডার',
-        child: GestureDetector(
-          onTap: onTap,
-          child: Container(
-            height: 46, padding: const EdgeInsets.symmetric(horizontal: 12), alignment: Alignment.center,
-            decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(23), boxShadow: HC.liftSm),
-            child: Text('আজ · ${bn(count)}${done ? ' ✓' : ''}', style: hs(12, w: w7, num: true)),
           ),
         ),
       );
@@ -318,7 +318,7 @@ class _OrderPageState extends State<OrderPage> {
     );
   }
 
-  Widget _buildMap(List<Map<String, dynamic>> shown, List orders, Map<String, int> numbers, List retailers, List products, bool completed) {
+  Widget _buildMap(List<Map<String, dynamic>> shown, List orders, Map<String, int> numbers, List retailers, List products, bool completed, Duration delay, Widget mePin) {
     final first = shown.firstWhere((r) => num0(r['lat']) != 0, orElse: () => {});
     final center = _lat != null ? LatLng(_lat!, _lng!) : (first.isNotEmpty ? LatLng(num0(first['lat']), num0(first['lng'])) : const LatLng(23.8103, 90.4125));
     return Container(
@@ -335,9 +335,9 @@ class _OrderPageState extends State<OrderPage> {
         children: [
           if (kMapTiles) const BaseMapLayer(),
           // Below the shop pins: the 50 m circle must not cover them or eat their taps.
-          MeLayer(map: _map, active: widget.active, follow: _follow, scopeMetres: _scopeMetres, initial: _lat == null ? null : LatLng(_lat!, _lng!)),
+          MeLayer(map: _map, active: widget.active, follow: _follow, scopeMetres: _scopeMetres, initial: _lat == null ? null : LatLng(_lat!, _lng!), pin: mePin),
           MarkerLayer(markers: [
-            for (final r in shown)
+            for (final (i, r) in shown.indexed)
               if (num0(r['lat']) != 0)
                 Marker(
                   point: LatLng(num0(r['lat']), num0(r['lng'])), width: 180, height: 54, alignment: Alignment.topCenter,
@@ -347,7 +347,11 @@ class _OrderPageState extends State<OrderPage> {
                       setState(() => _focusedId = '${r['id']}');
                       _openShop(r, orders, retailers, products, completed);
                     },
-                    child: _pin('${r['name']}', numbers['${r['id']}'], '${r['id']}' == _focusedId),
+                    child: PopIn(
+                      key: ValueKey('pin${r['id']}'),
+                      delay: delay == Duration.zero ? Duration.zero : delay + Duration(milliseconds: 200 + 100 * i.clamp(0, 8)),
+                      child: _pin('${r['name']}', numbers['${r['id']}'], '${r['id']}' == _focusedId),
+                    ),
                   ),
                 ),
           ]),
@@ -400,7 +404,7 @@ class _OrderPageState extends State<OrderPage> {
       ]),
       children: [
         if (shown.isEmpty)
-          Padding(padding: const EdgeInsets.symmetric(vertical: 16), child: Text(searching ? '"${_q.trim()}"-এর সাথে মিলে যাওয়া কোনো দোকান পাওয়া যায়নি।' : 'আপনার ৫০ মিটারের মধ্যে কোনো দোকান নেই। খুঁজে নিন বা নতুন দোকান যোগ করুন।', textAlign: TextAlign.center, style: hs(13, color: HC.muted)))
+          Padding(padding: const EdgeInsets.symmetric(vertical: 16), child: Text(searching ? '"${_q.trim()}"-এর সাথে মিলে যাওয়া কোনো দোকান পাওয়া যায়নি।' : 'আপনার 50 মিটারের মধ্যে কোনো দোকান নেই। খুঁজে নিন বা নতুন দোকান যোগ করুন।', textAlign: TextAlign.center, style: hs(13, color: HC.muted)))
         else
           for (var i = 0; i < shown.length; i++) _shopRow(shown[i], i == 0, numbers['${shown[i]['id']}'], orders, retailers, products, completed),
       ],
@@ -412,7 +416,7 @@ class _OrderPageState extends State<OrderPage> {
     final o = _orderFor(orders, r['id']);
     final cancelled = '${o?['status_key'] ?? ''}'.toLowerCase() == 'cancelled';
     if (completed) {
-      toast(context, 'আজকের অর্ডার সম্পন্ন হয়েছে। পরিবর্তন করতে "আজ" থেকে দিনটি পুনরায় খুলুন।', error: true);
+      toast(context, 'আজকের অর্ডার কাটা শেষ করা হয়েছে। পরিবর্তন করতে "আমি" থেকে দিনটি আবার খুলুন।', error: true);
       return;
     }
     if (o != null && o['editable'] != true && !cancelled) {
@@ -452,7 +456,7 @@ class _OrderPageState extends State<OrderPage> {
             const SizedBox(width: 12),
             Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text('${r['name']}', maxLines: 1, overflow: TextOverflow.ellipsis, style: hs(15, w: w6)),
-              Text(status.isEmpty ? _distText(r['_d'] as double?) : '${_distText(r['_d'] as double?)} · $status', maxLines: 1, overflow: TextOverflow.ellipsis, style: hs(12, color: HC.muted, num: true)),
+              if (status.isNotEmpty) Text(status, maxLines: 1, overflow: TextOverflow.ellipsis, style: hs(12, color: HC.muted)),
             ])),
             const SizedBox(width: 8),
             if (o == null)
@@ -479,131 +483,5 @@ class _OrderPageState extends State<OrderPage> {
   Future<void> _addShop() async {
     final added = await Navigator.of(context).push<bool>(MaterialPageRoute(builder: (_) => const AddRetailerPage()));
     if (added == true) _load(silent: true);
-  }
-
-  Future<void> _complete(bool reopen) async {
-    final ok = await confirm(context, reopen ? 'আজকের দিন আবার খুলবেন?' : 'আজকের অর্ডার সম্পন্ন করবেন?',
-        body: reopen ? 'খুললে অর্ডার যোগ বা পরিবর্তন করতে পারবেন।' : 'সম্পন্ন করলে অর্ডারগুলো ডেলিভারি ট্রিপের জন্য প্রস্তুত হবে।', yes: reopen ? 'খুলুন' : 'সম্পন্ন করুন');
-    if (!ok || !mounted) return;
-    final r = await busy(context, () => OfflineQueue.write('POST', reopen ? '/sr/orders/reopen' : '/sr/orders/complete',
-        body: {'at': DateTime.now().millisecondsSinceEpoch ~/ 1000}, label: reopen ? 'দিন আবার খোলা' : 'আজকের অর্ডার সম্পন্ন', queueable: !reopen));
-    if (r != null && mounted) {
-      toast(context, r.queued ? 'ইন্টারনেট এলে সম্পন্ন হবে।' : (r.data['message'] ?? 'হয়েছে।').toString());
-      _load(silent: true);
-    }
-  }
-
-  Future<void> _openToday(Map<String, dynamic> day, List orders, List retailers, List products, bool completed) async {
-    final totals = _m(day['totals']);
-    final oc = num0(totals['oc']);
-    final pend = _pendingOrders;
-    final action = await showHSheet<String>(context, builder: (ctx) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
-      Row(children: [
-        Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text('আজকের অর্ডার', style: hs(18, w: w8)),
-          Text('${bn(totals['orders'] ?? 0)}টি মেমো · ${tk(totals['value'] ?? 0)} · O/C ${sMoney(oc)}', style: hs(12, color: HC.muted, num: true)),
-        ])),
-        Semantics(button: true, label: 'বন্ধ করুন', child: GestureDetector(
-          onTap: () => Navigator.pop(ctx),
-          child: Container(width: 40, height: 40, decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: HC.line)),
-              child: const Center(child: Svg('<path d="M18 6 6 18M6 6l12 12"/>', size: 16, color: HC.ink, stroke: 2.2))),
-        )),
-      ]),
-      gap12,
-      Container(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-        decoration: BoxDecoration(color: completed ? HC.bg : HC.soft, borderRadius: BorderRadius.circular(14)),
-        child: Text(completed
-            ? (day['locked'] == true ? 'দিন সম্পন্ন — অর্ডারগুলো ডেলিভারি ট্রিপে দেওয়া হয়েছে।' : 'দিন সম্পন্ন — ডেলিভারি ট্রিপের অপেক্ষায়। পরিবর্তনের জন্য পুনরায় খুলুন।')
-            : 'দিন খোলা আছে — কাজ শেষে "আজকের অর্ডার সম্পন্ন করুন" চাপুন, তাহলে পার্টনার ট্রিপে দিতে পারবেন।', style: hs(13)),
-      ),
-      gap12,
-      if (pend.isNotEmpty || orders.isNotEmpty)
-        HList(children: [
-          for (final o in pend)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 10),
-              child: Row(children: [
-                const NumDot('…', bg: HC.chip, fg: HC.ink2, size: 38),
-                const SizedBox(width: 12),
-                Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text(_retailerName(retailers, (o.body as Map)['retailer_id']), style: hs(14, w: w6)),
-                  Text('${bn(((o.body as Map)['items'] as List).length)}টি পণ্য · ইন্টারনেট এলে যাবে', style: hs(12, color: HC.muted)),
-                ])),
-                const HChip('সিঙ্ক বাকি', bg: HC.chip, fg: HC.ink2, size: 11),
-              ]),
-            ),
-          for (final raw in orders)
-            Builder(builder: (_) {
-              final o = _m(raw);
-              final ocv = num0(o['oc']);
-              final cancelled = '${o['status_key']}' == 'cancelled';
-              final editable = o['editable'] == true && !completed && !cancelled;
-              return Padding(
-                padding: const EdgeInsets.symmetric(vertical: 10),
-                child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                  Row(children: [
-                    LetterAvatar('${o['retailer']}', size: 38, radius: 12, bg: cancelled ? HC.chip : HC.soft, fg: cancelled ? HC.ink2 : HC.blue, fontSize: 15),
-                    const SizedBox(width: 12),
-                    Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Text('${o['retailer']}', maxLines: 1, overflow: TextOverflow.ellipsis, style: hs(14, w: w6)),
-                      Text('মেমো #${bn(o['code'])} · ${bn((o['items'] as List).length)}টি পণ্য · ${bn(o['time'] ?? '')}', style: hs(12, color: HC.muted, num: true)),
-                    ])),
-                    Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
-                      Text(tk(o['sr_total']), style: hs(14, w: w7, num: true)),
-                      Text('O/C ${sMoney(ocv)}', style: hs(11, w: w7, color: ocv > 0 ? HC.blue : (ocv < 0 ? HC.red : HC.muted), num: true)),
-                    ]),
-                  ]),
-                  if (editable) ...[
-                    const SizedBox(height: 8),
-                    Row(mainAxisAlignment: MainAxisAlignment.end, children: [
-                      HBtn('সম্পাদনা', kind: HBtnKind.line, expand: false, height: 38, radius: 12, fontSize: 13, onTap: () {
-                        Navigator.pop(ctx);
-                        _openEditor(retailers, products, o['retailer_id'], existing: o);
-                      }),
-                      const SizedBox(width: 8),
-                      HBtn('বাতিল', kind: HBtnKind.danger, expand: false, height: 38, radius: 12, fontSize: 13, onTap: () async {
-                        if (!await confirm(ctx, 'অর্ডার বাতিল করবেন?', body: '${o['retailer']}-এর আজকের অর্ডার মুছে যাবে।', danger: true, yes: 'বাতিল করুন')) return;
-                        if (!ctx.mounted) return;
-                        final r = await busy(ctx, () => OfflineQueue.write('DELETE', '/sr/orders/${o['id']}', label: '${o['retailer']}-এর অর্ডার বাতিল'));
-                        if (r != null && ctx.mounted) {
-                          toast(ctx, r.queued ? 'ইন্টারনেট এলে বাতিল হবে।' : (r.data['message'] ?? 'বাতিল হয়েছে।').toString());
-                          Navigator.pop(ctx, 'reload');
-                        }
-                      }),
-                    ]),
-                  ] else
-                    Align(alignment: Alignment.centerRight, child: Padding(
-                      padding: const EdgeInsets.only(top: 6),
-                      child: HChip(statusBnKey('${o['status_key'] ?? o['status']}'), bg: cancelled ? HC.redSoft : HC.chip, fg: cancelled ? HC.red : HC.ink2, size: 11),
-                    )),
-                ]),
-              );
-            }),
-        ])
-      else
-        const HEmpty('আজ এখনো কোনো অর্ডার নেই', body: 'ম্যাপ থেকে দোকান বেছে অর্ডার নিন।'),
-      if (orders.isNotEmpty || completed) ...[
-        gap16,
-        completed
-            ? HBtn('আজকের দিন পুনরায় খুলুন', kind: HBtnKind.line, onTap: () => Navigator.pop(ctx, 'reopen'))
-            : HBtn('আজকের অর্ডার সম্পন্ন করুন', onTap: () => Navigator.pop(ctx, 'complete')),
-      ],
-    ]));
-    if (!mounted) return;
-    if (action == 'complete') {
-      await _complete(false);
-    } else if (action == 'reopen') {
-      await _complete(true);
-    } else if (action == 'reload') {
-      _load(silent: true);
-    }
-  }
-
-  String _retailerName(List retailers, Object? id) {
-    for (final r in retailers) {
-      if ('${(r as Map)['id']}' == '$id') return r['name'].toString();
-    }
-    return 'দোকান #$id';
   }
 }

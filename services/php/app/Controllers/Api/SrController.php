@@ -120,6 +120,7 @@ final class SrController extends Controller
                 'profile' => $profile,
                 'month' => SrStats::range($sr['id'], date('Y-m-01'), $today),
                 'month_label' => date('F Y'),
+                'day_completed' => Order::isDayCompleted($sr['id'], $today),
             ];
         });
     }

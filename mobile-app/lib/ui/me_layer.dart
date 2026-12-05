@@ -13,7 +13,10 @@ import 'hkit.dart';
 /// jumping, shows the direction of travel, and (while [follow] is true) the camera glides with it.
 /// While [active] (the map is on screen) the GPS runs at one fix per second.
 class MeLayer extends StatefulWidget {
-  const MeLayer({super.key, required this.map, required this.active, required this.follow, this.initial, this.scopeMetres});
+  const MeLayer({super.key, required this.map, required this.active, required this.follow, this.initial, this.scopeMetres, this.pin});
+  /// Replaces the blue dot (SR: a red pin with the SR's photo); it is drawn centred on a 120×140 box
+  /// whose centre is the position.
+  final Widget? pin;
   final MapController map;
   final bool active, follow;
   /// Shown until the live stream delivers its first fix.
@@ -111,7 +114,11 @@ class _MeLayerState extends State<MeLayer> with SingleTickerProviderStateMixin {
           return IgnorePointer(child: Stack(children: [
             if (widget.scopeMetres != null)
               CircleLayer(circles: [CircleMarker(point: p, radius: widget.scopeMetres!, useRadiusInMeter: true, color: const Color(0x1A1F4FE0), borderColor: const Color(0x8C1F4FE0), borderStrokeWidth: 1.5)]),
-            MarkerLayer(markers: [Marker(point: p, width: 64, height: 64, child: _dot())]),
+            MarkerLayer(markers: [
+              widget.pin == null
+                  ? Marker(point: p, width: 64, height: 64, child: _dot())
+                  : Marker(point: p, width: 120, height: 140, child: widget.pin!),
+            ]),
           ]));
         },
       );

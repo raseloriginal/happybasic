@@ -113,7 +113,7 @@ class _ChangePasswordPageState extends State<ChangePasswordPage> {
       child: ListView(padding: const EdgeInsets.all(16), children: [
         TextField(controller: _cur, obscureText: true, decoration: const InputDecoration(labelText: 'বর্তমান পাসওয়ার্ড')),
         const SizedBox(height: 12),
-        TextField(controller: _new, obscureText: true, decoration: const InputDecoration(labelText: 'নতুন পাসওয়ার্ড (কমপক্ষে ৬ অক্ষর)')),
+        TextField(controller: _new, obscureText: true, decoration: const InputDecoration(labelText: 'নতুন পাসওয়ার্ড (কমপক্ষে 6 অক্ষর)')),
         const SizedBox(height: 12),
         TextField(controller: _again, obscureText: true, decoration: const InputDecoration(labelText: 'নতুন পাসওয়ার্ড আবার')),
         const SizedBox(height: 20),

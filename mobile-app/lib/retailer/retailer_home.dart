@@ -229,7 +229,7 @@ class _Bell extends StatelessWidget {
                     constraints: const BoxConstraints(minWidth: 16), height: 16, padding: const EdgeInsets.symmetric(horizontal: 3),
                     alignment: Alignment.center,
                     decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(8)),
-                    child: Text(count > 9 ? '৯+' : bn(count), style: hs(10, w: w8, color: HC.blue, h: 1)),
+                    child: Text(count > 9 ? '9+' : bn(count), style: hs(10, w: w8, color: HC.blue, h: 1)),
                   ),
                 ),
             ]),
@@ -455,7 +455,7 @@ class _HistoryPageState extends State<_HistoryPage> {
               padding: const EdgeInsets.all(4),
               decoration: BoxDecoration(color: const Color(0x29FFFFFF), borderRadius: BorderRadius.circular(14)),
               child: Row(children: [
-                for (final (k, t) in const [('7', '৭ দিন'), ('30', '৩০ দিন'), ('month', 'এই মাস')])
+                for (final (k, t) in const [('7', '7 দিন'), ('30', '30 দিন'), ('month', 'এই মাস')])
                   Expanded(
                     child: GestureDetector(
                       behavior: HitTestBehavior.opaque,

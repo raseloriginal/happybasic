@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../core/tracker.dart';
 import '../ui/common.dart';
 import '../ui/hkit.dart';
+import '../ui/motion.dart';
 import '../ui/pwa_kit.dart';
 import '../ui/update.dart';
 import 'order_page.dart';
@@ -60,7 +61,7 @@ class _SrHomeState extends State<SrHome> {
         if (!did) _go(0); // Android back from a tab goes to আজ first
       },
       child: SkyStatusBar(
-        light: _tab != 1,
+        light: _tab >= 2, // আজ has a light page, অর্ডার a map
         child: Scaffold(
           backgroundColor: HC.outer,
           body: Frame(
@@ -69,7 +70,7 @@ class _SrHomeState extends State<SrHome> {
               color: HC.bg,
               child: Stack(children: [
                 IndexedStack(index: _tab, children: [
-                  SrDashboardPage(onNewOrder: () => _go(1), onHistory: () => _go(2)),
+                  SrDashboardPage(onProfile: () => _go(3)),
                   lazy(1, () => OrderPage(onBack: () => _go(0), active: _tab == 1)),
                   lazy(2, () => const SrHistoryPage()),
                   lazy(3, () => const SrProfilePage()),
@@ -81,12 +82,19 @@ class _SrHomeState extends State<SrHome> {
           bottomNavigationBar: Frame(
             shrink: true,
             color: HC.outer,
-            child: HTabBar(index: _tab, onTap: _go, items: const [
+            // The bar slides up once when the app opens (design).
+            child: TweenAnimationBuilder<double>(
+              tween: Tween(begin: lowMotion(context) ? 0 : 1, end: 0),
+              duration: const Duration(milliseconds: 500),
+              curve: kEase,
+              builder: (_, k, child) => FractionalTranslation(translation: Offset(0, k), child: child),
+              child: HTabBar(index: _tab, onTap: _go, active: HC.sky, items: const [
               HNavItem('আজ', _icHome),
               HNavItem('অর্ডার', _icOrder),
               HNavItem('হিস্ট্রি', _icHistory),
               HNavItem('আমি', _icMe),
             ]),
+            ),
           ),
         ),
       ),
