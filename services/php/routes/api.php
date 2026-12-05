@@ -58,6 +58,7 @@ $router->group(['prefix' => 'api/v1', 'middleware' => [ApiMiddleware::class]], s
 
         $router->get('/retailers', [SrOrder::class, 'retailers']);
         $router->post('/retailers', [SrOrder::class, 'storeRetailer']);
+        $router->post('/retailers/{id:\d+}', [SrOrder::class, 'updateRetailer']);
         $router->get('/orders/today', [SrOrder::class, 'day']);
         $router->post('/orders', [SrOrder::class, 'store']);
         $router->put('/orders/{id:\d+}', [SrOrder::class, 'update']);

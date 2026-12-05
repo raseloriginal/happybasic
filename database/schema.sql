@@ -236,6 +236,7 @@ CREATE TABLE IF NOT EXISTS `retailers` (
     `created_by_sr_id` INT UNSIGNED NULL,
     `name` VARCHAR(150) NOT NULL,
     `owner_name` VARCHAR(150) NULL DEFAULT NULL,
+    `photo_path` VARCHAR(255) NULL DEFAULT NULL,
     `phone` VARCHAR(30) NULL,
     `address` VARCHAR(255) NOT NULL,
     `lat` DECIMAL(10, 7) NOT NULL,

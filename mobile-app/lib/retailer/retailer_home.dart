@@ -321,7 +321,7 @@ class _LiveCardState extends State<_LiveCard> with SingleTickerProviderStateMixi
                   height: 6, color: HC.soft, alignment: Alignment.centerLeft,
                   child: FractionallySizedBox(
                     widthFactor: .65,
-                    child: Container(decoration: const BoxDecoration(gradient: LinearGradient(colors: [HC.blue, Color(0xFF5B8CFF)]))),
+                    child: Container(decoration: const BoxDecoration(color: HC.sky)),
                   ),
                 ),
               ),

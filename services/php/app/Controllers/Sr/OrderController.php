@@ -11,6 +11,7 @@ use App\Models\Order;
 use App\Models\Product;
 use App\Models\Retailer;
 use App\Support\HttpError;
+use App\Support\ImageUpload;
 use Core\Controller;
 use Core\Database;
 use Core\Request;
@@ -71,8 +72,9 @@ final class OrderController extends Controller
             $sr = SrAuthMiddleware::sr();
             $data = $this->check($request, [
                 'name' => 'required|string|max:150',
+                'owner_name' => 'nullable|string|max:150',
                 'phone' => 'nullable|string|max:30',
-                'address' => 'required|string|max:255',
+                'address' => 'nullable|string|max:255',
                 'lat' => 'required|numeric',
                 'lng' => 'required|numeric',
             ]);
@@ -82,14 +84,51 @@ final class OrderController extends Controller
             }
             $r = Retailer::create($sr['partner_id'], $sr['id'], [
                 'name' => (string) $data['name'],
+                'owner_name' => ($data['owner_name'] ?? '') === '' ? null : (string) $data['owner_name'],
                 'phone' => $phone,
-                'address' => (string) $data['address'],
+                'address' => (string) ($data['address'] ?? ''),
                 'lat' => round((float) $data['lat'], 7),
                 'lng' => round((float) $data['lng'], 7),
             ]);
             ActivityLog::record('Created', 'Retailer', "SR {$sr['name']} added retailer \"{$r['name']}\"", $sr['user_id']);
 
             return ['message' => "\"{$r['name']}\" দোকানটি যোগ হয়েছে।", 'retailer' => ['id' => (string) $r['id']] + $r];
+        });
+    }
+
+    /** POST /sr/retailers/{id} (multipart): shop name, owner, phone (valid BD number), address, location, optional photo. */
+    public function updateRetailer(Request $request, int $id): Response
+    {
+        return $this->action(function () use ($request, $id): array {
+            $sr = SrAuthMiddleware::sr();
+            $data = $this->check($request, [
+                'name' => 'required|string|max:150',
+                'owner_name' => 'nullable|string|max:150',
+                'phone' => 'required|string|max:30',
+                'address' => 'nullable|string|max:255',
+                'lat' => 'required|numeric',
+                'lng' => 'required|numeric',
+            ]);
+            $phone = \App\Support\Phone::normalize((string) $data['phone']);
+            if ($phone === null) {
+                throw new HttpError('সঠিক বাংলাদেশি মোবাইল নম্বর দিন (যেমন 01711234567)।', 422, ['phone' => ['সঠিক মোবাইল নম্বর দিন।']]);
+            }
+            $file = $request->file('photo');
+            $photo = $file !== null && ($file['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_NO_FILE
+                ? ImageUpload::store($request, 'photo', 'retailers', 480)
+                : null;
+            $r = Retailer::updateBySr($id, [
+                'name' => (string) $data['name'],
+                'owner_name' => ($data['owner_name'] ?? '') === '' ? null : (string) $data['owner_name'],
+                'phone' => $phone,
+                'address' => (string) ($data['address'] ?? ''),
+                'lat' => round((float) $data['lat'], 7),
+                'lng' => round((float) $data['lng'], 7),
+                'photo_path' => $photo,
+            ]);
+            ActivityLog::record('Updated', 'Retailer', "SR {$sr['name']} edited retailer \"{$r['name']}\"", $sr['user_id']);
+
+            return ['message' => "\"{$r['name']}\" দোকানের তথ্য সংরক্ষিত হয়েছে।", 'retailer' => ['id' => (string) $r['id']] + $r];
         });
     }
 

@@ -168,10 +168,10 @@ class _OrderPageState extends State<OrderPage> {
       _follow = false;
     });
     if (shop['lat'] != null && num0(shop['lat']) != 0) _moveTo(num0(shop['lat']), num0(shop['lng']), 18);
-    final saved = await Navigator.of(context).push<bool>(MaterialPageRoute(
+    await Navigator.of(context).push<bool>(MaterialPageRoute(
       builder: (_) => OrderEditorPage(shop: shop!, products: products.map(_m).toList(), existing: existing),
     ));
-    if (saved == true) _load(silent: true);
+    if (mounted) _load(silent: true); // also after a shop edit (name, phone, location)
   }
 
   @override

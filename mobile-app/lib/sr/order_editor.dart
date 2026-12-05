@@ -14,6 +14,7 @@ import '../ui/hkit.dart';
 import '../ui/motion.dart';
 import '../ui/pwa_kit.dart';
 import 'memo_share.dart';
+import 'shop_edit.dart';
 import 'sr_motion.dart';
 import 'sr_pages.dart' show qtyText;
 
@@ -166,6 +167,11 @@ class _OrderEditorPageState extends State<OrderEditorPage> {
       toast(context, 'এই অর্ডার ট্রিপে চলে গেছে — আর পরিবর্তন করা যাবে না।', error: true);
       return;
     }
+    // A shop without a valid Bangladeshi number cannot get an order until the number is fixed.
+    if (bdPhone('${widget.shop['phone']}') == null) {
+      if (!await showPhoneWarning(context, widget.shop) || !mounted) return;
+      if (!await _editShop() || !mounted || bdPhone('${widget.shop['phone']}') == null) return;
+    }
     final key = '${p['id']}';
     final res = await showHSheet<_Line>(context, builder: (_) => _ProductSheet(line: (_cart[key] ?? _Line(p)).copy(), existing: _cart.containsKey(key)));
     if (!mounted || res == null) return;
@@ -179,6 +185,14 @@ class _OrderEditorPageState extends State<OrderEditorPage> {
     final to = box != null && box.attached ? box.localToGlobal(box.size.center(Offset.zero)) : Offset(48, size.height - 60);
     await flyToCart(context, _thumb(p, 80, 22), Offset(size.width / 2, size.height * .62), to);
     if (mounted) setState(() => _bump++);
+  }
+
+  /// "দোকানের তথ্য" popup; true when saved (the shop map here is updated in place).
+  Future<bool> _editShop() async {
+    final r = await showShopEdit(context, widget.shop);
+    if (r == null || !mounted) return false;
+    setState(() => widget.shop.addAll(r));
+    return true;
   }
 
   Future<void> _longPress(Map<String, dynamic> p) async {
@@ -329,19 +343,36 @@ class _OrderEditorPageState extends State<OrderEditorPage> {
           backgroundColor: HC.bg,
           body: Stack(children: [
             CustomScrollView(slivers: [
-              SliverPadding(
-                padding: EdgeInsets.fromLTRB(18, top + 12, 18, 0),
-                sliver: SliverToBoxAdapter(
-                  child: SkyBox(
-                    height: 132,
+              // Flat blue head (132 px under the status bar, rounded bottom) like the design.
+              SliverToBoxAdapter(
+                child: Stack(children: [
+                  Positioned(left: 0, right: 0, top: 0, height: 132 + top,
+                      child: const DecoratedBox(decoration: BoxDecoration(color: HC.sky, borderRadius: BorderRadius.vertical(bottom: Radius.circular(30))))),
+                  Padding(
+                    padding: EdgeInsets.fromLTRB(18, top + 12, 18, 0),
                     child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                       Rise(index: 1, child: Row(children: [
                         const SkyBack(),
                         const SizedBox(width: 10),
                         Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                           Text('${widget.shop['name']}', maxLines: 1, overflow: TextOverflow.ellipsis, style: hs(19, w: w8, color: Colors.white, h: 1.2)),
-                          if (phone.isNotEmpty)
-                            Padding(padding: const EdgeInsets.only(top: 4), child: Text(phone, style: hs(12, color: HC.onSky, ls: .3, num: true))),
+                          const SizedBox(height: 4),
+                          Row(children: [
+                            Flexible(child: Text(phone.isEmpty ? 'নম্বর নেই' : bn(phone), maxLines: 1, overflow: TextOverflow.ellipsis,
+                                style: hs(12, color: bdPhone(phone) == null ? const Color(0xFFFFC2BF) : HC.onSky, ls: .3, num: true))),
+                            const SizedBox(width: 6),
+                            Semantics(
+                              button: true, label: 'দোকানের তথ্য বদলান',
+                              child: GestureDetector(
+                                onTap: _editShop,
+                                child: Container(
+                                  width: 22, height: 22, alignment: Alignment.center,
+                                  decoration: BoxDecoration(color: const Color(0x2EFFFFFF), borderRadius: BorderRadius.circular(7)),
+                                  child: const Svg('<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13 7l4 4"/>', size: 12, color: Colors.white, stroke: 2.4),
+                                ),
+                              ),
+                            ),
+                          ]),
                         ])),
                         const SizedBox(width: 10),
                         _glass(_three ? _icGrid3 : _icGrid2, 'গ্রিড / তালিকা', () {
@@ -352,9 +383,10 @@ class _OrderEditorPageState extends State<OrderEditorPage> {
                         _glass(_icSearch, 'পণ্য খুঁজুন', () => setState(() => _searchOpen = !_searchOpen)),
                       ])),
                       if (_searchOpen || _q.isNotEmpty) ...[gap12, _searchPanel()],
+                      SizedBox(height: _searchOpen || _q.isNotEmpty ? 0 : 132 + top - (top + 12) - 46),
                     ]),
                   ),
-                ),
+                ]),
               ),
               if (_locked)
                 SliverToBoxAdapter(
@@ -364,7 +396,7 @@ class _OrderEditorPageState extends State<OrderEditorPage> {
                   ),
                 ),
               SliverPadding(
-                padding: EdgeInsets.fromLTRB(20, _searchOpen || _q.isNotEmpty ? 14 : 30, 20, 14),
+                padding: const EdgeInsets.fromLTRB(20, 16, 20, 14),
                 sliver: SliverToBoxAdapter(child: Rise(index: 2, child: Text(q.isEmpty ? 'সব পণ্য' : 'খোঁজার ফলাফল', style: hs(17, w: w8)))),
               ),
               if (shown.isEmpty)

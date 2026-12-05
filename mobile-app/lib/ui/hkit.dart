@@ -51,26 +51,13 @@ TextStyle hs(double size, {FontWeight w = FontWeight.w400, Color color = HC.ink,
 
 const w5 = FontWeight.w500, w6 = FontWeight.w600, w7 = FontWeight.w700, w8 = FontWeight.w800;
 
-/// The blue sky behind the top of a screen: radial highlight, dot grid, curved bottom edge.
+/// The blue sky behind the top of a screen: one solid design blue with a curved bottom edge (no glow, no dots).
 class SkyPainter extends CustomPainter {
   const SkyPainter();
   @override
   void paint(Canvas canvas, Size size) {
     final clip = Path()..addOval(Rect.fromCenter(center: Offset(size.width / 2, 0), width: size.width * 2.4, height: size.height * 2));
-    canvas.save();
-    canvas.clipPath(clip);
-    final rect = Offset.zero & size;
-    canvas.drawRect(rect, Paint()..color = HC.sky);
-    final c = Offset(size.width * .85, -size.height * .1);
-    final r = math.sqrt(math.pow(c.dx, 2) + math.pow(size.height - c.dy, 2)) * .55;
-    canvas.drawRect(rect, Paint()..shader = RadialGradient(colors: const [Color(0xA68CB4FF), Color(0x008CB4FF)]).createShader(Rect.fromCircle(center: c, radius: r)));
-    final dot = Paint()..color = const Color(0x17FFFFFF);
-    for (double y = 8; y < size.height; y += 16) {
-      for (double x = 8; x < size.width; x += 16) {
-        canvas.drawCircle(Offset(x, y), 1.2, dot);
-      }
-    }
-    canvas.restore();
+    canvas.drawPath(clip, Paint()..color = HC.sky);
   }
 
   @override

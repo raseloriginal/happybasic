@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use App\Support\ApiUrl;
 use App\Support\HttpError;
 use App\Support\Phone;
+use Core\Auth;
 use Core\Database;
 
 /** Retail shops, shared by every SR of the same partner. */
@@ -34,7 +36,7 @@ final class Retailer
     {
         if ($lat !== null && $lng !== null && $limit !== null && $limit > 0) {
             $rows = self::db()->fetchAll(
-                "SELECT id, partner_id, created_by_sr_id, name, phone, address, lat, lng, due_balance
+                "SELECT id, partner_id, created_by_sr_id, name, owner_name, photo_path, phone, address, lat, lng, due_balance
                  FROM retailers
                  WHERE status = 'active'
                  ORDER BY ((lat - ?) * (lat - ?) + (lng - ?) * (lng - ?)) ASC, id DESC
@@ -43,23 +45,31 @@ final class Retailer
             );
         } else {
             $rows = self::db()->fetchAll(
-                "SELECT id, partner_id, created_by_sr_id, name, phone, address, lat, lng, due_balance
+                "SELECT id, partner_id, created_by_sr_id, name, owner_name, photo_path, phone, address, lat, lng, due_balance
                  FROM retailers
                  WHERE status = 'active'
                  ORDER BY id DESC"
             );
         }
 
-        return array_map(static fn(array $r): array => [
+        return array_map([self::class, 'mapRow'], $rows);
+    }
+
+    /** One shop as the SR / DSR apps see it. */
+    public static function mapRow(array $r): array
+    {
+        return [
             'id' => (int) $r['id'],
             'name' => $r['name'],
+            'owner_name' => (string) ($r['owner_name'] ?? ''),
+            'photo' => ApiUrl::abs($r['photo_path'] ?? null),
             'phone' => $r['phone'] ? Phone::format($r['phone']) : '',
             'address' => $r['address'],
             'lat' => (float) $r['lat'],
             'lng' => (float) $r['lng'],
             'sr_id' => isset($r['created_by_sr_id']) ? (int) $r['created_by_sr_id'] : null,
             'due' => (float) $r['due_balance'],
-        ], $rows);
+        ];
     }
 
     /** @param array<string, mixed> $r */
@@ -137,6 +147,48 @@ final class Retailer
     }
 
     /** @param array{name:string, phone:?string, address:string, lat:float, lng:float} $d */
+    /**
+     * SR edits a shop from the app (name, owner, phone, address, location, photo). Shops are global, so this
+     * changes the shop for every partner. When the phone changes, the shop's app account moves to the new
+     * number (password = the new number), unless another shop still uses the old one or the new number
+     * already has an account.
+     */
+    public static function updateBySr(int $id, array $d): array
+    {
+        $row = self::db()->fetch("SELECT * FROM retailers WHERE id = ? AND status = 'active'", [$id]);
+        if ($row === null) {
+            throw new HttpError('দোকানটি পাওয়া যায়নি।', 404);
+        }
+        if (abs($d['lat']) > 90 || abs($d['lng']) > 180 || ($d['lat'] == 0.0 && $d['lng'] == 0.0)) {
+            throw new HttpError('দোকানের লোকেশন দিন।', 422);
+        }
+
+        self::db()->transaction(function () use ($id, $d, $row): void {
+            self::db()->execute(
+                'UPDATE retailers SET name = ?, owner_name = ?, phone = ?, address = ?, lat = ?, lng = ?, photo_path = COALESCE(?, photo_path) WHERE id = ?',
+                [$d['name'], $d['owner_name'], $d['phone'], $d['address'], $d['lat'], $d['lng'], $d['photo_path'], $id]
+            );
+            $old = (string) ($row['phone'] ?? '');
+            if ($old !== '' && self::phoneKey($old) !== self::phoneKey($d['phone'])) {
+                self::movePhone($old, $d['phone']);
+            }
+        });
+
+        return self::mapRow(self::db()->fetch('SELECT * FROM retailers WHERE id = ?', [$id]));
+    }
+
+    private static function movePhone(string $old, string $new): void
+    {
+        if (self::db()->fetch("SELECT id FROM retailers WHERE phone = ? AND status = 'active' LIMIT 1", [$old]) !== null) {
+            return; // another shop still signs in with the old number
+        }
+        $user = self::db()->fetch("SELECT id FROM users WHERE phone = ? AND role = 'retailer' AND deleted_at IS NULL LIMIT 1", [$old]);
+        if ($user === null || self::db()->fetch('SELECT id FROM users WHERE phone = ? LIMIT 1', [$new]) !== null) {
+            return;
+        }
+        self::db()->execute('UPDATE users SET phone = ?, password = ? WHERE id = ?', [$new, Auth::hashPassword(self::phoneKey($new)), $user['id']]);
+    }
+
     public static function create(int $partnerId, int $srId, array $d): array
     {
         if (abs($d['lat']) > 90 || abs($d['lng']) > 180 || ($d['lat'] == 0.0 && $d['lng'] == 0.0)) {
@@ -152,8 +204,8 @@ final class Retailer
         }
 
         self::db()->execute(
-            'INSERT INTO retailers (partner_id, created_by_sr_id, name, phone, address, lat, lng) VALUES (NULL, ?, ?, ?, ?, ?, ?)',
-            [$srId, $d['name'], $d['phone'], $d['address'], $d['lat'], $d['lng']]
+            'INSERT INTO retailers (partner_id, created_by_sr_id, name, owner_name, phone, address, lat, lng) VALUES (NULL, ?, ?, ?, ?, ?, ?, ?)',
+            [$srId, $d['name'], $d['owner_name'] ?? null, $d['phone'], $d['address'], $d['lat'], $d['lng']]
         );
 
         return self::present(self::findForPartner($partnerId, (int) self::db()->lastInsertId()));

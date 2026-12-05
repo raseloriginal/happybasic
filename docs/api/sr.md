@@ -11,7 +11,7 @@ An SR belongs to one partner and one company. Prices come from the partner's lat
   "products": [ { "id": "1", "name": "Salman khan", "unit_type": "Dozen", "qty_per_unit": 12,
                   "unit_price": 6360, "pc_price": 530, "available_pcs": 813,
                   "image": "/uploads/products/x.webp", "tint": "#fefce8", "code": "SK" } ],
-  "retailers": [ { "id": "2941", "name": "Said Anwar", "phone": "", "address": "…", "lat": 24.28, "lng": 88.75, "sr_id": 4, "due": 0 } ],
+  "retailers": [ { "id": "2941", "name": "Said Anwar", "owner_name": "", "photo": null, "phone": "", "address": "…", "lat": 24.28, "lng": 88.75, "sr_id": 4, "due": 0 } ],
   "day": { "date": "2026-11-25", "completed": false, "locked": false, "orders": [ /* order */ ], "totals": { "orders": 0, "value": 0, "oc": 0 } },
   "day_completed": false
 }
@@ -63,9 +63,16 @@ Body `{ "at": <unix seconds> }`. Completing makes the SR's orders assignable to 
 
 ### `POST /sr/retailers` — add a shop (online only)
 ```json
-{ "name": "রহিম স্টোর", "phone": "01712345678", "address": "বাজার রোড", "lat": 24.28, "lng": 88.75 }
+{ "name": "রহিম স্টোর", "owner_name": "রহিম", "phone": "01712345678", "address": "বাজার রোড", "lat": 24.28, "lng": 88.75 }
 ```
-`name`, `address`, `lat`, `lng` required (location must be real, not 0,0). A shop with the same name within ~30 m is rejected. Response `{ ok, message, retailer }`.
+`name`, `lat`, `lng` required (location must be real, not 0,0); `owner_name`, `phone`, `address` optional. A shop with the same name within ~30 m is rejected. Response `{ ok, message, retailer }`.
+
+### `POST /sr/retailers/{id}` — edit a shop (multipart, online only)
+Fields `name`, `owner_name` (optional), `phone`, `address`, `lat`, `lng`, optional file `photo` (JPG/PNG/WebP, ≤ 3 MB, saved as a 480 px square).
+`phone` must be a valid Bangladeshi mobile (01XXXXXXXXX in any format). Shops are global, so the edit applies for every partner.
+When the phone changes, the shop's app account moves to the new number (password = the new number) unless another shop still uses the old number or the new number already has an account.
+Response `{ ok, message, retailer }`. Retailer rows (bootstrap / list) now also carry `owner_name` and `photo`.
+The app asks the SR to fix a wrong / missing number before a product can be added to that shop (SR3).
 
 ## Reports
 
