@@ -204,6 +204,14 @@ final class Product
         return self::findOrFail($partnerId, (int) self::db()->lastInsertId());
     }
 
+    public static function setImage(int $partnerId, int $id, string $path): array
+    {
+        self::findOrFail($partnerId, $id);
+        self::db()->execute('UPDATE products SET image_path = ? WHERE id = ? AND partner_id = ?', [$path, $id, $partnerId]);
+
+        return self::findOrFail($partnerId, $id);
+    }
+
     /** @param array<string, mixed> $d */
     public static function update(int $partnerId, int $id, array $d): array
     {

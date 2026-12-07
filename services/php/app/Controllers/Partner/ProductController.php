@@ -80,6 +80,21 @@ final class ProductController extends PartnerController
         });
     }
 
+    /** Image for one product: a file ("image") or a web link ("url"). Bulk add calls this per row. */
+    public function image(Request $request, int $id): Response
+    {
+        return $this->action(function () use ($request, $id): array {
+            $pid = $this->partnerId();
+            Product::findOrFail($pid, $id);
+            $url = trim((string) $request->input('url', ''));
+            $path = $url !== '' ? $this->downloadImage($url) : $this->storeImage($request);
+            if ($path === null) {
+                throw new HttpError('ছবি দিন।', 422);
+            }
+            return ['message' => 'ছবি সেভ হয়েছে।', 'product' => Product::present(Product::setImage($pid, $id, $path))];
+        });
+    }
+
     /** POST (not PUT) so the multipart form can carry a new image. */
     public function update(Request $request, int $id): Response
     {
@@ -178,10 +193,56 @@ final class ProductController extends PartnerController
         if ($file['error'] !== UPLOAD_ERR_OK || !is_uploaded_file($file['tmp_name'])) {
             throw new HttpError('Image upload failed. Please try again.', 422, ['image' => ['Upload failed.']]);
         }
-        if ($file['size'] > self::MAX_IMAGE_BYTES) {
+        return $this->keepImage($file['tmp_name']);
+    }
+
+    /** Public hosts only (no redirects, pinned IP) so a link cannot reach the server's own network. */
+    private function downloadImage(string $url): string
+    {
+        $p = parse_url($url);
+        $scheme = strtolower((string) ($p['scheme'] ?? ''));
+        $host = (string) ($p['host'] ?? '');
+        $ip = $host === '' ? '' : gethostbyname($host);
+        if (!in_array($scheme, ['http', 'https'], true)
+            || !filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE)) {
+            throw new HttpError('ছবির লিংক সঠিক নয়।', 422);
+        }
+        $port = (int) ($p['port'] ?? ($scheme === 'https' ? 443 : 80));
+        $body = '';
+        $ch = curl_init($url);
+        curl_setopt_array($ch, [
+            CURLOPT_FOLLOWLOCATION => false,
+            CURLOPT_PROTOCOLS => CURLPROTO_HTTP | CURLPROTO_HTTPS,
+            CURLOPT_RESOLVE => ["{$host}:{$port}:{$ip}"],
+            CURLOPT_TIMEOUT => 20,
+            CURLOPT_WRITEFUNCTION => static function ($ch, string $chunk) use (&$body): int {
+                $body .= $chunk;
+                return strlen($body) > self::MAX_IMAGE_BYTES ? 0 : strlen($chunk);
+            },
+        ]);
+        $ok = curl_exec($ch);
+        $code = (int) curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
+        curl_close($ch);
+        if (!$ok || $code !== 200) {
+            throw new HttpError('লিংক থেকে ছবি নামানো যায়নি।', 422);
+        }
+        $tmp = tempnam(sys_get_temp_dir(), 'img');
+        file_put_contents($tmp, $body);
+        try {
+            return $this->keepImage($tmp);
+        } finally {
+            if (is_file($tmp)) {
+                unlink($tmp);
+            }
+        }
+    }
+
+    private function keepImage(string $tmp): string
+    {
+        if (filesize($tmp) > self::MAX_IMAGE_BYTES) {
             throw new HttpError('Image must be 3 MB or smaller.', 422, ['image' => ['Too large.']]);
         }
-        $info = @getimagesize($file['tmp_name']);
+        $info = @getimagesize($tmp);
         $ext = self::IMAGE_TYPES[$info['mime'] ?? ''] ?? null;
         if ($ext === null) {
             throw new HttpError('Image must be a JPG, PNG or WebP file.', 422, ['image' => ['Unsupported type.']]);
@@ -192,7 +253,7 @@ final class ProductController extends PartnerController
             throw new HttpError('Could not save the image.', 500);
         }
         $name = bin2hex(random_bytes(12)) . '.' . $ext;
-        if (!move_uploaded_file($file['tmp_name'], $dir . '/' . $name)) {
+        if (!(is_uploaded_file($tmp) ? move_uploaded_file($tmp, $dir . '/' . $name) : copy($tmp, $dir . '/' . $name))) {
             throw new HttpError('Could not save the image.', 500);
         }
 

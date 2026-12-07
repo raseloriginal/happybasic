@@ -186,7 +186,7 @@
         // ------------------------------------------------------- bulk add
         // One company + category for the batch; rows typed or pasted from Excel (name, unit, pcs, buy, sell, MRP, barcode).
         const COLS = ['name', 'cat', 'unit', 'per', 'margin', 'mrp'];
-        const blank = () => ({ name: '', cat: String(bk?.rows.at(-1)?.cat || categories[0]?.id || ''), unit: 'Carton', per: '12', margin: '', mrp: '' });
+        const blank = () => ({ name: '', cat: String(bk?.rows.at(-1)?.cat || categories[0]?.id || ''), unit: 'Carton', per: '12', margin: '', mrp: '', img: null, url: '', src: '' });
         let bk = null;
         const unitOf = (v) => {
             const t = String(v || '').trim().toLowerCase();
@@ -197,7 +197,64 @@
             const c = categories.find((x) => x.name.toLowerCase() === t);
             return c ? String(c.id) : null;
         };
-        const touched = (x) => x.name.trim() || x.margin || x.mrp;
+        const touched = (x) => x.name.trim() || x.margin || x.mrp || x.src;
+        const thumb = (x) => x.src ? `<img src="${esc(x.src)}" alt="">` : '＋';
+
+        // CSV: quoted fields allowed; columns found by header name, in any order.
+        function parseCsv(text) {
+            const out = [[]]; let v = ''; let q = false;
+            for (let i = 0; i < text.length; i++) {
+                const c = text[i];
+                if (q) {
+                    if (c !== '"') v += c; else if (text[i + 1] === '"') { v += '"'; i++; } else q = false;
+                } else if (c === '"') q = true;
+                else if (c === ',') { out.at(-1).push(v); v = ''; }
+                else if (c === '\n') { out.at(-1).push(v); v = ''; out.push([]); }
+                else if (c !== '\r') v += c;
+            }
+            out.at(-1).push(v);
+            return out.filter((r) => r.some((x) => x.trim()));
+        }
+        const HEADS = {
+            name: /name|নাম/i, url: /image|photo|ছবি/i, cat: /categor|ক্যাটাগরি/i, unit: /box type|unit type|^unit$|ইউনিট/i,
+            per: /pcs|pieces? per|piece\s*\/\s*unit|পিস/i, margin: /margin|commission|মার্জিন|কমিশন/i, mrp: /mrp/i,
+        };
+        async function loadCsv(file) {
+            const [head, ...lines] = parseCsv((await file.text()).replace(/^\uFEFF/, ''));
+            const at = {};
+            Object.entries(HEADS).forEach(([k, re]) => { at[k] = (head || []).findIndex((h) => re.test(h.trim())); });
+            if (at.name < 0 || !lines.length) { H.showToast('ফাইলে "Name" কলাম বা কোনো পণ্য পাওয়া যায়নি'); return; }
+            const keep = bk.rows.filter(touched);
+            const base = blank();
+            bk.rows = keep.concat(lines.map((line) => {
+                const get = (k) => String(at[k] >= 0 ? line[at[k]] || '' : '').trim();
+                const num = (k) => get(k).replace(/[^\d.]/g, '');
+                const url = /^https?:\/\//i.test(get('url')) ? get('url') : '';
+                return {
+                    name: get('name'), cat: catOf(get('cat')) || base.cat, unit: unitOf(get('unit')) || 'Piece',
+                    per: num('per') || '1', margin: num('margin'), mrp: num('mrp'), img: null, url, src: url,
+                };
+            }));
+            bulk();
+            H.showToast(`${H.bnNum(lines.length)}টি পণ্য ফাইল থেকে এসেছে — দেখে সেভ করুন`);
+        }
+        app.addEventListener('change', (e) => {
+            if (!bk) return;
+            const el = e.target;
+            if (el.matches('[data-bcsv]') && el.files[0]) { loadCsv(el.files[0]); return; }
+            if (el.matches('[data-bcat]') && el.value) {
+                bk.rows.forEach((x) => { x.cat = el.value; });
+                app.querySelectorAll('[data-b="cat"]').forEach((s) => { s.value = el.value; });
+                return;
+            }
+            if (el.matches('[data-bimg]') && el.files[0]) {
+                const x = bk.rows[Number(el.dataset.bimg)];
+                x.img = el.files[0];
+                x.src = URL.createObjectURL(x.img);
+                el.previousElementSibling.innerHTML = thumb(x);
+                bulkFoot();
+            }
+        });
         const filled = () => bk.rows.filter(touched);
         const rowOk = (x) => x.name.trim() && x.margin !== '' && Number(x.margin) >= 0 && Number(x.margin) <= 999 && Number(x.per) >= 1;
 
@@ -226,12 +283,17 @@
                     <div class="pd-dhead"><b>একসাথে অনেক পণ্য যোগ</b><button type="button" class="icon-btn" data-bclose aria-label="বন্ধ করুন">×</button></div>
                     <div class="pd-dbody">
                         <div class="pd-lb">কোম্পানি<div class="pd-chips">${companies.map((c) => `<button type="button" class="pd-chip ${String(bk.co) === String(c.id) ? 'is-on' : ''}" data-bco="${c.id}">${esc(c.name)}</button>`).join('')}</div></div>
-                        <p class="pd-bhint">💡 Excel থেকে কপি করে প্রথম ঘরে পেস্ট করুন — কলাম ক্রম: নাম · ক্যাটাগরি · ইউনিট · পিস · মার্জিন % · MRP। লট এলে কেনা দর + মার্জিন = বিক্রি দর</p>
+                        <div class="pd-btools">
+                            <label class="btn btn-secondary">📄 CSV ফাইল আপলোড<input type="file" accept=".csv,text/csv" data-bcsv hidden></label>
+                            <select class="pd-in" data-bcat><option value="">সব সারির ক্যাটাগরি…</option>${categories.map((c) => `<option value="${c.id}">${esc(c.name)}</option>`).join('')}</select>
+                        </div>
+                        <p class="pd-bhint">CSV কলাম: Name · Image URL · Category · Unit Type · Pcs / Box · Margin<br>💡 Excel থেকে কপি করে প্রথম ঘরে পেস্ট করুন — কলাম ক্রম: নাম · ক্যাটাগরি · ইউনিট · পিস · মার্জিন % · MRP। লট এলে কেনা দর + মার্জিন = বিক্রি দর</p>
                         <div class="pd-bgrid">
-                            <div class="pd-brow pd-bhead"><span>#</span><span>পণ্যের নাম</span><span>ক্যাটাগরি</span><span>ইউনিট</span><span>পিস</span><span>মার্জিন %</span><span>MRP</span><span></span></div>
+                            <div class="pd-brow pd-bhead"><span>#</span><span>ছবি</span><span>পণ্যের নাম</span><span>ক্যাটাগরি</span><span>ইউনিট</span><span>পিস</span><span>মার্জিন %</span><span>MRP</span><span></span></div>
                             ${bk.rows.map((x, i) => `
                             <div class="pd-brow" data-brow="${i}">
                                 <span class="muted">${H.bnNum(i + 1)}</span>
+                                <label class="pd-bimg" title="ছবি দিন"><span>${thumb(x)}</span><input type="file" accept="image/jpeg,image/png,image/webp" data-bimg="${i}" hidden></label>
                                 ${cell(i, 'name', x, 'maxlength="150" placeholder="নাম"')}
                                 <select class="pd-in" data-b="cat" data-i="${i}">${categories.map((c) => `<option value="${c.id}" ${String(c.id) === String(x.cat) ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select>
                                 <select class="pd-in" data-b="unit" data-i="${i}">${units.map((u) => `<option value="${esc(u)}" ${u === x.unit ? 'selected' : ''}>${esc(H.bnUnit(u))}</option>`).join('')}</select>
@@ -311,8 +373,23 @@
                         margin: x.margin, mrp: x.mrp,
                     })),
                 }));
+                // Products are saved; images go one by one so a bad one does not undo the batch.
+                const btn = form.querySelector('[data-bsave]');
+                btn.disabled = true;
+                let failed = 0;
+                for (let i = 0; i < list.length; i++) {
+                    const x = list[i];
+                    if (!x.img && !x.url) continue;
+                    btn.textContent = `ছবি সেভ হচ্ছে ${H.bnNum(i + 1)}/${H.bnNum(list.length)}…`;
+                    const fd = new FormData();
+                    if (x.img) fd.append('image', x.img); else fd.append('url', x.url);
+                    try {
+                        res.products[i] = (await H.api('POST', H.url(`/partner/products/${res.products[i].id}/image`), fd)).product;
+                    } catch (err) { failed++; }
+                }
                 res.products.forEach((p) => products.unshift(p));
                 rows();
+                if (failed) res.message = `${H.bnNum(res.products.length)}টি পণ্য যোগ হয়েছে, ${H.bnNum(failed)}টির ছবি যায়নি (✏️ দিয়ে দিন)।`;
                 bk = null;
                 bulk();
                 H.showToast(res.message);
