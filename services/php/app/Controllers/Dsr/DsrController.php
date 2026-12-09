@@ -24,7 +24,8 @@ abstract class DsrController extends Controller
     /** @return array<string, mixed>|null */
     protected function trip(): ?array
     {
-        return DsrDelivery::activeTrip($this->dsr()['id']);
+        // the open trip; once it is settled, today's trip stays on screen (read-only) instead of an empty page
+        return DsrDelivery::activeTrip($this->dsr()['id']) ?? DsrDelivery::tripForDate($this->dsr()['id'], date('Y-m-d'));
     }
 
     /** Date picked in the page's date bar (?date=YYYY-MM-DD), or null for "current". */
