@@ -3,7 +3,6 @@ import 'package:flutter/services.dart';
 
 import '../core/api.dart';
 import '../core/format.dart';
-import '../core/offline.dart';
 import '../core/printer.dart';
 import '../core/tracker.dart';
 import '../ui/common.dart';
@@ -22,6 +21,7 @@ class ReadySalePage extends StatefulWidget {
 }
 
 class _ReadySalePageState extends State<ReadySalePage> {
+  String? _opId;
   bool _newShop = false;
   Map<String, dynamic>? _shop;
   List<Map<String, dynamic>> _directory = [];
@@ -162,17 +162,22 @@ class _ReadySalePageState extends State<ReadySalePage> {
     } else {
       body = {'mode': 'existing', 'retailer_id': int0(_shop!['id']), 'items': items};
     }
-    final label = 'রেডি সেল · $_shopName';
     final total = _total;
-    final r = await busy(context, () => OfflineQueue.write('POST', '/dsr/ready-sales', body: body, label: label, queueable: !_newShop));
-    if (r == null || !mounted) return;
+    // Online only: a sale parked on the phone would leave the van stock wrong and could sell the same goods twice.
+    // The same op id is reused on a retry, so a sale that reached the server before the network dropped is not made twice.
+    _opId ??= ApiClient.newOpId();
+    final data = await busy(context, () async {
+      try {
+        return await ApiClient.send('POST', '/dsr/ready-sales', body: body, opId: _opId);
+      } on ApiException catch (e) {
+        if (e.network) throw ApiException('ইন্টারনেট নেই, তাই রেডি সেল হয়নি। নেট এলে আবার "বিক্রি করুন" চাপুন।', network: true);
+        rethrow;
+      }
+    });
+    if (data == null || !mounted) return;
+    _opId = null;
     HapticFeedback.heavyImpact();
-    if (r.queued) {
-      toast(context, 'ফোনে সংরক্ষিত, ইন্টারনেট এলে পাঠানো হবে।');
-      Navigator.pop(context, true);
-      return;
-    }
-    final receipt = r.data['receipt'] == null ? null : _m(r.data['receipt']);
+    final receipt = data['receipt'] == null ? null : _m(data['receipt']);
     toast(context, '$_shopName-এ ${tk(total)} রেডি সেল হয়েছে');
     if (receipt != null && mounted) {
       final print = await confirm(context, 'রসিদ প্রিন্ট করবেন?', yes: 'প্রিন্ট');

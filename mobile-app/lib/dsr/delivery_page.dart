@@ -46,13 +46,24 @@ double stopBill(Map<String, dynamic> s) {
   return t;
 }
 
-/// Cash taken at a finished stop (bill part + old due collected).
-double stopCash(Map s) => s['status'] == 'Pending' ? 0 : num0(s['paid_amount']) + num0(s['old_due_collected']);
+/// Ready sales at this shop: paid in cash on the spot.
+double stopReady(Map s) {
+  var t = 0.0;
+  for (final c in (s['companies'] as List? ?? [])) {
+    if (_m(c)['ready_sale'] != true) continue;
+    for (final i in (_m(c)['items'] as List? ?? [])) {
+      t += int0(_m(i)['qty']) * num0(_m(i)['sr_rate']);
+    }
+  }
+  return t;
+}
+
+/// Cash taken at a stop: ready sales always; once the stop is done, paid_amount (ready sales included) + old due collected.
+double stopCash(Map s) => s['status'] == 'Pending' ? stopReady(s) : num0(s['paid_amount']) + num0(s['old_due_collected']);
 
 int stopItems(Map s) {
   var n = 0;
   for (final c in (s['companies'] as List? ?? [])) {
-    if (_m(c)['ready_sale'] == true) continue;
     n += ((_m(c)['items'] as List?) ?? const []).length;
   }
   return n;
@@ -245,7 +256,7 @@ class _DeliveryPageState extends State<DeliveryPage> {
     final done = stops.where((s) => s['status'] != 'Pending').length;
     final pending = stops.length - done;
     final cash = stops.fold<double>(0, (a, s) => a + stopCash(s));
-    final bill = stops.fold<double>(0, (a, s) => a + (s['status'] == 'Pending' ? stopBill(s) : num0(s['paid_amount']) + num0(s['due_amount'])));
+    final bill = stops.fold<double>(0, (a, s) => a + (s['status'] == 'Pending' ? stopBill(s) + stopReady(s) : num0(s['paid_amount']) + num0(s['due_amount'])));
 
     String? banner;
     var returned = false;

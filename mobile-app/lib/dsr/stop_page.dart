@@ -74,6 +74,8 @@ class StopPage extends StatefulWidget {
 
 class _StopPageState extends State<StopPage> {
   late final List<_Order> _orders;
+  /// Ready sales made at this shop (already paid on the spot; shown, not edited here).
+  late final List<Map<String, dynamic>> _ready;
   late List<Map<String, dynamic>> _damages;
   String _cancelReason = '';
 
@@ -86,6 +88,7 @@ class _StopPageState extends State<StopPage> {
   void initState() {
     super.initState();
     _orders = (_s['companies'] as List).map(_m).where((c) => c['ready_sale'] != true).map((c) => _Order(c, _pending)).toList();
+    _ready = (_s['companies'] as List).map(_m).where((c) => c['ready_sale'] == true).toList();
     _damages = (_s['damages'] as List?)?.map(_m).toList() ?? [];
     _cancelReason = cancelReasonBn('${_s['cancel_reason'] ?? ''}');
   }
@@ -613,6 +616,7 @@ class _StopPageState extends State<StopPage> {
                     gap12,
                   ],
                   for (final o in _orders) ...[_orderCard(o), gap12],
+                  if (_ready.isNotEmpty) ...[_readyCard(), gap12],
                   if (allCancelled && _cancelReason.isNotEmpty) ...[
                     Text('কারণ: $_cancelReason', style: hs(12.5, w: w6, color: HC.red)),
                     gap12,
@@ -685,6 +689,36 @@ class _StopPageState extends State<StopPage> {
         decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(999)),
         child: Text(t, style: hs(11, w: w7, color: fg, num: true)),
       );
+
+  Widget _readyCard() {
+    final items = [for (final c in _ready) ...((c['items'] as List?) ?? const []).map(_m)];
+    final total = items.fold<double>(0, (a, i) => a + int0(i['qty']) * num0(i['sr_rate']));
+    return Container(
+      padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(20), border: Border.all(color: const Color(0xFFBFE3CC), width: 1.5)),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Row(children: [
+          Expanded(child: Text('রেডি সেল', style: hs(15, w: w7))),
+          _chip('নগদ নেওয়া হয়েছে', const Color(0xFFE3F5EA), HC.green),
+          const SizedBox(width: 8),
+          Text(tk(total), style: hs(15, w: w8, color: HC.green, num: true)),
+        ]),
+        for (final c in _ready)
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Text('${c['order_code'] ?? ''} · ${c['name'] ?? ''}', style: hs(11.5, color: HC.muted, num: true)),
+          ),
+        for (final i in items)
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Row(children: [
+              Expanded(child: Text('${i['name'] ?? 'পণ্য'}', style: hs(13, w: w6, color: HC.ink2))),
+              Text('${bn(int0(i['qty']))} পিস · ${tk(int0(i['qty']) * num0(i['sr_rate']))}', style: hs(12.5, w: w7, num: true)),
+            ]),
+          ),
+      ]),
+    );
+  }
 
   Widget _orderCard(_Order o) {
     final cancelled = o.cancelled;
