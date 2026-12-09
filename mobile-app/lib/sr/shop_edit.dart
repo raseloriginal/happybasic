@@ -1,11 +1,12 @@
-import 'dart:typed_data';
-
 import 'package:flutter/material.dart';
-import 'package:image_picker/image_picker.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_map/flutter_map.dart';
+import 'package:latlong2/latlong.dart';
 
 import '../core/api.dart';
 import '../core/format.dart';
 import '../core/tracker.dart';
+import '../ui/base_map.dart';
 import '../ui/common.dart';
 import '../ui/hkit.dart';
 import '../ui/pwa_kit.dart';
@@ -22,7 +23,7 @@ String? bdPhone(String? v) {
 }
 
 /// "এই দোকানের নম্বর ঠিক নেই": asked before a product is added to a shop whose phone is wrong.
-/// Returns true when the SR chose to fix it now.
+/// Returns true when the SR chose to fix it now; "পরে" keeps taking the order.
 Future<bool> showPhoneWarning(BuildContext context, Map<String, dynamic> shop) async {
   final phone = '${shop['phone'] ?? ''}'.trim();
   final r = await showHSheet<bool>(context, builder: (ctx) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
@@ -38,10 +39,10 @@ Future<bool> showPhoneWarning(BuildContext context, Map<String, dynamic> shop) a
         Text(phone.isEmpty ? '${shop['name']}-এর কোনো মোবাইল নম্বর দেওয়া নেই।' : '${shop['name']} · ${bn(phone)} — এটি সঠিক বাংলাদেশি মোবাইল নম্বর নয়।',
             textAlign: TextAlign.center, style: hs(14, color: HC.muted)),
         const SizedBox(height: 4),
-        Text('অর্ডার নিতে আগে দোকানের নম্বর ঠিক করুন।', textAlign: TextAlign.center, style: hs(14, w: w6, color: HC.ink)),
+        Text('এখন ঠিক না করলেও অর্ডার নিতে পারবেন।', textAlign: TextAlign.center, style: hs(14, w: w6, color: HC.ink)),
         const SizedBox(height: 20),
         Row(children: [
-          SizedBox(width: 100, child: HBtn('পরে', kind: HBtnKind.white, height: 56, radius: 18, onTap: () => Navigator.pop(ctx, false))),
+          SizedBox(width: 100, child: HBtn('পরে করব', kind: HBtnKind.white, height: 56, radius: 18, onTap: () => Navigator.pop(ctx, false))),
           const SizedBox(width: 10),
           Expanded(child: HBtn('নম্বর ঠিক করুন', kind: HBtnKind.sky, height: 56, radius: 18, icon: _icPen, onTap: () => Navigator.pop(ctx, true))),
         ]),
@@ -55,7 +56,102 @@ const _icPen = '<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13 7l4 4"/>';
 Future<Map<String, dynamic>?> showShopEdit(BuildContext context, Map<String, dynamic> shop) =>
     showHSheet<Map<String, dynamic>>(context, builder: (_) => _ShopEdit(shop: shop));
 
-/// "দোকানের তথ্য": photo, shop name, owner, mobile, address and location — all editable.
+/// Map with the shop pin fixed at the centre: a chip top-left, one action button bottom-right.
+/// With [interactive] the SR can drag the map; [onMoved] gets the new centre.
+class ShopPinMap extends StatefulWidget {
+  const ShopPinMap({super.key, required this.point, this.interactive = false, this.onMoved, required this.chip, this.chipOk = false,
+      required this.action, this.onAction, this.busy = false});
+  final LatLng point;
+  final bool interactive, chipOk, busy;
+  final ValueChanged<LatLng>? onMoved;
+  final String chip, action;
+  final VoidCallback? onAction;
+  @override
+  State<ShopPinMap> createState() => _ShopPinMapState();
+}
+
+class _ShopPinMapState extends State<ShopPinMap> {
+  final _map = MapController();
+  int _drop = 0;
+
+  @override
+  void didUpdateWidget(ShopPinMap old) {
+    super.didUpdateWidget(old);
+    if (old.point != widget.point) {
+      try {
+        _map.move(widget.point, 18);
+      } catch (_) {}
+      _drop++;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Stack(children: [
+        Positioned.fill(
+          child: AnimatedOpacity(
+            duration: const Duration(milliseconds: 300),
+            opacity: widget.busy ? .55 : 1,
+            child: Container(
+              color: const Color(0xFFE9EEF6),
+              child: FlutterMap(
+                mapController: _map,
+                options: MapOptions(
+                  initialCenter: widget.point, initialZoom: 18, maxZoom: 21,
+                  interactionOptions: InteractionOptions(flags: widget.interactive ? InteractiveFlag.all & ~InteractiveFlag.rotate : InteractiveFlag.none),
+                  onPositionChanged: widget.interactive ? (cam, byUser) { if (byUser) widget.onMoved?.call(cam.center); } : null,
+                ),
+                children: [if (kMapTiles) const BaseMapLayer()],
+              ),
+            ),
+          ),
+        ),
+        IgnorePointer(
+          child: Center(
+            child: Transform.translate(
+              offset: const Offset(0, -22),
+              child: TweenAnimationBuilder<double>(
+                key: ValueKey(_drop), tween: Tween(begin: 0, end: 1), duration: const Duration(milliseconds: 600), curve: Curves.elasticOut,
+                builder: (_, t, child) => Transform.translate(offset: Offset(0, -40 * (1 - t)), child: Opacity(opacity: widget.busy ? .35 : t.clamp(0, 1).toDouble(), child: child)),
+                child: const Svg('<path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3" fill="#fff"/>', size: 46, color: Colors.white, stroke: 1.4, fill: HC.red2),
+              ),
+            ),
+          ),
+        ),
+        Positioned(
+          left: 10, top: 10,
+          child: Container(
+            height: 32, padding: const EdgeInsets.fromLTRB(6, 0, 11, 0),
+            decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(999), boxShadow: HC.liftSm),
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              Container(width: 20, height: 20, decoration: BoxDecoration(color: widget.chipOk ? HC.green : const Color(0xFF8A93A6), shape: BoxShape.circle),
+                  child: Center(child: Svg(widget.chipOk ? '<path d="M5 12l5 5 9-10"/>' : '<path d="M12 7v6M12 17h.01"/>', size: 11, color: Colors.white, stroke: 3.4))),
+              const SizedBox(width: 6),
+              Text(widget.chip, style: hs(12.5, w: w7, color: widget.chipOk ? HC.green : HC.muted)),
+            ]),
+          ),
+        ),
+        Positioned(
+          right: 10, bottom: 10,
+          child: GestureDetector(
+            onTap: widget.busy ? null : widget.onAction,
+            child: Container(
+              height: 40, padding: const EdgeInsets.symmetric(horizontal: 14),
+              decoration: BoxDecoration(color: HC.sky, borderRadius: BorderRadius.circular(999),
+                  boxShadow: const [BoxShadow(color: Color(0xE61A3FD6), blurRadius: 16, offset: Offset(0, 8), spreadRadius: -8)]),
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                widget.busy
+                    ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2.2, color: Colors.white))
+                    : const Svg('<circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2.4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/>', size: 16, color: Colors.white, stroke: 2.2),
+                const SizedBox(width: 6),
+                Text(widget.busy ? 'খুঁজছে…' : widget.action, style: hs(13, w: w7, color: Colors.white)),
+              ]),
+            ),
+          ),
+        ),
+      ]);
+}
+
+/// SR3খ "দোকানের তথ্য আপডেট": the mobile number and the shop's spot. Saving is on only after a change.
 class _ShopEdit extends StatefulWidget {
   const _ShopEdit({required this.shop});
   final Map<String, dynamic> shop;
@@ -64,165 +160,130 @@ class _ShopEdit extends StatefulWidget {
 }
 
 class _ShopEditState extends State<_ShopEdit> {
-  late final _name = TextEditingController(text: '${widget.shop['name'] ?? ''}');
-  late final _owner = TextEditingController(text: '${widget.shop['owner_name'] ?? ''}');
-  late final _phone = TextEditingController(text: bdPhone('${widget.shop['phone']}') ?? '${widget.shop['phone'] ?? ''}'.trim());
-  late final _address = TextEditingController(text: '${widget.shop['address'] ?? ''}');
-  late double _lat = num0(widget.shop['lat']), _lng = num0(widget.shop['lng']);
-  Uint8List? _photo;
-  bool _locating = false, _moved = false, _tried = false;
+  late final String _ph0 = bdPhone('${widget.shop['phone']}') ?? '${widget.shop['phone'] ?? ''}'.replaceAll(RegExp(r'\D'), '');
+  late final _phone = TextEditingController(text: _ph0);
+  late LatLng _pt = LatLng(num0(widget.shop['lat']), num0(widget.shop['lng']));
+  int _ls = 0; // 0 = saved spot, 1 = searching, 2 = new spot
+  bool get _hasSpot => _pt.latitude != 0 || _pt.longitude != 0;
 
   @override
   void dispose() {
-    _name.dispose();
-    _owner.dispose();
     _phone.dispose();
-    _address.dispose();
     super.dispose();
   }
 
-  Future<void> _pick(ImageSource src) async {
-    final x = await ImagePicker().pickImage(source: src, maxWidth: 1000, imageQuality: 85);
-    if (x == null) return;
-    final b = await x.readAsBytes();
-    if (mounted) setState(() => _photo = b);
-  }
-
   Future<void> _locate() async {
-    setState(() => _locating = true);
+    setState(() => _ls = 1);
     final p = await Tracker.currentOnce();
     if (!mounted) return;
+    if (p == null) {
+      setState(() => _ls = 0);
+      toast(context, Tracker.instance.problem ?? 'লোকেশন পাওয়া যায়নি।', error: true);
+      return;
+    }
     setState(() {
-      _locating = false;
-      if (p != null) {
-        _lat = p.latitude;
-        _lng = p.longitude;
-        _moved = true;
-      }
+      _pt = LatLng(p.latitude, p.longitude);
+      _ls = 2;
     });
-    if (p == null) toast(context, Tracker.instance.problem ?? 'লোকেশন পাওয়া যায়নি।', error: true);
   }
 
   Future<void> _save() async {
-    setState(() => _tried = true);
     final phone = bdPhone(_phone.text);
-    if (_name.text.trim().isEmpty || _address.text.trim().isEmpty || phone == null) return;
-    if (_lat == 0 && _lng == 0) {
-      toast(context, 'দোকানের লোকেশন নিন।', error: true);
-      return;
-    }
+    if (phone == null || !_hasSpot) return;
     final r = await busy(context, () => ApiClient.form('/sr/retailers/${widget.shop['id']}', {
-          'name': _name.text.trim(),
-          'owner_name': _owner.text.trim(),
+          'name': '${widget.shop['name'] ?? ''}',
+          'owner_name': '${widget.shop['owner_name'] ?? ''}',
           'phone': phone,
-          'address': _address.text.trim(),
-          'lat': '$_lat',
-          'lng': '$_lng',
-        }, fileField: _photo == null ? null : 'photo', bytes: _photo));
+          'address': '${widget.shop['address'] ?? ''}',
+          'lat': '${_pt.latitude}',
+          'lng': '${_pt.longitude}',
+        }));
     if (r == null || !mounted) return;
-    toast(context, (r['message'] ?? 'সংরক্ষিত হয়েছে।').toString());
+    toast(context, 'দোকানের তথ্য আপডেট হয়েছে');
     Navigator.pop(context, Map<String, dynamic>.from((r['retailer'] ?? {}) as Map));
   }
 
-  Widget _field(String label, TextEditingController c, {TextInputType? type, String? error, String? hint}) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text(label, style: hs(13, w: w7, color: HC.ink2)),
-        const SizedBox(height: 6),
-        TextField(
-          controller: c, keyboardType: type, onChanged: (_) => setState(() {}),
-          style: hs(15, w: w6, num: type == TextInputType.phone),
-          decoration: InputDecoration(
-            hintText: hint, hintStyle: hs(14, color: HC.faint),
-            isDense: true, filled: true, fillColor: const Color(0xFFF6F8FC), contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
-            border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide.none),
-            enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: error == null ? BorderSide.none : const BorderSide(color: HC.red2, width: 1.5)),
-            focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide(color: error == null ? HC.sky : HC.red2, width: 1.5)),
-          ),
-        ),
-        if (error != null) Padding(padding: const EdgeInsets.only(top: 5), child: Text(error, style: hs(12, w: w6, color: HC.red2))),
-      ]);
-
-  Widget _photoBtn(String label, IconData icon, ImageSource src) => Expanded(
-        child: GestureDetector(
-          onTap: () => _pick(src),
-          child: Container(
-            height: 40, alignment: Alignment.center,
-            decoration: BoxDecoration(color: HC.soft, borderRadius: BorderRadius.circular(12)),
-            child: Row(mainAxisSize: MainAxisSize.min, children: [
-              Icon(icon, size: 16, color: HC.sky),
-              const SizedBox(width: 6),
-              Text(label, style: hs(13, w: w7, color: HC.sky)),
-            ]),
-          ),
-        ),
-      );
-
   @override
   Widget build(BuildContext context) {
-    final current = ApiClient.asset(widget.shop['photo']);
-    final phoneTyped = _phone.text.trim();
-    final phoneErr = !_tried && phoneTyped.isEmpty
-        ? null
-        : (bdPhone(phoneTyped) == null ? 'সঠিক বাংলাদেশি মোবাইল নম্বর দিন (01 দিয়ে শুরু, 11 সংখ্যা)' : null);
+    final name = '${widget.shop['name'] ?? ''}';
+    final valid = bdPhone(_phone.text) != null;
+    final changed = _phone.text != _ph0 || _ls == 2;
+    final ok = valid && changed && _ls != 1 && _hasSpot;
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
       Row(children: [
+        Container(
+          width: 52, height: 52, alignment: Alignment.center,
+          decoration: BoxDecoration(color: HC.sky, borderRadius: BorderRadius.circular(16)),
+          child: Text(String.fromCharCodes(name.trim().runes.take(2)), style: hs(20, w: w8, color: Colors.white, h: 1)),
+        ),
+        const SizedBox(width: 12),
         Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text('দোকানের তথ্য', style: hs(19, w: w8)),
-          Text('সব কিছু ঠিক করে সংরক্ষণ করুন', style: hs(12.5, color: HC.muted)),
+          Text(name, maxLines: 1, overflow: TextOverflow.ellipsis, style: hs(18, w: w8)),
+          Text('নম্বর বা লোকেশন আপডেট করুন', style: hs(12.5, color: const Color(0xFF6B7486))),
         ])),
         GestureDetector(
           onTap: () => Navigator.pop(context),
           child: Container(width: 40, height: 40, decoration: const BoxDecoration(color: HC.bg, shape: BoxShape.circle),
-              child: const Center(child: Svg('<path d="M6 6l12 12M18 6L6 18"/>', size: 18, color: HC.ink, stroke: 2.2))),
+              child: const Center(child: Svg('<path d="M6 6l12 12M18 6L6 18"/>', size: 16, color: HC.ink, stroke: 2.4))),
         ),
       ]),
       const SizedBox(height: 16),
-      Row(children: [
-        Container(
-          width: 84, height: 84,
-          decoration: BoxDecoration(color: const Color(0xFFEEF2FB), borderRadius: BorderRadius.circular(24)),
-          clipBehavior: Clip.antiAlias,
-          child: _photo != null
-              ? Image.memory(_photo!, fit: BoxFit.cover)
-              : (current != null
-                  ? NetImage(current, fit: BoxFit.cover)
-                  : Center(child: Text(_name.text.trim().isEmpty ? '•' : _name.text.trim().characters.first, style: hs(30, w: w8, color: HC.sky)))),
-        ),
-        const SizedBox(width: 14),
-        Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text('দোকানের ছবি', style: hs(13, w: w7, color: HC.ink2)),
-          const SizedBox(height: 8),
-          Row(children: [
-            _photoBtn('ছবি তুলুন', Icons.photo_camera_rounded, ImageSource.camera),
-            const SizedBox(width: 8),
-            _photoBtn('গ্যালারি', Icons.photo_library_rounded, ImageSource.gallery),
-          ]),
-        ])),
-      ]),
-      const SizedBox(height: 16),
-      _field('দোকানের নাম', _name, error: _tried && _name.text.trim().isEmpty ? 'দোকানের নাম দিন' : null),
-      const SizedBox(height: 12),
-      _field('মালিকের নাম', _owner, hint: 'যেমন: এনামুল হক'),
-      const SizedBox(height: 12),
-      _field('মোবাইল নম্বর', _phone, type: TextInputType.phone, hint: '01XXXXXXXXX', error: phoneErr),
-      const SizedBox(height: 12),
-      _field('ঠিকানা', _address, error: _tried && _address.text.trim().isEmpty ? 'ঠিকানা দিন' : null),
-      const SizedBox(height: 12),
+      Padding(padding: const EdgeInsets.symmetric(horizontal: 4), child: Text('মোবাইল নম্বর', style: hs(13, w: w7, color: HC.muted))),
+      const SizedBox(height: 8),
       Container(
-        padding: const EdgeInsets.fromLTRB(14, 12, 12, 12),
-        decoration: BoxDecoration(borderRadius: BorderRadius.circular(16), border: Border.all(color: const Color(0xFFE6EBF4), width: 1.5)),
+        height: 58, padding: const EdgeInsets.symmetric(horizontal: 14),
+        decoration: BoxDecoration(color: HC.bg, borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: _phone.text.length == 11 && !valid ? HC.red2 : Colors.transparent, width: 2)),
         child: Row(children: [
-          Container(width: 40, height: 40, alignment: Alignment.center, decoration: BoxDecoration(color: _moved ? HC.greenSoft : HC.soft, borderRadius: BorderRadius.circular(12)),
-              child: Icon(_moved ? Icons.check_rounded : Icons.location_on_rounded, size: 20, color: _moved ? HC.green : HC.sky)),
+          const Svg('<path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2"/>', size: 20, color: HC.sky, stroke: 2),
           const SizedBox(width: 12),
-          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(_moved ? 'নতুন লোকেশন নেওয়া হয়েছে' : 'দোকানের লোকেশন', style: hs(14, w: w7)),
-            Text(_lat == 0 && _lng == 0 ? 'লোকেশন নেই' : '${_lat.toStringAsFixed(5)}, ${_lng.toStringAsFixed(5)}', style: hs(12, color: HC.muted, num: true)),
-          ])),
-          HBtn(_locating ? 'খুঁজছি…' : 'এখানকার লোকেশন', kind: HBtnKind.line, expand: false, height: 40, radius: 12, fontSize: 13, onTap: _locating ? null : _locate),
+          Expanded(
+            child: TextField(
+              controller: _phone, onChanged: (_) => setState(() {}), keyboardType: TextInputType.phone,
+              inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(11)],
+              style: hs(17, w: w6, num: true),
+              decoration: InputDecoration(hintText: '01XXXXXXXXX', hintStyle: hs(16, color: HC.faint), border: InputBorder.none, enabledBorder: InputBorder.none,
+                  focusedBorder: InputBorder.none, filled: false, isDense: true, contentPadding: EdgeInsets.zero),
+            ),
+          ),
+          if (valid)
+            Container(width: 22, height: 22, decoration: const BoxDecoration(color: HC.green, shape: BoxShape.circle),
+                child: const Center(child: Svg('<path d="M5 12l5 5 9-10"/>', size: 13, color: Colors.white, stroke: 3.2))),
         ]),
       ),
-      const SizedBox(height: 18),
-      HBtn('সংরক্ষণ করুন', kind: HBtnKind.sky, height: 58, radius: 18, fontSize: 16, onTap: _save),
+      const SizedBox(height: 14),
+      Padding(padding: const EdgeInsets.symmetric(horizontal: 4), child: Text('দোকানের লোকেশন', style: hs(13, w: w7, color: HC.muted))),
+      const SizedBox(height: 8),
+      ClipRRect(
+        borderRadius: BorderRadius.circular(20),
+        child: SizedBox(
+          height: 170,
+          child: _hasSpot
+              ? ShopPinMap(
+                  point: _pt, busy: _ls == 1, chipOk: _ls == 2,
+                  chip: _ls == 2 ? 'নতুন লোকেশন বসানো হয়েছে' : _ls == 1 ? 'লোকেশন খোঁজা হচ্ছে…' : 'আগের লোকেশন',
+                  action: 'এখানকার লোকেশন', onAction: _locate,
+                )
+              : Container(
+                  color: const Color(0xFFE9EEF6), alignment: Alignment.center,
+                  child: HBtn(_ls == 1 ? 'খুঁজছে…' : 'এখানকার লোকেশন', kind: HBtnKind.sky, expand: false, height: 44, radius: 999, onTap: _ls == 1 ? null : _locate),
+                ),
+        ),
+      ),
+      const SizedBox(height: 16),
+      AnimatedContainer(
+        duration: const Duration(milliseconds: 200),
+        height: 58,
+        decoration: BoxDecoration(color: ok ? HC.sky : const Color(0xFFE3E8F2), borderRadius: BorderRadius.circular(18)),
+        child: Material(
+          type: MaterialType.transparency,
+          child: InkWell(
+            borderRadius: BorderRadius.circular(18),
+            onTap: ok ? _save : null,
+            child: Center(child: Text('সংরক্ষণ করুন', style: hs(17, w: w8, color: ok ? Colors.white : const Color(0xFF97A0B3)))),
+          ),
+        ),
+      ),
     ]);
   }
 }

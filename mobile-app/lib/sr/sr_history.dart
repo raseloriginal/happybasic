@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../core/api.dart';
+import '../core/offline.dart';
 import '../core/format.dart';
 import '../core/printer.dart';
 import '../ui/common.dart';
@@ -8,6 +9,7 @@ import '../ui/hkit.dart';
 import '../ui/motion.dart';
 import '../ui/pwa_kit.dart';
 import 'memo_share.dart';
+import 'order_editor.dart';
 import 'sr_motion.dart';
 import 'sr_pages.dart' show SrDaySummary, qtyText;
 
@@ -36,6 +38,7 @@ class _SrHistoryPageState extends State<SrHistoryPage> {
   static const _icCal = '<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/>';
   String? _date;
   int _tab = 0;
+  int? _held; // long-pressed order: shows edit / delete
 
   Future<void> _pick(String current, String? today) async {
     final last = DateTime.tryParse(today ?? '') ?? DateTime.now();
@@ -87,14 +90,14 @@ class _SrHistoryPageState extends State<SrHistoryPage> {
             gap12,
             Rise(index: 2, child: _Tabs(index: _tab, onTap: (i) => setState(() => _tab = i))),
             gap12,
-            if (summary) SrDaySummary(_m(d['day_summary'])) else ..._history(context, d, date),
+            if (summary) SrDaySummary(_m(d['day_summary'])) else ..._history(context, d, date, reload),
           ]),
         );
       },
     );
   }
 
-  List<Widget> _history(BuildContext context, Map<String, dynamic> d, String date) {
+  List<Widget> _history(BuildContext context, Map<String, dynamic> d, String date, VoidCallback reload) {
     final orders = ((d['orders'] as List?) ?? const []).map(_m).toList();
     final active = orders.where((o) => o['status_key'] != 'cancelled').toList();
     final total = active.fold<double>(0, (a, o) => a + num0(o['sr_total']));
@@ -112,6 +115,8 @@ class _SrHistoryPageState extends State<SrHistoryPage> {
           _mini(bn(cancelled), 'বাতিল', HC.chip, HC.ink2),
         ]),
       )),
+      if (orders.any((o) => o['editable'] == true))
+        Padding(padding: const EdgeInsets.fromLTRB(4, 12, 4, 0), child: Text('এডিট বা মুছতে চেপে ধরুন', style: hs(12, w: w6, color: const Color(0xFF8A93A6)))),
       gap12,
       Rise(index: 4, child: orders.isEmpty
           ? const HEmpty('এই দিনে কোনো অর্ডার নেই', body: 'অন্য দিন দেখতে তারিখ বাটনে চাপুন।')
@@ -121,7 +126,7 @@ class _SrHistoryPageState extends State<SrHistoryPage> {
                 for (var i = 0; i < orders.length; i++)
                   Container(
                     decoration: BoxDecoration(border: i == 0 ? null : const Border(top: BorderSide(color: HC.line))),
-                    child: _row(context, orders[i], date),
+                    child: _row(context, orders[i], date, i, reload),
                   ),
               ]),
             )),
@@ -138,21 +143,101 @@ class _SrHistoryPageState extends State<SrHistoryPage> {
         ]),
       );
 
-  Widget _row(BuildContext context, Map<String, dynamic> o, String date) {
+  static const _tints = [Color(0xFF1A3FD6), Color(0xFF17783F), Color(0xFFC2410C), Color(0xFF7C3AED)];
+
+  /// SR3 for this order: shop + products come from the cached bootstrap.
+  Future<void> _edit(Map<String, dynamic> o, VoidCallback reload) async {
+    setState(() => _held = null);
+    final l = await busy(context, () => loadCached('sr_bootstrap', () => ApiClient.get('/sr/bootstrap')));
+    if (l == null || !mounted) return;
+    Map<String, dynamic>? shop;
+    for (final r in (l.data['retailers'] as List?) ?? const []) {
+      if ('${(r as Map)['id']}' == '${o['retailer_id']}') shop = _m(r);
+    }
+    shop ??= {'id': o['retailer_id'], 'name': o['retailer'] ?? 'দোকান', 'phone': o['retailer_phone'] ?? '', 'address': o['retailer_address'] ?? ''};
+    await Navigator.of(context).push<bool>(MaterialPageRoute(
+        builder: (_) => OrderEditorPage(shop: shop!, products: ((l.data['products'] as List?) ?? const []).map(_m).toList(), existing: o)));
+    if (mounted) reload();
+  }
+
+  Future<void> _delete(Map<String, dynamic> o, VoidCallback reload) async {
+    final yes = await showHSheet<bool>(context, builder: (c) => Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Center(child: Container(width: 64, height: 64, decoration: const BoxDecoration(color: HC.redSoft2, shape: BoxShape.circle),
+              child: const Center(child: Svg('<path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/>', size: 30, color: HC.red2, stroke: 2)))),
+          const SizedBox(height: 12),
+          Text('মেমোটি মুছবেন?', textAlign: TextAlign.center, style: hs(20, w: w8)),
+          const SizedBox(height: 4),
+          Text.rich(TextSpan(style: hs(14, color: HC.muted, h: 1.5), children: [
+            TextSpan(text: '${o['retailer']}', style: hs(14, w: w7, color: HC.ink)),
+            TextSpan(text: ' · ${tk(o['sr_total'])}\nমুছলে আর ফেরত আনা যাবে না'),
+          ]), textAlign: TextAlign.center),
+          const SizedBox(height: 18),
+          Row(children: [
+            Expanded(child: HBtn('বাতিল', kind: HBtnKind.white, height: 54, onTap: () => Navigator.pop(c, false))),
+            const SizedBox(width: 10),
+            Expanded(child: GestureDetector(
+              onTap: () => Navigator.pop(c, true),
+              child: Container(height: 54, alignment: Alignment.center, decoration: BoxDecoration(color: HC.red2, borderRadius: BorderRadius.circular(16)),
+                  child: Text('হ্যাঁ, মুছুন', style: hs(15, w: w8, color: Colors.white))),
+            )),
+          ]),
+        ]));
+    if (yes != true || !mounted) return;
+    final r = await busy(context, () => OfflineQueue.write('DELETE', '/sr/orders/${o['id']}', label: '${o['retailer']}-এর অর্ডার বাতিল'));
+    if (r == null || !mounted) return;
+    setState(() => _held = null);
+    toast(context, 'মেমো মুছে ফেলা হয়েছে');
+    reload();
+  }
+
+  Widget _row(BuildContext context, Map<String, dynamic> o, String date, int index, VoidCallback reload) {
     final cancelled = '${o['status_key']}' == 'cancelled';
-    return InkWell(
-      onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => SrOrderDetailPage(order: o, date: date))),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 14),
-        child: Row(children: [
-          LetterAvatar('${o['retailer']}', size: 42, radius: 14, bg: cancelled ? HC.chip : HC.soft, fg: cancelled ? HC.muted : HC.blue, fontSize: 16),
-          const SizedBox(width: 12),
-          Expanded(child: Text('${o['retailer']}', maxLines: 1, overflow: TextOverflow.ellipsis, style: hs(15, w: w6, color: cancelled ? HC.muted : HC.ink))),
-          const SizedBox(width: 8),
-          Text(tk(o['sr_total']), style: hs(15, w: w7, num: true, color: cancelled ? HC.muted : HC.ink)
-              .copyWith(decoration: cancelled ? TextDecoration.lineThrough : null)),
-        ]),
-      ),
+    final held = _held == int0(o['id']);
+    final canEdit = o['editable'] == true && !cancelled;
+    Widget act(String icon, Color bg, Color fg, VoidCallback on) => GestureDetector(
+          onTap: on,
+          child: Container(width: 42, height: 42, decoration: BoxDecoration(color: bg, shape: BoxShape.circle),
+              child: Center(child: Svg(icon, size: 18, color: fg, stroke: 2))),
+        );
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 200),
+      padding: const EdgeInsets.symmetric(horizontal: 6),
+      decoration: BoxDecoration(color: held ? const Color(0xFFF6F8FC) : Colors.transparent, borderRadius: BorderRadius.circular(16)),
+      child: Row(children: [
+        Expanded(
+          child: InkWell(
+            onTap: held ? () => setState(() => _held = null) : () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => SrOrderDetailPage(order: o, date: date))),
+            onLongPress: canEdit ? () => setState(() => _held = held ? null : int0(o['id'])) : null,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 12),
+              child: Row(children: [
+                Container(
+                  width: 44, height: 44, alignment: Alignment.center,
+                  decoration: BoxDecoration(color: cancelled ? HC.chip : _tints[index % _tints.length], shape: BoxShape.circle),
+                  child: Text(String.fromCharCodes('${o['retailer']} '.runes.take(1)), style: hs(17, w: w8, color: cancelled ? HC.muted : Colors.white, h: 1)),
+                ),
+                const SizedBox(width: 12),
+                Expanded(child: Text('${o['retailer']}', maxLines: 1, overflow: TextOverflow.ellipsis, style: hs(15.5, w: w7, color: cancelled ? HC.muted : HC.ink))),
+                const SizedBox(width: 8),
+                Text(tk(o['sr_total']), style: hs(16, w: w8, num: true, color: cancelled ? HC.muted : HC.ink)
+                    .copyWith(decoration: cancelled ? TextDecoration.lineThrough : null)),
+                if (!held) const Padding(padding: EdgeInsets.only(left: 4), child: Svg('<path d="M9 5l7 7-7 7"/>', size: 16, color: Color(0xFFB3BCCD), stroke: 2.4)),
+              ]),
+            ),
+          ),
+        ),
+        AnimatedSize(
+          duration: const Duration(milliseconds: 220), curve: Curves.easeOutBack,
+          child: held
+              ? Row(children: [
+                  const SizedBox(width: 8),
+                  act('<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13 7l4 4"/>', HC.soft, HC.sky, () => _edit(o, reload)),
+                  const SizedBox(width: 8),
+                  act('<path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/>', HC.redSoft2, HC.red2, () => _delete(o, reload)),
+                ])
+              : const SizedBox.shrink(),
+        ),
+      ]),
     );
   }
 }

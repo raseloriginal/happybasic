@@ -803,6 +803,14 @@ class MapSheet extends StatefulWidget {
 class _MapSheetState extends State<MapSheet> {
   double? _h;
   bool _dragging = false;
+  final _scroll = ScrollController();
+  double _lastV = 0;
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(builder: (context, box) {
@@ -819,7 +827,43 @@ class _MapSheetState extends State<MapSheet> {
           });
         }
 
-        final list = ListView(padding: const EdgeInsets.fromLTRB(18, 0, 18, 16), children: widget.children);
+        // Scrolling the list moves the sheet first: up grows it to full, down (at the list top) shrinks it.
+        bool onScroll(ScrollNotification n) {
+          if (n.depth != 0) return false;
+          if (n is ScrollUpdateNotification && n.dragDetails != null) {
+            final dy = n.scrollDelta ?? 0;
+            if (dy > 0 && h < max) {
+              _lastV = -n.dragDetails!.delta.dy * 60;
+              setState(() {
+                _dragging = true;
+                _h = (h + dy).clamp(widget.peek, max);
+              });
+              _scroll.jumpTo(0);
+            }
+          } else if (n is OverscrollNotification && n.dragDetails != null && n.overscroll < 0 && h > widget.peek) {
+            _lastV = -n.dragDetails!.delta.dy * 60;
+            setState(() {
+              _dragging = true;
+              _h = (h + n.overscroll).clamp(widget.peek, max);
+            });
+          } else if (n is ScrollEndNotification && _dragging) {
+            final v = n.dragDetails?.primaryVelocity ?? -_lastV;
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (mounted) snap(v);
+            });
+          }
+          return false;
+        }
+
+        final list = NotificationListener<ScrollNotification>(
+          onNotification: onScroll,
+          child: ListView(
+            controller: _scroll,
+            physics: const ClampingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
+            padding: const EdgeInsets.fromLTRB(18, 0, 18, 16),
+            children: widget.children,
+          ),
+        );
         return Align(
           alignment: Alignment.bottomCenter,
           child: AnimatedContainer(
@@ -847,7 +891,10 @@ class _MapSheetState extends State<MapSheet> {
                   ]),
                 ),
               ),
-              Expanded(child: widget.onRefresh == null ? list : RefreshIndicator(onRefresh: widget.onRefresh!, child: list)),
+              Expanded(child: widget.onRefresh == null
+                  ? list
+                  // pull-to-refresh only once the sheet is down (pulling an open sheet closes it first)
+                  : RefreshIndicator(onRefresh: widget.onRefresh!, notificationPredicate: (n) => n.depth == 0 && h <= widget.peek + 1, child: list)),
             ]),
           ),
         );

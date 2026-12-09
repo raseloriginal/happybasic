@@ -103,6 +103,7 @@ class _OrderEditorPageState extends State<OrderEditorPage> {
   static const _colsKey = 'sr_product_cols';
 
   final Map<String, _Line> _cart = {};
+  bool _phoneAsked = false;
   final _search = TextEditingController();
   final _cartKey = GlobalKey();
   String _q = '';
@@ -167,10 +168,11 @@ class _OrderEditorPageState extends State<OrderEditorPage> {
       toast(context, 'এই অর্ডার ট্রিপে চলে গেছে — আর পরিবর্তন করা যাবে না।', error: true);
       return;
     }
-    // A shop without a valid Bangladeshi number cannot get an order until the number is fixed.
-    if (bdPhone('${widget.shop['phone']}') == null) {
-      if (!await showPhoneWarning(context, widget.shop) || !mounted) return;
-      if (!await _editShop() || !mounted || bdPhone('${widget.shop['phone']}') == null) return;
+    // A shop without a valid Bangladeshi number: offer to fix it once; the order can go on without fixing.
+    if (!_phoneAsked && bdPhone('${widget.shop['phone']}') == null) {
+      _phoneAsked = true;
+      if (await showPhoneWarning(context, widget.shop) && mounted) await _editShop();
+      if (!mounted) return;
     }
     final key = '${p['id']}';
     final res = await showHSheet<_Line>(context, builder: (_) => _ProductSheet(line: (_cart[key] ?? _Line(p)).copy(), existing: _cart.containsKey(key)));
