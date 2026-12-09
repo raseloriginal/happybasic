@@ -6,6 +6,7 @@ namespace App\Controllers\Partner;
 
 use App\Models\Order;
 use App\Models\Product;
+use App\Support\Bn;
 use Core\Database;
 use Core\Request;
 use Core\Response;
@@ -58,7 +59,47 @@ final class OrderController extends PartnerController
             $o = Order::partnerCancel($this->partnerId(), $id);
             $this->log('Updated', 'Order', "Partner cancelled memo {$o['order_code']}");
 
-            return ['message' => 'মেমো ' . \App\Support\Bn::digits($o['order_code']) . ' বাতিল করা হয়েছে।'];
+            return ['message' => 'মেমো ' . Bn::digits($o['order_code']) . ' বাতিল করা হয়েছে।'];
+        });
+    }
+    public function catalog(int $id): Response
+    {
+        return $this->action(fn(): array => ['products' => Order::partnerCatalog($this->partnerId(), $id)]);
+    }
+
+    public function update(Request $request, int $id): Response
+    {
+        return $this->action(function () use ($request, $id): array {
+            $items = [];
+            foreach ((array) $request->input('items', []) as $it) {
+                if (is_array($it)) {
+                    $items[] = ['product_id' => (int) ($it['product_id'] ?? 0), 'pcs' => (int) ($it['pcs'] ?? 0), 'total' => (float) ($it['total'] ?? -1)];
+                }
+            }
+            $res = Order::partnerEdit($this->partnerId(), $id, $items);
+            $this->log('Updated', 'Order', "Partner edited memo {$res['order']['code']}");
+
+            return ['message' => 'মেমো ' . Bn::digits($res['order']['code']) . ' সেভ হয়েছে।' . ($res['warnings'] ? ' স্টকে কম আছে: ' . implode(' ', $res['warnings']) : '')];
+        });
+    }
+
+    public function restore(int $id): Response
+    {
+        return $this->action(function () use ($id): array {
+            $o = Order::partnerRestore($this->partnerId(), $id);
+            $this->log('Updated', 'Order', "Partner restored memo {$o['order_code']}");
+
+            return ['message' => 'মেমো ' . Bn::digits($o['order_code']) . ' আবার অপেক্ষমান করা হয়েছে।'];
+        });
+    }
+
+    public function destroy(int $id): Response
+    {
+        return $this->action(function () use ($id): array {
+            $o = Order::partnerDelete($this->partnerId(), $id);
+            $this->log('Deleted', 'Order', "Partner deleted memo {$o['order_code']}");
+
+            return ['message' => 'মেমো ' . Bn::digits($o['order_code']) . ' মুছে ফেলা হয়েছে।'];
         });
     }
 }

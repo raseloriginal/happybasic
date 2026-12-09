@@ -63,6 +63,83 @@
                     <span class="${i.sr_rate_pc > i.base_rate_pc ? 'tone-ok' : i.sr_rate_pc < i.base_rate_pc ? 'tone-danger' : ''}">${H.formatMoney(i.sr_rate_pc)}</span><b>${tk(i.total)}</b></div>`).join('');
         }
 
+        // waiting → edit / cancel / delete; cancelled → restore / delete; on trip or delivered → locked
+        function actions(o) {
+            const s = stage(o);
+            if (s === 'wait') {
+                return `<button type="button" class="mm-cancel mm-plain" data-edit="${o.id}">✏️ বদলান</button>
+                    <button type="button" class="mm-cancel" data-cancel="${o.id}">বাতিল</button>
+                    <button type="button" class="mm-cancel" data-del="${o.id}">🗑 মুছুন</button>
+                    <a class="mm-go" href="${esc(app.dataset.tripsUrl)}">মার্কেটে পাঠান ›</a>`;
+            }
+            if (s === 'cancel' && !o.trip) {
+                return `<button type="button" class="mm-cancel mm-plain" data-restore="${o.id}">↺ আবার চালু</button>
+                    <button type="button" class="mm-cancel" data-del="${o.id}">🗑 মুছুন</button>`;
+            }
+            return '<span class="muted small">🔒 মার্কেটে গেছে, বদলানো যাবে না</span>';
+        }
+
+        // ---------------------------------------------------------------- edit modal
+        const ed = { o: null, rows: [], cat: [] };
+        const edForm = document.getElementById('memoEditForm');
+        const edTotal = () => ed.rows.reduce((a, r) => a + r.pcs * r.rate, 0);
+        function edRender() {
+            document.getElementById('memoEditRows').innerHTML = ed.rows.map((r, i) => `
+                <div class="me-row" data-i="${i}">
+                    <b>${esc(r.name)}${r.stock !== undefined && r.pcs > r.stock ? `<small class="tone-danger">স্টকে ${H.bnNum(Math.max(0, r.stock))} পিস</small>` : ''}</b>
+                    <input type="number" class="pd-in num" min="1" step="1" value="${r.pcs}" data-f="pcs" aria-label="পিস">
+                    <input type="number" class="pd-in num" min="0" step="0.01" value="${r.rate}" data-f="rate" aria-label="দর">
+                    <b class="r num">${tk(r.pcs * r.rate)}</b>
+                    <button type="button" class="icon-btn" data-rm="${i}" aria-label="সরান">✕</button>
+                </div>`).join('') || '<p class="muted">কোনো পণ্য নেই। নিচ থেকে যোগ করুন।</p>';
+            const have = new Set(ed.rows.map((r) => r.product_id));
+            document.getElementById('memoEditAdd').innerHTML = '<option value="">+ পণ্য যোগ করুন</option>'
+                + ed.cat.filter((p) => !have.has(p.id)).map((p) => `<option value="${p.id}">${esc(p.name)} · ${H.formatMoney(p.base)}</option>`).join('');
+            document.getElementById('memoEditTotal').textContent = `মোট ${tk(edTotal())}`;
+        }
+        async function edOpen(o) {
+            ed.o = o;
+            ed.rows = o.items.map((i) => ({ product_id: i.product_id, name: i.name, pcs: i.pcs, rate: i.sr_rate_pc }));
+            ed.cat = [];
+            document.getElementById('memoEditTitle').textContent = `✏️ ${H.bnDigits(o.code)} · ${o.retailer}`;
+            H.formError(edForm, '');
+            edRender();
+            H.openModal('memoEditModal');
+            try {
+                ed.cat = (await H.api('GET', H.url(`/partner/orders/${o.id}/catalog`))).products || [];
+                const stock = new Map(ed.cat.map((p) => [p.id, p.stock + (o.items.find((i) => i.product_id === p.id)?.pcs || 0)]));
+                ed.rows.forEach((r) => { if (stock.has(r.product_id)) r.stock = stock.get(r.product_id); });
+                edRender();
+            } catch (err) { H.formError(edForm, err.message); }
+        }
+        if (edForm && !edForm.dataset.bound) {
+            edForm.dataset.bound = '1';
+            edForm.addEventListener('input', (e) => {
+                const row = e.target.closest('[data-i]');
+                if (!row) return;
+                const r = ed.rows[Number(row.dataset.i)];
+                r[e.target.dataset.f] = Number(e.target.value) || 0;
+                row.querySelector('.r').textContent = tk(r.pcs * r.rate);
+                document.getElementById('memoEditTotal').textContent = `মোট ${tk(edTotal())}`;
+            });
+            edForm.addEventListener('change', (e) => {
+                if (e.target.id !== 'memoEditAdd' || !e.target.value) return;
+                const p = ed.cat.find((x) => x.id === Number(e.target.value));
+                if (p) ed.rows.push({ product_id: p.id, name: p.name, pcs: 1, rate: p.base, stock: p.stock });
+                edRender();
+            });
+            edForm.addEventListener('click', (e) => {
+                const rm = e.target.closest('[data-rm]');
+                if (rm) { ed.rows.splice(Number(rm.dataset.rm), 1); edRender(); }
+            });
+            edForm.addEventListener('submit', async (e) => {
+                e.preventDefault();
+                if (!ed.rows.length) { H.formError(edForm, 'অন্তত একটি পণ্য রাখুন। পুরো মেমো বাদ দিতে চাইলে বাতিল বা মুছুন ব্যবহার করুন।'); return; }
+                const items = ed.rows.map((r) => ({ product_id: r.product_id, pcs: Math.round(r.pcs), total: Math.round(r.pcs * r.rate * 100) / 100 }));
+                await H.submitAction(edForm.querySelector('[data-me-save]'), edForm, 'সেভ হচ্ছে…', () => H.api('PUT', H.url(`/partner/orders/${ed.o.id}`), { items }));
+            });
+        }
+
         function list() {
             const L = shown();
             document.getElementById('mmList').innerHTML = `
@@ -88,7 +165,7 @@
                             ${items(o)}
                             <div class="mm-dfoot">
                                 <span class="muted">${o.lat !== null ? `GPS ${H.bnDigits(o.lat.toFixed(4))}, ${H.bnDigits(o.lng.toFixed(4))}` : 'দোকানের লোকেশন নেই'}${o.trip ? ` · ট্রিপ ${esc(H.bnDigits(o.trip))}` : ''}</span>
-                                ${stage(o) === 'wait' ? `<button type="button" class="mm-cancel" data-cancel="${o.id}">বাতিল</button><a class="mm-go" href="${esc(app.dataset.tripsUrl)}">মার্কেটে পাঠান ›</a>` : ''}
+                                ${actions(o)}
                             </div>
                         </div>` : ''}
                     </div>`;
@@ -104,7 +181,7 @@
                 <dl class="mm-dl"><dt>মেমো</dt><dd>${esc(H.bnDigits(o.code))}</dd><dt>SR</dt><dd>${esc(o.sr)}</dd><dt>কোম্পানি</dt><dd>${esc(o.company)}</dd><dt>সময়</dt><dd>${esc(H.bnDigits(o.time))}</dd></dl>
                 <div class="mm-sitems">${o.items.map((i) => `<div><span>${esc(i.name)} × <b>${H.bnNum(i.pcs)}</b></span><b>${tk(i.total)}</b></div>`).join('')}</div>
                 <div class="mm-ssum"><span>মোট</span><b>${tk(o.sr_total)}</b></div>
-                ${stage(o) === 'wait' ? `<a class="mm-go" href="${esc(app.dataset.tripsUrl)}">মার্কেটে পাঠান ›</a>` : ''}`
+                <div class="mm-acts">${actions(o)}</div>`
                 : '<div class="mm-none"><span>👆</span><b>ম্যাপে পিনে চাপ দিন</b><small>দোকানের মেমো এখানে দেখাবে</small></div>';
         }
 
@@ -181,6 +258,20 @@
             if (c) {
                 if (!window.confirm('এই মেমো বাতিল করবেন? SR-এর এই অর্ডার আর মার্কেটে যাবে না।')) return;
                 await H.submitAction(c, null, 'বাতিল হচ্ছে…', () => H.api('POST', H.url(`/partner/orders/${c.dataset.cancel}/cancel`)));
+                return;
+            }
+            const edb = e.target.closest('[data-edit]');
+            if (edb) { const o = orders.find((x) => x.id === Number(edb.dataset.edit)); if (o) edOpen(o); return; }
+            const rs = e.target.closest('[data-restore]');
+            if (rs) {
+                if (!window.confirm('এই মেমো আবার অপেক্ষমান করবেন? এটা আবার মার্কেটে পাঠানো যাবে।')) return;
+                await H.submitAction(rs, null, 'চালু হচ্ছে…', () => H.api('POST', H.url(`/partner/orders/${rs.dataset.restore}/restore`)));
+                return;
+            }
+            const d = e.target.closest('[data-del]');
+            if (d) {
+                if (!window.confirm('এই মেমো একেবারে মুছে ফেলবেন? মুছলে আর ফেরত আনা যাবে না।')) return;
+                await H.submitAction(d, null, 'মুছছে…', () => H.api('DELETE', H.url(`/partner/orders/${d.dataset.del}`)));
             }
         });
 

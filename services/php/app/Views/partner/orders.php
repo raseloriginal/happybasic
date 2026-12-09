@@ -35,4 +35,30 @@
         <aside class="mm-side" id="mmSide"></aside>
     </section>
 </div>
+
+<div class="modal-overlay" id="memoEditModal" aria-hidden="true">
+    <div class="modal-panel modal-lg" role="dialog" aria-modal="true" aria-labelledby="memoEditTitle">
+        <div class="modal-head">
+            <h2 id="memoEditTitle" class="section-title">✏️ মেমো বদলান</h2>
+            <button type="button" class="icon-btn" data-modal-close aria-label="বন্ধ করুন">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18M6 6l12 12"/></svg>
+            </button>
+        </div>
+        <form id="memoEditForm" class="modal-form" novalidate>
+            <div class="modal-body">
+                <div class="me-row me-head"><span>পণ্য</span><span>পিস</span><span>দর / পিস</span><span class="r">মোট</span><span></span></div>
+                <div id="memoEditRows"></div>
+                <div class="me-add">
+                    <select class="pd-in" id="memoEditAdd" aria-label="পণ্য যোগ করুন"><option value="">+ পণ্য যোগ করুন</option></select>
+                    <b id="memoEditTotal" class="num"></b>
+                </div>
+            </div>
+            <div class="modal-error" data-form-error hidden></div>
+            <div class="modal-foot">
+                <button type="button" class="btn btn-secondary" data-modal-close>বাতিল</button>
+                <button type="submit" class="btn btn-primary" data-me-save>মেমো সেভ করুন</button>
+            </div>
+        </form>
+    </div>
+</div>
 <?php $this->endSection(); ?>

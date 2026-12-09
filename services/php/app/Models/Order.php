@@ -58,11 +58,11 @@ final class Order
      * @param list<array{product_id:int, pcs:int, total:float}> $items
      * @return array{order:array<string, mixed>, warnings:list<string>}
      */
-    public static function save(array $sr, int $retailerId, array $items, ?int $orderId = null, ?int $at = null): array
+    public static function save(array $sr, int $retailerId, array $items, ?int $orderId = null, ?int $at = null, bool $byPartner = false): array
     {
         $at ??= time();
         $date = date('Y-m-d', $at);
-        if (self::isDayCompleted($sr['id'], $date)) {
+        if (!$byPartner && self::isDayCompleted($sr['id'], $date)) {
             throw new HttpError("Today's orders are already completed. Reopen the day to change orders.", 422);
         }
         $retailer = Retailer::findForPartner($sr['partner_id'], $retailerId);
@@ -71,7 +71,8 @@ final class Order
         }
 
         $catalog = [];
-        foreach (Product::forPartner($sr['partner_id'], $sr['company_id'], true) as $p) {
+        // the partner may keep products that went inactive after the memo was made; new ones must be active
+        foreach (Product::forPartner($sr['partner_id'], $sr['company_id'], !$byPartner) as $p) {
             $catalog[$p['id']] = $p;
         }
 
@@ -102,7 +103,7 @@ final class Order
         $seen = [];
         foreach ($items as $it) {
             $p = $catalog[$it['product_id']] ?? null;
-            if ($p === null || !$p['priced']) {
+            if ($p === null || !$p['priced'] || ($p['status_key'] !== 'active' && !isset($ownPcs[$p['id']]))) {
                 throw new HttpError('One of the products is no longer available. Reload and try again.', 422);
             }
             if (isset($seen[$p['id']])) {
@@ -200,6 +201,66 @@ final class Order
             "UPDATE orders SET status = 'cancelled', cancel_reason = 'Cancelled by partner' WHERE id = ? AND status = 'pending' AND trip_id IS NULL",
             [$orderId]
         );
+
+        return $o;
+    }
+
+    /** @return array<string, mixed> the partner's memo row */
+    private static function partnerOrderOrFail(int $partnerId, int $orderId): array
+    {
+        $o = self::db()->fetch('SELECT * FROM orders WHERE id = ? AND partner_id = ? AND ready_sale_id IS NULL', [$orderId, $partnerId]);
+        if ($o === null) {
+            throw new HttpError('মেমো পাওয়া যায়নি।', 404);
+        }
+
+        return $o;
+    }
+
+    /**
+     * Partner changes the products, pieces or prices of a memo that has not gone to market yet.
+     * Even when the SR has completed the day. @param list<array{product_id:int, pcs:int, total:float}> $items
+     */
+    public static function partnerEdit(int $partnerId, int $orderId, array $items): array
+    {
+        $o = self::partnerOrderOrFail($partnerId, $orderId);
+        if ($o['status'] !== 'pending' || $o['trip_id'] !== null || $o['sr_id'] === null || $o['retailer_id'] === null) {
+            throw new HttpError('শুধু অপেক্ষমান মেমো (মার্কেটে যায়নি) বদলানো যায়।', 422);
+        }
+        $sr = ['id' => (int) $o['sr_id'], 'partner_id' => $partnerId, 'company_id' => (int) $o['company_id']];
+
+        return self::save($sr, (int) $o['retailer_id'], $items, $orderId, (int) strtotime($o['order_date'] . ' 12:00:00'), true);
+    }
+
+    /** Products a memo of this company can hold (for the partner's edit form). @return list<array<string, mixed>> */
+    public static function partnerCatalog(int $partnerId, int $orderId): array
+    {
+        $o = self::partnerOrderOrFail($partnerId, $orderId);
+
+        return array_values(array_map(static fn(array $p): array => [
+            'id' => $p['id'], 'name' => $p['name'], 'base' => $p['dealer_price_pc'], 'stock' => $p['available_pcs'],
+        ], array_filter(Product::forPartner($partnerId, (int) $o['company_id'], true), static fn(array $p): bool => $p['priced'])));
+    }
+
+    /** A cancelled memo goes back to waiting. */
+    public static function partnerRestore(int $partnerId, int $orderId): array
+    {
+        $o = self::partnerOrderOrFail($partnerId, $orderId);
+        if ($o['status'] !== 'cancelled' || $o['trip_id'] !== null) {
+            throw new HttpError('শুধু বাতিল মেমো আবার চালু করা যায়।', 422);
+        }
+        self::db()->execute("UPDATE orders SET status = 'pending', cancel_reason = NULL WHERE id = ? AND status = 'cancelled'", [$orderId]);
+
+        return $o;
+    }
+
+    /** Deletes a memo for good: only a waiting or cancelled one that never went to market. */
+    public static function partnerDelete(int $partnerId, int $orderId): array
+    {
+        $o = self::partnerOrderOrFail($partnerId, $orderId);
+        if (!in_array($o['status'], ['pending', 'cancelled'], true) || $o['trip_id'] !== null) {
+            throw new HttpError('মার্কেটে যাওয়া বা ডেলিভারি হওয়া মেমো মোছা যায় না।', 422);
+        }
+        self::db()->execute("DELETE FROM orders WHERE id = ? AND partner_id = ? AND status IN ('pending', 'cancelled') AND trip_id IS NULL", [$orderId, $partnerId]);
 
         return $o;
     }
