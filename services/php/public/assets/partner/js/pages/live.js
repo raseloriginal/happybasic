@@ -175,6 +175,26 @@
             m.hbAnim = requestAnimationFrame(step);
         }
 
+        /**
+         * Live pin rules: a new fix inside the phone's own error circle does not move the pin, and a sudden
+         * far jump moves it only when the next fix agrees. Returns where to put the pin, or null to stay.
+         */
+        const pins = new Map();
+        function pinTarget(d) {
+            const s = pins.get(d.id);
+            if (!s) { pins.set(d.id, { lat: d.lat, lng: d.lng, t: d.t, pend: null }); return [d.lat, d.lng]; }
+            if (d.t === s.t) return null;
+            const dist = map.distance([s.lat, s.lng], [d.lat, d.lng]);
+            if (dist <= Math.max(15, Math.min(d.accuracy ?? 20, 100))) return null;
+            const fast = dist / Math.max(1, d.t - s.t) > 22; // over 80 km/h
+            if (fast && !(s.pend && map.distance([s.pend.lat, s.pend.lng], [d.lat, d.lng]) <= 100)) {
+                s.pend = { lat: d.lat, lng: d.lng };
+                return null;
+            }
+            Object.assign(s, { lat: d.lat, lng: d.lng, t: d.t, pend: null });
+            return [d.lat, d.lng];
+        }
+
         const rings = new Map();
         function syncMarkers() {
             if (!map) return;
@@ -190,19 +210,21 @@
                 seen.add(d.id);
                 const cls = `lv-pin ${d.online ? 'is-on' : ''} ${selected === d.id ? 'is-sel' : ''} ${selected && selected !== d.id ? 'is-dim' : ''}`;
                 let m = markers.get(d.id);
+                const to = pinTarget(d);
                 if (!m) {
-                    m = window.L.marker([d.lat, d.lng], {
+                    const at = to || [pins.get(d.id).lat, pins.get(d.id).lng];
+                    m = window.L.marker(at, {
                         icon: window.L.divIcon({ className: 'lv-pin-wrap', iconSize: [48, 56], iconAnchor: [24, 54], html: `<div class="${cls}" style="--c:${color(d.id)}"><span>${face(d)}</span><em>${esc(d.name)}</em></div>` }),
                         zIndexOffset: 500, alt: d.name,
                     }).addTo(map).on('click', () => select(d.id));
                     markers.set(d.id, m);
                 } else {
-                    if (!player.on) glide(m, d.lat, d.lng);
+                    if (!player.on && to) glide(m, to[0], to[1]);
                     const el = m.getElement()?.firstElementChild;
                     if (el) el.className = cls;
                 }
             });
-            markers.forEach((m, id) => { if (!seen.has(id)) { m.remove(); markers.delete(id); } });
+            markers.forEach((m, id) => { if (!seen.has(id)) { m.remove(); markers.delete(id); pins.delete(id); } });
             rings.forEach((r, id) => { if (!seen.has(id)) { r.remove(); rings.delete(id); } });
         }
 
@@ -212,6 +234,24 @@
             if (pts.length) map.flyToBounds(window.L.latLngBounds(pts), { ...pad(), maxZoom: 16, duration: still ? 0 : 0.8 });
         }
 
+        /** Where the phone sent nothing for 10+ minutes the line breaks; a dashed line joins the two ends. */
+        const GAP_SEC = 600;
+        function split(points) {
+            const solid = [];
+            const gaps = [];
+            let cur = [];
+            points.forEach((p, i) => {
+                if (i && p[0] - points[i - 1][0] > GAP_SEC) {
+                    solid.push(cur);
+                    gaps.push([[points[i - 1][1], points[i - 1][2]], [p[1], p[2]]]);
+                    cur = [];
+                }
+                cur.push([p[1], p[2]]);
+            });
+            if (cur.length) solid.push(cur);
+            return { solid, gaps };
+        }
+
         function drawRoute() {
             layer?.clearLayers();
             line = null;
@@ -219,8 +259,11 @@
             const pts = route.points.map((p) => [p[1], p[2]]);
             const c = color(selected);
             if (pts.length) {
-                window.L.polyline(pts, { color: '#fff', weight: 9, opacity: 0.9, lineJoin: 'round' }).addTo(layer);
-                line = window.L.polyline(pts, { color: c, weight: 5, opacity: 0.95, lineJoin: 'round' }).addTo(layer);
+                const { solid, gaps } = split(route.points);
+                gaps.forEach((g) => window.L.polyline(g, { color: '#64748b', weight: 3, opacity: 0.8, dashArray: '6 8' })
+                    .bindTooltip('এই সময়ে ফোন থেকে লোকেশন আসেনি').addTo(layer));
+                window.L.polyline(solid, { color: '#fff', weight: 9, opacity: 0.9, lineJoin: 'round' }).addTo(layer);
+                line = window.L.polyline(solid, { color: c, weight: 5, opacity: 0.95, lineJoin: 'round' }).addTo(layer);
                 window.L.circleMarker(pts[0], { radius: 7, color: '#fff', weight: 3, fillColor: '#16a34a', fillOpacity: 1 }).bindTooltip(`শুরু ${clock(route.start)}`).addTo(layer);
             }
             route.stops.forEach((s) => window.L.circleMarker([s.lat, s.lng], { radius: 8, color: '#fff', weight: 3, fillColor: '#f59e0b', fillOpacity: 1 }).bindTooltip(`${clock(s.t)} · ${span(s.sec)} থেমেছেন${s.shop ? ` · ${esc(s.shop)}` : ''}`).addTo(layer));
@@ -248,7 +291,7 @@
             const [lat, lng, i] = at(player.pos);
             const m = markers.get(selected);
             if (m) { cancelAnimationFrame(m.hbAnim); m.setLatLng([lat, lng]); }
-            line?.setLatLngs([...route.points.slice(0, i + 1).map((p) => [p[1], p[2]]), [lat, lng]]);
+            line?.setLatLngs(split([...route.points.slice(0, i + 1), [player.pos, lat, lng]]).solid);
             $('lvSeek').value = Math.round(((player.pos - route.start) / Math.max(1, route.end - route.start)) * 1000);
             $('lvClock').textContent = clock(player.pos);
         }
@@ -330,6 +373,7 @@
             layer?.clearLayers();
             markers.forEach((m) => m.remove());
             markers.clear();
+            pins.clear();
             rings.forEach((r) => r.remove());
             rings.clear();
             $('lvDate').value = date;

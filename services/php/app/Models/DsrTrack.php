@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use App\Support\GpsClean;
 use App\Support\HttpError;
 use Core\Database;
 
@@ -156,28 +157,24 @@ final class DsrTrack
             throw new HttpError(($isSr ? 'SR' : 'DSR') . ' পাওয়া যায়নি।', 404);
         }
         $next = date('Y-m-d', strtotime($date . ' +1 day'));
-        $points = [];
+        $raw = array_map(static fn(array $r): array => [
+            (int) strtotime((string) $r['recorded_at']), (float) $r['lat'], (float) $r['lng'], $r['accuracy_m'] !== null ? (int) $r['accuracy_m'] : null,
+        ], $db->fetchAll(
+            "SELECT recorded_at, lat, lng, accuracy_m FROM {$table} WHERE {$col} = ? AND partner_id = ? AND recorded_at >= ? AND recorded_at < ? ORDER BY recorded_at",
+            [$dsrId, $partnerId, $date, $next]
+        ));
+        $clean = GpsClean::run($raw);
+        $full = $clean['full'];
+        $points = $clean['points'];
         $distance = 0.0;
         $moving = 0;
-        $prev = null;
-        foreach ($db->fetchAll(
-            "SELECT recorded_at, lat, lng FROM {$table} WHERE {$col} = ? AND partner_id = ? AND recorded_at >= ? AND recorded_at < ?
-             AND (accuracy_m IS NULL OR accuracy_m <= 100) ORDER BY recorded_at",
-            [$dsrId, $partnerId, $date, $next]
-        ) as $r) {
-            $p = [(int) strtotime((string) $r['recorded_at']), (float) $r['lat'], (float) $r['lng']];
-            if ($prev !== null) {
-                $d = self::meters($prev, $p);
-                $dt = max(1, $p[0] - $prev[0]);
-                if ($d / $dt > 42) { // faster than 150 km/h: a wrong fix
-                    continue;
-                }
-                $distance += $d;
-                if ($d / $dt > 0.5 && $dt < 300) {
-                    $moving += $dt;
-                }
+        for ($i = 1, $n = count($full); $i < $n; $i++) {
+            $d = self::meters($full[$i - 1], $full[$i]);
+            $dt = max(1, $full[$i][0] - $full[$i - 1][0]);
+            $distance += $d;
+            if ($d / $dt > 0.5 && $dt < 300) {
+                $moving += $dt;
             }
-            $points[] = $prev = $p;
         }
 
         $events = [];
@@ -205,7 +202,7 @@ final class DsrTrack
             }
 
             return $s + ['shop' => $best[1] ?? null];
-        }, self::stops($points));
+        }, self::stops($full));
 
         return [
             'points' => $points,
