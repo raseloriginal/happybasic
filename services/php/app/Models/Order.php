@@ -419,6 +419,8 @@ final class Order
                 'status' => Format::status($o['status']),
                 'status_key' => $o['status'],
                 'editable' => $editable,
+                'is_ready_sale' => (bool) $o['is_ready_sale'],
+                'trip_status' => $o['trip_status'],
                 'items' => $items[(int) $o['id']] ?? [],
             ];
         }, $rows);

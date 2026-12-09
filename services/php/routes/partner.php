@@ -79,6 +79,7 @@ $router->group(['prefix' => 'partner', 'middleware' => [CsrfMiddleware::class]],
         $router->put('/orders/{id:\d+}', [OrderController::class, 'update']);
         $router->post('/orders/{id:\d+}/restore', [OrderController::class, 'restore']);
         $router->delete('/orders/{id:\d+}', [OrderController::class, 'destroy']);
+        $router->delete('/orders/{id:\d+}/ready-sale', [OrderController::class, 'deleteReadySale']);
 
         $router->get('/stock', [StockController::class, 'index'])->name('partner.stock');
         $router->get('/damage', [DamageController::class, 'index'])->name('partner.damage');

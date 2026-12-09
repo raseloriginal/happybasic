@@ -76,6 +76,9 @@
                 return `<button type="button" class="mm-cancel mm-plain" data-restore="${o.id}">↺ আবার চালু</button>
                     <button type="button" class="mm-cancel" data-del="${o.id}">🗑 মুছুন</button>`;
             }
+            if (o.is_ready_sale && ['dispatched', 'in_review'].includes(o.trip_status)) {
+                return `<button type="button" class="mm-cancel" data-rs-del="${o.id}">🗑 ভুল Ready Sale মুছুন</button>`;
+            }
             return '<span class="muted small">🔒 মার্কেটে গেছে, বদলানো যাবে না</span>';
         }
 
@@ -266,6 +269,12 @@
             if (rs) {
                 if (!window.confirm('এই মেমো আবার অপেক্ষমান করবেন? এটা আবার মার্কেটে পাঠানো যাবে।')) return;
                 await H.submitAction(rs, null, 'চালু হচ্ছে…', () => H.api('POST', H.url(`/partner/orders/${rs.dataset.restore}/restore`)));
+                return;
+            }
+            const rsd = e.target.closest('[data-rs-del]');
+            if (rsd) {
+                if (!window.confirm('ডেলিভারি ম্যানের এই Ready Sale মুছবেন? মাল ভ্যানে ফেরত যাবে। হিসাব জমা দেওয়া থাকলে সেটা ডেলিভারি ম্যানের কাছে আবার জমা দেওয়ার জন্য ফেরত যাবে।')) return;
+                await H.submitAction(rsd, null, 'মুছছে…', () => H.api('DELETE', H.url(`/partner/orders/${rsd.dataset.rsDel}/ready-sale`)));
                 return;
             }
             const d = e.target.closest('[data-del]');

@@ -83,6 +83,18 @@ final class OrderController extends PartnerController
         });
     }
 
+    public function deleteReadySale(int $id): Response
+    {
+        return $this->action(function () use ($id): array {
+            $o = \App\Models\DsrDelivery::partnerDeleteReadySale($this->partnerId(), $id);
+            $this->log('Deleted', 'Order', "Partner deleted DSR ready sale {$o['order_code']}");
+            \App\Services\Push::publish(["partner:{$this->partnerId()}"], 'order');
+
+            return ['message' => 'Ready Sale ' . Bn::digits($o['order_code']) . ' মুছে ফেলা হয়েছে, মাল ভ্যানে ফেরত গেছে।'
+                . ($o['sent_back'] ? ' ট্রিপের হিসাব ডেলিভারি ম্যানের কাছে আবার জমা দেওয়ার জন্য ফেরত গেছে।' : '')];
+        });
+    }
+
     public function restore(int $id): Response
     {
         return $this->action(function () use ($id): array {

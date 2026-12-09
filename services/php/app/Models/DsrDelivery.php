@@ -807,6 +807,38 @@ final class DsrDelivery
         });
     }
 
+    /**
+     * Partner removes a ready sale the DSR made by mistake, while the trip is not approved yet.
+     * The goods go back to the van. A trip already submitted for review is sent back to the DSR,
+     * so the settlement is counted again without this sale.
+     */
+    public static function partnerDeleteReadySale(int $partnerId, int $orderId): array
+    {
+        return self::db()->transaction(static function (Database $db) use ($partnerId, $orderId): array {
+            $o = $db->fetch(
+                'SELECT o.id, o.order_code, o.trip_id, t.status AS trip_status FROM orders o JOIN trips t ON t.id = o.trip_id
+                 WHERE o.id = ? AND o.partner_id = ? AND o.is_ready_sale = 1 AND o.ready_sale_id IS NULL FOR UPDATE',
+                [$orderId, $partnerId]
+            );
+            if ($o === null) {
+                throw new HttpError('Ready Sale পাওয়া যায়নি।', 404);
+            }
+            if (!in_array($o['trip_status'], ['dispatched', 'in_review'], true)) {
+                throw new HttpError('এই ট্রিপের হিসাব approve হয়ে গেছে, তাই Ready Sale মোছা যাবে না।', 422);
+            }
+            $db->execute('DELETE FROM orders WHERE id = ?', [$orderId]);
+            self::syncVan($db, (int) $o['trip_id']);
+            $sentBack = $o['trip_status'] === 'in_review';
+            if ($sentBack) {
+                $db->execute("UPDATE trip_settlements SET status = 'returned', review_note = ? WHERE trip_id = ?",
+                    ["পার্টনার ভুল Ready Sale {$o['order_code']} মুছেছেন। হিসাব আবার জমা দিন।", $o['trip_id']]);
+                $db->execute("UPDATE trips SET status = 'dispatched' WHERE id = ?", [$o['trip_id']]);
+            }
+
+            return $o + ['sent_back' => $sentBack];
+        });
+    }
+
     /** @return list<array<string, mixed>> all products of the trip's assigned SRs' companies (not limited to van stock) */
     public static function damageProducts(int $partnerId, array $srIds = []): array
     {
