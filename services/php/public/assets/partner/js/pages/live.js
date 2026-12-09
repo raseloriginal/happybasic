@@ -23,6 +23,8 @@
         const alive = () => document.body.contains(app);
 
         let team = JSON.parse(app.dataset.team || '[]');
+        let shops = JSON.parse(app.dataset.shops || '[]');
+        let shopLayer = null;
         let date = app.dataset.date;
         const today = app.dataset.today;
         let selected = null;
@@ -56,8 +58,49 @@
         };
         const face = (d) => (d.photo ? `<img src="${esc(d.photo)}" alt="">` : esc((d.name || '?').trim().charAt(0).toUpperCase()));
 
+        // ------------------------------------------------------------ shops
+        const ST = {
+            waiting: ['যায়নি এখনো', '#64748b'],
+            asking: ['বাকির অনুমতি চাইছে', '#7c3aed'],
+            delivered: ['ডেলিভারি হয়েছে', '#16a34a'],
+            partial: ['আংশিক ডেলিভারি', '#0d9488'],
+            due: ['বাকিতে দিয়েছে', '#ea580c'],
+            cancelled: ['বাতিল', '#dc2626'],
+        };
+        const myShops = () => (selected ? shops.filter((s) => s.dsr_id === selected) : shops);
+        const dsrName = (id) => team.find((d) => d.id === id)?.name || '';
+        const shopInfo = (s) => `<b>${esc(s.name)}</b>${s.owner ? ` · ${esc(s.owner)}` : ''}<br>
+            <span style="color:${ST[s.status][1]};font-weight:700">● ${ST[s.status][0]}</span>${s.t ? ` · ${clock(s.t)}` : ''}<br>
+            বিল ${H.formatBdt(s.bill)}${s.delivered ? ` · দিয়েছে ${H.formatBdt(s.delivered)}` : ''}${s.paid ? ` · জমা ${H.formatBdt(s.paid)}` : ''}${s.due ? ` · <b style="color:#ea580c">বাকি ${H.formatBdt(s.due)}</b>` : ''}
+            ${selected ? '' : `<br>🚚 ${esc(dsrName(s.dsr_id))}`}${s.address ? `<br>📍 ${esc(s.address)}` : ''}`;
+        function syncShops() {
+            if (!shopLayer) return;
+            shopLayer.clearLayers();
+            myShops().forEach((s) => {
+                if (s.lat === null) return;
+                window.L.marker([s.lat, s.lng], {
+                    icon: window.L.divIcon({ className: 'lv-shop-wrap', iconSize: [26, 26], iconAnchor: [13, 13], html: `<div class="lv-shop" style="--s:${ST[s.status][1]}">🏪</div>` }),
+                    zIndexOffset: 100, alt: s.name,
+                }).bindTooltip(shopInfo(s), { direction: 'top', offset: [0, -12] }).addTo(shopLayer);
+            });
+        }
+        function counts(list) {
+            const c = {};
+            list.forEach((s) => { c[s.status] = (c[s.status] || 0) + 1; });
+            return Object.keys(ST).filter((k) => c[k]).map((k) => `<span class="lv-chip" style="--s:${ST[k][1]}"><i></i>${ST[k][0]} <b class="tabular">${bn(c[k])}</b></span>`).join('');
+        }
+        function renderSum() {
+            const box = $('lvSum');
+            box.hidden = !shops.length || !!selected;
+            if (box.hidden) return;
+            const due = shops.reduce((a, s) => a + s.due, 0);
+            const paid = shops.reduce((a, s) => a + s.paid, 0);
+            box.innerHTML = `<div class="lv-sum-h"><b>আজকের ডেলিভারি · ${bn(shops.length)} দোকান</b><small>জমা ${H.formatBdt(paid)} · বাকি ${H.formatBdt(due)}</small></div><div class="lv-chips">${counts(shops)}</div>`;
+        }
+
         // ------------------------------------------------------------ list
         function renderTeam() {
+            renderSum();
             const on = team.filter((d) => d.online).length;
             $('lvLive').classList.toggle('is-off', !isToday() || on === 0);
             $('lvLive').lastChild.textContent = isToday() ? `${bn(on)} জন লাইভ · মোট ${bn(team.length)}` : 'রুট হিস্টোরি';
@@ -88,7 +131,7 @@
             ].sort((a, b) => a.t - b.t);
             const label = {
                 in: () => ['হাজিরা দিয়েছেন', ''],
-                stop: (i) => [`থেমেছেন ${span(i.sec)}`, ''],
+                stop: (i) => [`থেমেছেন ${span(i.sec)}`, i.shop ? `🏪 ${i.shop}-এ` : 'দোকানের বাইরে কোথাও'],
                 delivery: (i) => [i.name, `ডেলিভারি · ${H.formatBdt(i.total)}`],
                 cancel: (i) => [i.name, 'বাতিল'],
             };
@@ -100,6 +143,11 @@
                     <div><small>সময়</small><b class="tabular">${route.start ? `${clock(route.start)} – ${clock(route.end)}` : '—'}</b></div>
                 </div>
                 <a class="lv-call" href="tel:${esc(d.phone)}">কল করুন · ${esc(bn(d.phone))}</a>
+                ${myShops().length ? `<div class="lv-sec"><b>দোকান · ${bn(myShops().length)}টি</b><div class="lv-chips">${counts(myShops())}</div>
+                    <ul class="lv-shops">${myShops().map((s) => `<li ${s.lat !== null ? `data-go="${s.lat},${s.lng}" tabindex="0"` : ''} style="--s:${ST[s.status][1]}">
+                        <span><strong>${esc(s.name)}</strong><small>${ST[s.status][0]}${s.t ? ` · ${clock(s.t)}` : ''}${s.lat === null ? ' · লোকেশন নেই' : ''}</small></span>
+                        <span class="tabular">${H.formatBdt(s.delivered || s.bill)}${s.due ? `<small class="is-neg">বাকি ${H.formatBdt(s.due)}</small>` : ''}</span></li>`).join('')}</ul></div>` : ''}
+                <div class="lv-sec"><b>সারাদিনের টাইমলাইন</b></div>
                 <ol class="lv-time">${items.length ? items.map((i, n) => {
                     const [a, b] = label[i.type](i);
                     return `<li class="is-${i.type}" ${i.lat ? `data-go="${i.lat},${i.lng}" tabindex="0"` : ''} style="animation-delay:${Math.min(n, 12) * 30}ms"><time class="tabular">${clock(i.t)}</time><span><strong>${esc(a)}</strong>${b ? `<small>${esc(b)}</small>` : ''}</span></li>`;
@@ -175,7 +223,7 @@
                 line = window.L.polyline(pts, { color: c, weight: 5, opacity: 0.95, lineJoin: 'round' }).addTo(layer);
                 window.L.circleMarker(pts[0], { radius: 7, color: '#fff', weight: 3, fillColor: '#16a34a', fillOpacity: 1 }).bindTooltip(`শুরু ${clock(route.start)}`).addTo(layer);
             }
-            route.stops.forEach((s) => window.L.circleMarker([s.lat, s.lng], { radius: 8, color: '#fff', weight: 3, fillColor: '#f59e0b', fillOpacity: 1 }).bindTooltip(`${clock(s.t)} · ${span(s.sec)} থেমেছেন`).addTo(layer));
+            route.stops.forEach((s) => window.L.circleMarker([s.lat, s.lng], { radius: 8, color: '#fff', weight: 3, fillColor: '#f59e0b', fillOpacity: 1 }).bindTooltip(`${clock(s.t)} · ${span(s.sec)} থেমেছেন${s.shop ? ` · ${esc(s.shop)}` : ''}`).addTo(layer));
             route.events.forEach((s) => s.lat && window.L.circleMarker([s.lat, s.lng], { radius: 6, color: '#fff', weight: 2, fillColor: s.type === 'delivery' ? '#0f172a' : '#dc2626', fillOpacity: 1 }).bindTooltip(`${esc(s.name)} · ${clock(s.t)}`).addTo(layer));
         }
 
@@ -269,6 +317,7 @@
             renderDetail();
             showPlayer();
             syncMarkers();
+            syncShops();
             if (selected) loadRoute(); else { fitAll(); }
         }
         async function setDate(next) {
@@ -306,6 +355,8 @@
                 const res = await H.api('GET', H.url(`/partner/live/team?date=${my}`));
                 if (!alive() || my !== date) return;
                 team = res.team;
+                shops = res.shops || [];
+                syncShops();
                 if (selected && !team.some((d) => d.id === selected)) { selected = null; route = null; renderDetail(); }
                 renderTeam();
                 syncMarkers();
@@ -355,8 +406,10 @@
             if (!alive()) return;
             map = window.L.map('lvMap', { zoomControl: false, attributionControl: true, zoomSnap: 0.5 }).setView([23.8103, 90.4125], 7);
             window.L.control.zoom({ position: 'topright' }).addTo(map);
+            shopLayer = window.L.layerGroup().addTo(map);
             layer = window.L.layerGroup().addTo(map);
             syncMarkers();
+            syncShops();
             const pts = team.filter((d) => d.lat !== null).map((d) => [d.lat, d.lng]);
             if (pts.length) map.fitBounds(pts, { ...pad(), maxZoom: 16, animate: false });
             window.HbMapTiles.attach(map, $('lvMap'));

@@ -14,6 +14,7 @@ final class DsrTrack
     private const ONLINE_SEC = 150;
     private const STOP_RADIUS_M = 45;
     private const STOP_MIN_SEC = 300;
+    private const SHOP_RADIUS_M = 80;
 
     private static function db(): Database
     {
@@ -194,15 +195,83 @@ final class DsrTrack
             ];
         }
 
+        $shops = $isSr ? [] : self::shops($partnerId, $date, $dsrId);
+        $stops = array_map(static function (array $s) use ($shops): array {
+            $best = null;
+            foreach ($shops as $sh) {
+                if ($sh['lat'] !== null && ($d = self::meters([0, $s['lat'], $s['lng']], [0, $sh['lat'], $sh['lng']])) <= self::SHOP_RADIUS_M && ($best === null || $d < $best[0])) {
+                    $best = [$d, $sh['name']];
+                }
+            }
+
+            return $s + ['shop' => $best[1] ?? null];
+        }, self::stops($points));
+
         return [
             'points' => $points,
-            'stops' => self::stops($points),
+            'stops' => $stops,
+            'shops' => $shops,
             'events' => $events,
             'distance' => (int) round($distance),
             'moving' => $moving,
             'start' => $points[0][0] ?? null,
             'end' => $points !== [] ? $points[count($points) - 1][0] : null,
         ];
+    }
+
+    /**
+     * Shops on the delivery trips of that day with how their orders stand.
+     * status: waiting | delivered | partial | due | asking (due waits for approval) | cancelled
+     * @return list<array<string, mixed>>
+     */
+    public static function shops(int $partnerId, string $date, ?int $dsrId = null): array
+    {
+        $args = [$partnerId, $date];
+        if ($dsrId !== null) {
+            $args[] = $dsrId;
+        }
+        $rows = self::db()->fetchAll(
+            "SELECT t.dsr_id, o.retailer_id, MIN(o.retailer_name_snapshot) AS name, MIN(r.owner_name) AS owner, MIN(r.phone) AS phone,
+                    MIN(r.address) AS address, MIN(r.lat) AS lat, MIN(r.lng) AS lng,
+                    SUM(o.order_sr_total) AS bill, SUM(o.delivered_sr_total) AS delivered, SUM(o.paid_amount) AS paid, SUM(o.due_amount) AS due,
+                    SUM(o.status IN ('pending', 'assigned')) AS waiting, SUM(o.status = 'cancelled') AS cancelled,
+                    SUM(o.status = 'partial') AS partial, COUNT(*) AS n, MAX(o.delivered_at) AS at,
+                    (SELECT COUNT(*) FROM due_requests q WHERE q.trip_id = t.id AND q.retailer_id = o.retailer_id AND q.status = 'pending') AS asking
+             FROM orders o JOIN trips t ON t.id = o.trip_id LEFT JOIN retailers r ON r.id = o.retailer_id
+             WHERE t.partner_id = ? AND t.trip_date = ? AND t.status IN ('dispatched', 'in_review', 'settled')"
+             . ($dsrId !== null ? ' AND t.dsr_id = ?' : '') . "
+             GROUP BY t.id, t.dsr_id, o.retailer_id
+             ORDER BY MAX(o.delivered_at) IS NULL, MAX(o.delivered_at), MIN(o.retailer_name_snapshot)",
+            $args
+        );
+
+        return array_map(static function (array $r): array {
+            $status = match (true) {
+                (int) $r['asking'] > 0 => 'asking',
+                (int) $r['waiting'] > 0 => 'waiting',
+                (int) $r['cancelled'] === (int) $r['n'] => 'cancelled',
+                (float) $r['due'] > 0 => 'due',
+                (int) $r['partial'] > 0 => 'partial',
+                default => 'delivered',
+            };
+
+            return [
+                'id' => (int) $r['retailer_id'],
+                'dsr_id' => (int) $r['dsr_id'],
+                'name' => $r['name'],
+                'owner' => $r['owner'],
+                'phone' => $r['phone'],
+                'address' => $r['address'],
+                'lat' => $r['lat'] !== null ? (float) $r['lat'] : null,
+                'lng' => $r['lng'] !== null ? (float) $r['lng'] : null,
+                'status' => $status,
+                'bill' => (float) $r['bill'],
+                'delivered' => (float) $r['delivered'],
+                'paid' => (float) $r['paid'],
+                'due' => (float) $r['due'],
+                't' => $r['at'] !== null ? strtotime((string) $r['at']) : null,
+            ];
+        }, $rows);
     }
 
     /** Places where the DSR stayed at least 5 minutes. @param list<array{0:int,1:float,2:float}> $points @return list<array<string, mixed>> */

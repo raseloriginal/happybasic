@@ -20,6 +20,7 @@ final class LiveController extends PartnerController
             'activeNav' => 'live',
             'date' => $date,
             'team' => DsrTrack::team($this->partnerId(), $date),
+            'shops' => DsrTrack::shops($this->partnerId(), $date),
         ]);
     }
 
@@ -31,7 +32,7 @@ final class LiveController extends PartnerController
 
     public function team(Request $request): Response
     {
-        return $this->action(fn(): array => ['team' => DsrTrack::team($this->partnerId(), $this->dateInput($request, 'date')), 'now' => time()]);
+        return $this->action(fn(): array => ['team' => DsrTrack::team($this->partnerId(), $d = $this->dateInput($request, 'date')), 'shops' => DsrTrack::shops($this->partnerId(), $d), 'now' => time()]);
     }
 
     public function route(Request $request, int $id): Response

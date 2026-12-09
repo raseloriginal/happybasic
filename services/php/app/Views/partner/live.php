@@ -9,6 +9,7 @@ $today = date('Y-m-d');
 <div id="liveApp" class="lv"
      data-date="<?= e($date) ?>" data-today="<?= e($today) ?>"
      data-team="<?= e(json_encode($team, JSON_UNESCAPED_UNICODE)) ?>"
+     data-shops="<?= e(json_encode($shops, JSON_UNESCAPED_UNICODE)) ?>"
      data-leaflet-css="<?= e(asset('vendor/leaflet/leaflet.css')) ?>" data-leaflet-js="<?= e(asset('vendor/leaflet/leaflet.js')) ?>" data-tiles-js="<?= e(asset('shared/js/map-tiles.js')) ?>">
 
     <div class="lv-map" id="lvMap" aria-label="DSR ম্যাপ"></div>
@@ -22,6 +23,7 @@ $today = date('Y-m-d');
             </div>
             <div class="lv-mode"><span class="lv-live" id="lvLive"><i></i><b></b></span><button type="button" class="lv-today" id="lvToday" hidden>আজকের লাইভ</button></div>
         </header>
+        <div class="lv-sum" id="lvSum" hidden></div>
         <div class="lv-team" id="lvTeam"></div>
         <div class="lv-detail" id="lvDetail" hidden></div>
     </aside>
