@@ -48,6 +48,9 @@ $isMapMode = ($activeNav ?? '') === 'delivery';
             </div>
             <div class="topbar-right">
                 <div id="dsrTopbarActions" class="topbar-actions"><?= $this->yield('topbar_actions') ?></div>
+                <span class="dsr-me" title="<?= e($currentDsr['name'] ?? '') ?>">
+                    <?php if (!empty($currentDsr['photo_path'])): ?><img src="<?= e(url($currentDsr['photo_path'])) ?>" alt="<?= e($currentDsr['name'] ?? '') ?>"><?php else: ?><?= e(mb_substr(trim((string) ($currentDsr['name'] ?? 'D')), 0, 1)) ?><?php endif; ?>
+                </span>
                 <form method="POST" action="<?= e(url('/dsr/logout')) ?>" class="logout-form">
                     <?= csrf_field() ?>
                     <button type="submit" class="icon-btn" title="সাইন আউট <?= e($currentDsr['name'] ?? '') ?>" aria-label="সাইন আউট">

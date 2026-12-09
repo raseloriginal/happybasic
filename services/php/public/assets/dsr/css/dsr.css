@@ -2495,3 +2495,7 @@ html, body { font-family: "Hind Siliguri", "Noto Sans Bengali", "Nirmala UI", "I
 .vp-head { font-size: 12px; font-weight: 700; color: var(--ink-muted, #6b7280); padding-top: 0; }
 .vp-row .is-ok { color: #15803d; } .vp-row .is-warn { color: #b45309; } .vp-row .is-bad { color: #b91c1c; }
 #vpList { max-height: 60vh; overflow-y: auto; }
+
+/* Delivery man photo in the topbar (set by the partner) */
+.dsr-me { width: 38px; height: 38px; flex: none; border-radius: 50%; display: grid; place-items: center; overflow: hidden; background: rgba(255,255,255,.2); border: 2px solid rgba(255,255,255,.7); color: #fff; font-weight: 700; font-size: 16px; }
+.dsr-me img { width: 100%; height: 100%; object-fit: cover; display: block; }

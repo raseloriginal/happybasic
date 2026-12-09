@@ -48,6 +48,11 @@
             const p = m.p;
             const edit = !!p.id;
             box.innerHTML = shell(edit ? `🚚 ${esc(p.name)} · তথ্য বদলান` : '🚚 নতুন ডেলিভারি ম্যান', `
+                <label class="dm-photo">
+                    <span class="dm-av dm-av-lg" style="background:#1F5FD6" data-photo-prev>${p.photo ? `<img src="${esc(p.photo)}" alt="">` : esc((p.name || '📷').slice(0, 1))}</span>
+                    <span><b>${p.photo ? 'ছবি বদলান' : 'ছবি যোগ করুন'}</b><small>JPG / PNG / WebP · ৩ MB পর্যন্ত</small></span>
+                    <input type="file" name="photo" accept="image/jpeg,image/png,image/webp" hidden>
+                </label>
                 <label class="pd-lb">নাম *<input class="pd-in" name="name" maxlength="120" value="${esc(p.name || '')}" placeholder="যেমন Salman khan" required></label>
                 <label class="pd-lb">ফোন *<input class="pd-in" name="number" inputmode="tel" maxlength="30" value="${esc(p.number || '')}" placeholder="01XXX-XXXXXX" required></label>
                 <div class="pd-grid">
@@ -93,6 +98,20 @@
             }
         });
 
+        app.addEventListener('change', (e) => {
+            if (!e.target.matches('input[name="photo"]')) return;
+            const file = e.target.files[0];
+            const prev = app.querySelector('[data-photo-prev]');
+            if (file && prev) prev.innerHTML = `<img src="${URL.createObjectURL(file)}" alt="">`;
+        });
+
+        const uploadPhoto = async (id, input) => {
+            if (!input.files[0]) return null;
+            const fd = new FormData();
+            fd.append('photo', input.files[0]);
+            return H.api('POST', H.url(`/partner/delivery-men/${id}/photo`), fd);
+        };
+
         app.addEventListener('input', (e) => {
             if (!m || m.kind !== 'entry') return;
             if (e.target.matches('[data-note]')) { m.note = e.target.value; return; }
@@ -121,11 +140,16 @@
             const v = f.elements;
             const body = { name: v.name.value.trim(), number: v.number.value.trim(), daily_wage: v.daily_wage.value, salary: v.salary.value || 0 };
             if (!m.p.id) {
-                await H.submitAction(btn, f, 'যোগ হচ্ছে…', () => H.api('POST', H.url('/partner/delivery-men'), { ...body, password: v.password.value }));
+                await H.submitAction(btn, f, 'যোগ হচ্ছে…', async () => {
+                    const res = await H.api('POST', H.url('/partner/delivery-men'), { ...body, password: v.password.value });
+                    if (res?.dsr?.id) await uploadPhoto(res.dsr.id, v.photo);
+                    return res;
+                });
                 return;
             }
             await H.submitAction(btn, f, 'সেভ হচ্ছে…', async () => {
                 const res = await H.api('PUT', H.url(`/partner/delivery-men/${m.p.id}`), { ...body, status: v.active.checked ? 'active' : 'inactive' });
+                await uploadPhoto(m.p.id, v.photo);
                 if (v.password.value) await H.api('POST', H.url(`/partner/delivery-men/${m.p.id}/password`), { password: v.password.value });
                 return res;
             });
