@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../core/api.dart';
 import '../core/format.dart';
@@ -6,11 +7,13 @@ import '../core/offline.dart';
 import '../core/printer.dart';
 import '../core/tracker.dart';
 import '../ui/common.dart';
-import '../ui/dkit.dart';
+import '../ui/hkit.dart';
+import '../ui/pwa_kit.dart';
 
 Map<String, dynamic> _m(Object? v) => Map<String, dynamic>.from((v ?? {}) as Map);
 
-/// Sell van stock on the spot at the loaded dealer price (the DSR cannot change the price).
+/// DMReady — sell van stock on the spot at the loaded price (the DSR cannot change it):
+/// pick a shop (or add a new one), tap products to set cartons + loose pieces, sell.
 class ReadySalePage extends StatefulWidget {
   const ReadySalePage({super.key, required this.vanStock});
   final List<Map<String, dynamic>> vanStock;
@@ -26,12 +29,20 @@ class _ReadySalePageState extends State<ReadySalePage> {
   final _phone = TextEditingController();
   final _address = TextEditingController();
   double? _lat, _lng;
-  final Map<int, TextEditingController> _qty = {};
+  final Map<int, int> _q = {};
 
   @override
   void initState() {
     super.initState();
     _loadDirectory();
+  }
+
+  @override
+  void dispose() {
+    _name.dispose();
+    _phone.dispose();
+    _address.dispose();
+    super.dispose();
   }
 
   Future<void> _loadDirectory() async {
@@ -41,10 +52,13 @@ class _ReadySalePageState extends State<ReadySalePage> {
     } catch (_) {}
   }
 
-  TextEditingController _c(int pid) => _qty.putIfAbsent(pid, () => TextEditingController());
   List<Map<String, dynamic>> get _stock => widget.vanStock.where((p) => int0(p['available_pcs']) > 0).toList();
-
-  double get _total => _stock.fold(0.0, (a, p) => a + (int.tryParse(_qty[int0(p['id'])]?.text ?? '') ?? 0) * num0(p['base_rate']));
+  int _qpu(Map<String, dynamic> p) => int0(p['qty_per_unit']) < 1 ? 1 : int0(p['qty_per_unit']);
+  String _fq(Map<String, dynamic> p, int pcs) => qtyBn(pcs, _qpu(p), unitBn('${p['unit_type'] ?? ''}'));
+  double get _total => _stock.fold(0.0, (a, p) => a + (_q[int0(p['id'])] ?? 0) * num0(p['base_rate']));
+  int get _count => _q.values.where((v) => v > 0).length;
+  bool get _hasShop => _newShop ? _name.text.trim().isNotEmpty : _shop != null;
+  String get _shopName => _newShop ? (_name.text.trim().isEmpty ? 'নতুন দোকান' : _name.text.trim()) : (_shop == null ? 'দোকান বাছুন' : '${_shop!['name']}');
 
   Future<void> _locate() async {
     final p = await Tracker.currentOnce();
@@ -57,48 +71,109 @@ class _ReadySalePageState extends State<ReadySalePage> {
   }
 
   Future<void> _pickShop() async {
-    final picked = await showModalBottomSheet<Map<String, dynamic>>(
-      context: context, isScrollControlled: true,
-      builder: (c) => _ShopPicker(directory: _directory),
-    );
-    if (picked != null) setState(() => _shop = picked);
+    final picked = await showHSheet<Map<String, dynamic>>(context, scroll: false, builder: (c) => _ShopPicker(directory: _directory, current: _shop));
+    if (picked == null || !mounted) return;
+    setState(() {
+      if (picked['new'] == true) {
+        _newShop = true;
+        _shop = null;
+      } else {
+        _newShop = false;
+        _shop = picked;
+      }
+    });
+  }
+
+  Future<void> _edit(Map<String, dynamic> p) async {
+    final id = int0(p['id']), max = int0(p['available_pcs']), k = _qpu(p);
+    final unit = unitBn('${p['unit_type'] ?? ''}');
+    var n = _q[id] ?? 0;
+    final ok = await showHSheet<bool>(context, builder: (c) => StatefulBuilder(builder: (c, set) {
+      void step(int d) {
+        HapticFeedback.selectionClick();
+        set(() => n = (n + d).clamp(0, max));
+      }
+
+      Widget b(String t, bool plus, VoidCallback on) => GestureDetector(
+            onTap: on,
+            child: Container(
+              width: 46, height: 46, alignment: Alignment.center,
+              decoration: BoxDecoration(color: plus ? HC.sky : Colors.white, borderRadius: BorderRadius.circular(14),
+                  border: plus ? null : Border.all(color: const Color(0xFFDDE5F7), width: 1.5)),
+              child: Text(t, style: hs(22, w: w7, color: plus ? Colors.white : HC.sky, h: 1)),
+            ),
+          );
+      Widget row(String label, String? sub, int v, int d) => Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            decoration: BoxDecoration(color: HC.bg, borderRadius: BorderRadius.circular(18)),
+            child: Row(children: [
+              Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(label, style: hs(16, w: w7)),
+                if (sub != null) Text(sub, style: hs(12, color: const Color(0xFF6B7486), num: true)),
+              ])),
+              b('−', false, () => step(-d)),
+              SizedBox(width: 44, child: Text(bn(v), textAlign: TextAlign.center, style: hs(24, w: w8, num: true))),
+              b('+', true, () => step(d)),
+            ]),
+          );
+      return Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
+        Row(children: [
+          _tile('${p['name']}', 56),
+          const SizedBox(width: 12),
+          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('${p['name']}', maxLines: 1, overflow: TextOverflow.ellipsis, style: hs(17, w: w8)),
+            Text('ভ্যানে আছে ${_fq(p, max)} · ${tk(p['base_rate'])}/পিস', style: hs(12.5, color: const Color(0xFF6B7486), num: true)),
+          ])),
+        ]),
+        gap16,
+        if (k > 1 && max >= k) ...[row(unit, '${bn(1)} = ${bn(k)} পিস', n ~/ k, k), gap12],
+        row(k > 1 ? 'খোলা পিস' : 'পিস', null, k > 1 ? n % k : n, 1),
+        if (n >= max) ...[
+          gap12,
+          Center(
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+              decoration: BoxDecoration(color: const Color(0xFFFFF4E5), borderRadius: BorderRadius.circular(999)),
+              child: Text('ভ্যানে এর বেশি নেই', style: hs(12.5, w: w7, color: const Color(0xFFB45309))),
+            ),
+          ),
+        ],
+        gap16,
+        HBtn('ঠিক আছে · ${_fq(p, n)} · ${tk(n * num0(p['base_rate']))}', kind: HBtnKind.sky, height: 56, radius: 18, onTap: () => Navigator.pop(c, true)),
+      ]);
+    }));
+    if (ok == true && mounted) setState(() => n > 0 ? _q[id] = n : _q.remove(id));
   }
 
   Future<void> _save() async {
+    if (!_hasShop) {
+      if (_newShop) return toast(context, 'দোকানের নাম দিন।', error: true);
+      return _pickShop();
+    }
     final items = [
       for (final p in _stock)
-        if ((int.tryParse(_qty[int0(p['id'])]?.text ?? '') ?? 0) > 0) {'product_id': int0(p['id']), 'pcs': int.parse(_qty[int0(p['id'])]!.text)}
+        if ((_q[int0(p['id'])] ?? 0) > 0) {'product_id': int0(p['id']), 'pcs': _q[int0(p['id'])]}
     ];
-    for (final p in _stock) {
-      final n = int.tryParse(_qty[int0(p['id'])]?.text ?? '') ?? 0;
-      if (n > int0(p['available_pcs'])) {
-        toast(context, '${p['name']}: ভ্যানে মাত্র ${bn(p['available_pcs'])} পিস আছে।', error: true);
-        return;
-      }
-    }
-    if (items.isEmpty) {
-      toast(context, 'কমপক্ষে একটি পণ্য দিন।', error: true);
-      return;
-    }
+    if (items.isEmpty) return toast(context, 'কমপক্ষে একটি পণ্য দিন।', error: true);
     final Map<String, dynamic> body;
     if (_newShop) {
-      if (_name.text.trim().isEmpty) return toast(context, 'দোকানের নাম দিন।', error: true);
       if (_lat == null) return toast(context, 'দোকানের লোকেশন নিন।', error: true);
       body = {'mode': 'new', 'name': _name.text.trim(), 'phone': _phone.text.trim(), 'address': _address.text.trim(), 'lat': _lat, 'lng': _lng, 'items': items};
     } else {
-      if (_shop == null) return toast(context, 'দোকান বাছুন।', error: true);
       body = {'mode': 'existing', 'retailer_id': int0(_shop!['id']), 'items': items};
     }
-    final label = 'রেডি সেল · ${_newShop ? _name.text.trim() : _shop!['name']}';
+    final label = 'রেডি সেল · $_shopName';
+    final total = _total;
     final r = await busy(context, () => OfflineQueue.write('POST', '/dsr/ready-sales', body: body, label: label, queueable: !_newShop));
     if (r == null || !mounted) return;
+    HapticFeedback.heavyImpact();
     if (r.queued) {
       toast(context, 'ফোনে সংরক্ষিত, ইন্টারনেট এলে পাঠানো হবে।');
       Navigator.pop(context, true);
       return;
     }
     final receipt = r.data['receipt'] == null ? null : _m(r.data['receipt']);
-    toast(context, (r.data['message'] ?? 'রেডি সেল হয়েছে।').toString());
+    toast(context, '$_shopName-এ ${tk(total)} রেডি সেল হয়েছে');
     if (receipt != null && mounted) {
       final print = await confirm(context, 'রসিদ প্রিন্ট করবেন?', yes: 'প্রিন্ট');
       if (print && mounted) {
@@ -126,76 +201,190 @@ class _ReadySalePageState extends State<ReadySalePage> {
         ReceiptLine('ধন্যবাদ', center: true),
       ];
 
+  static Widget _tile(String name, double size) {
+    const tints = [(Color(0xFFFBEEDD), Color(0xFFD9480F)), (Color(0xFFE8F1FD), Color(0xFF1E6FD9)), (Color(0xFFFFF6DB), Color(0xFFA35A00)), (Color(0xFFE3F5EA), Color(0xFF15803D))];
+    final t = tints[name.runes.fold<int>(7, (a, r) => (a * 31 + r) & 0x7fffffff) % tints.length];
+    return Container(
+      width: size, height: size, alignment: Alignment.center,
+      decoration: BoxDecoration(color: t.$1, borderRadius: BorderRadius.circular(size * .32)),
+      child: Text(String.fromCharCodes(name.trim().runes.take(1)), style: hs(size * .4, w: w8, color: t.$2, h: 1)),
+    );
+  }
+
+  Widget _field(TextEditingController c, String hint, {TextInputType? type}) => TextField(
+        controller: c, keyboardType: type, onChanged: (_) => setState(() {}), style: hs(14.5),
+        decoration: InputDecoration(
+          hintText: hint, hintStyle: hs(14, color: HC.faint), filled: true, fillColor: Colors.white, isDense: true,
+          contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+          border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: const BorderSide(color: HC.line)),
+          enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: const BorderSide(color: HC.line)),
+        ),
+      );
+
   @override
   Widget build(BuildContext context) {
-    return DPage(
-      title: 'রেডি সেল',
-      child: Column(children: [
-        Expanded(
-          child: ListView(padding: const EdgeInsets.all(14), children: [
-            SegmentedButton<bool>(
-              segments: const [ButtonSegment(value: false, label: Text('আগের দোকান')), ButtonSegment(value: true, label: Text('নতুন দোকান'))],
-              selected: {_newShop},
-              onSelectionChanged: (s) => setState(() => _newShop = s.first),
-            ),
-            const SizedBox(height: 12),
-            if (!_newShop)
-              Card(
-                child: ListTile(
-                  leading: const Icon(Icons.storefront),
-                  title: Text(_shop == null ? 'দোকান বাছুন' : '${_shop!['name']}'),
-                  subtitle: _shop == null ? null : Text('${_shop!['address'] ?? ''}'),
-                  trailing: const Icon(Icons.search),
+    final top = MediaQuery.of(context).padding.top;
+    final has = _hasShop;
+    final count = _count;
+    final ready = has && count > 0;
+    return SkyStatusBar(
+      child: Scaffold(
+        backgroundColor: HC.bg,
+        body: Stack(children: [
+          ListView(padding: EdgeInsets.fromLTRB(18, top + 14, 18, count > 0 ? 170 : 30), children: [
+            SkyBox(
+              height: 170,
+              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                Row(children: [
+                  Semantics(
+                    button: true, label: 'ফিরে যান',
+                    child: GestureDetector(
+                      onTap: () => Navigator.maybePop(context),
+                      child: Container(width: 44, height: 44, decoration: const BoxDecoration(shape: BoxShape.circle, color: Color(0x26FFFFFF)),
+                          child: const Center(child: Svg('<path d="M15 5l-7 7 7 7"/>', size: 20, color: Colors.white, stroke: 2))),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text('রেডি সেল', style: hs(20, w: w8, color: Colors.white)),
+                    Text('ভ্যানের মাল · নির্ধারিত দামে বিক্রি', style: hs(12.5, color: HC.onSky)),
+                  ])),
+                  Container(width: 44, height: 44, decoration: BoxDecoration(color: const Color(0xFFFFD27A), borderRadius: BorderRadius.circular(14)),
+                      child: const Center(child: Icon(Icons.bolt_rounded, size: 24, color: HC.ink))),
+                ]),
+                gap12,
+                GestureDetector(
                   onTap: _pickShop,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                    decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(20),
+                        boxShadow: const [BoxShadow(color: Color(0x660A1640), blurRadius: 30, offset: Offset(0, 14), spreadRadius: -16)]),
+                    child: Row(children: [
+                      Container(
+                        width: 44, height: 44, alignment: Alignment.center,
+                        decoration: BoxDecoration(color: has ? HC.sky : HC.redSoft2, borderRadius: BorderRadius.circular(14)),
+                        child: Text(has ? String.fromCharCodes(_shopName.runes.take(1)) : '?', style: hs(18, w: w8, color: has ? Colors.white : HC.red2, h: 1)),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        Text(_newShop ? 'নতুন দোকান · ক্যাশ বিক্রি' : 'কোন দোকানে বিক্রি?', style: hs(12, color: const Color(0xFF6B7486))),
+                        Text(_shopName, maxLines: 1, overflow: TextOverflow.ellipsis, style: hs(16, w: w7, color: has ? HC.ink : HC.red2)),
+                      ])),
+                      Container(
+                        height: 32, padding: const EdgeInsets.symmetric(horizontal: 12), alignment: Alignment.center,
+                        decoration: BoxDecoration(color: HC.soft, borderRadius: BorderRadius.circular(999)),
+                        child: Text('বদলান', style: hs(12.5, w: w7, color: HC.sky)),
+                      ),
+                    ]),
+                  ),
                 ),
-              )
-            else ...[
-              TextField(controller: _name, decoration: const InputDecoration(labelText: 'দোকানের নাম *')),
-              const SizedBox(height: 10),
-              TextField(controller: _phone, keyboardType: TextInputType.phone, decoration: const InputDecoration(labelText: 'মোবাইল (ঐচ্ছিক)')),
-              const SizedBox(height: 10),
-              TextField(controller: _address, decoration: const InputDecoration(labelText: 'ঠিকানা (ঐচ্ছিক)')),
-              const SizedBox(height: 10),
-              Card(
-                child: ListTile(
-                  leading: Icon(_lat == null ? Icons.location_off : Icons.my_location, color: _lat == null ? kDanger : kOk),
-                  title: Text(_lat == null ? 'লোকেশন নেওয়া হয়নি' : 'বর্তমান লোকেশন নেওয়া হয়েছে'),
-                  trailing: TextButton(onPressed: _locate, child: const Text('লোকেশন নিন')),
+              ]),
+            ),
+            if (_newShop) ...[
+              gap12,
+              _field(_name, 'দোকানের নাম *'),
+              gap8,
+              _field(_phone, 'মোবাইল (ঐচ্ছিক)', type: TextInputType.phone),
+              gap8,
+              _field(_address, 'ঠিকানা (ঐচ্ছিক)'),
+              gap8,
+              GestureDetector(
+                onTap: _locate,
+                child: Container(
+                  height: 48, padding: const EdgeInsets.symmetric(horizontal: 14),
+                  decoration: BoxDecoration(color: _lat == null ? Colors.white : const Color(0xFFE3F5EA), borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: _lat == null ? HC.line2 : const Color(0xFFA7DDBE), width: 1.5)),
+                  child: Row(children: [
+                    Svg('<path d="M12 21s7-6.2 7-12a7 7 0 0 0-14 0c0 5.8 7 12 7 12z"/><circle cx="12" cy="9" r="2.5"/>', size: 18, color: _lat == null ? HC.sky : HC.green, stroke: 2),
+                    const SizedBox(width: 8),
+                    Expanded(child: Text(_lat == null ? 'দোকানের লোকেশন নিন' : '✓ লোকেশন নেওয়া হয়েছে', style: hs(14, w: w7, color: _lat == null ? HC.sky : HC.green))),
+                  ]),
                 ),
               ),
             ],
-            const SectionTitle('ভ্যানের মাল'),
-            if (_stock.isEmpty) const Text('ভ্যানে বিক্রির মতো মাল নেই।', style: TextStyle(color: kMuted)),
-            for (final p in _stock)
-              Card(
-                margin: const EdgeInsets.only(bottom: 8),
-                child: ListTile(
-                  title: Text('${p['name']}', style: const TextStyle(fontWeight: FontWeight.w600)),
-                  subtitle: Text('${money(p['base_rate'])}/পিস · ভ্যানে ${bn(p['available_pcs'])} পিস'),
-                  trailing: NumField(controller: _c(int0(p['id'])), dense: true, width: 70, onChanged: (_) => setState(() {})),
-                ),
-              ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(4, 16, 4, 8),
+              child: Text('ভ্যানে যা আছে · চাপ দিয়ে যোগ করুন', style: hs(13, w: w7, color: const Color(0xFF8A93A6))),
+            ),
+            if (_stock.isEmpty) const HEmpty('ভ্যানে বিক্রির মতো মাল নেই'),
+            for (final p in _stock) ...[_row(p), gap8],
           ]),
-        ),
-        SafeArea(
-          top: false,
-          child: Container(
-            padding: const EdgeInsets.all(14),
-            decoration: const BoxDecoration(color: Colors.white, border: Border(top: BorderSide(color: kBorder))),
-            child: Row(children: [
-              Expanded(child: Text('মোট ${money(_total)}', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 17))),
-              SizedBox(width: 150, child: FilledButton(onPressed: _save, child: const Text('বিক্রি করুন'))),
-            ]),
+          AnimatedPositioned(
+            duration: const Duration(milliseconds: 380), curve: Curves.easeOutBack,
+            left: 0, right: 0, bottom: count > 0 ? 0 : -200,
+            child: Container(
+              padding: EdgeInsets.fromLTRB(18, 14, 18, 14 + MediaQuery.of(context).padding.bottom),
+              decoration: const BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+                boxShadow: [BoxShadow(color: Color(0x330A1640), blurRadius: 30, offset: Offset(0, -12), spreadRadius: -10)],
+              ),
+              child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                Row(children: [
+                  Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text('${bn(count)}টি পণ্য', style: hs(12.5, color: const Color(0xFF6B7486))),
+                    Text(tk(_total), style: hs(26, w: w8, color: HC.sky, num: true, h: 1.15)),
+                  ])),
+                  Flexible(child: Text(_shopName, maxLines: 1, overflow: TextOverflow.ellipsis, textAlign: TextAlign.right, style: hs(12, color: const Color(0xFF6B7486)))),
+                ]),
+                const SizedBox(height: 10),
+                GestureDetector(
+                  onTap: _save,
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 200),
+                    height: 56, alignment: Alignment.center,
+                    decoration: BoxDecoration(color: ready ? HC.sky : const Color(0xFFE3E8F2), borderRadius: BorderRadius.circular(18)),
+                    child: Text(has ? 'বিক্রি করুন · ${tk(_total)}' : 'আগে দোকান বাছুন', style: hs(16, w: w8, color: ready ? Colors.white : const Color(0xFF8A93A6), num: true)),
+                  ),
+                ),
+              ]),
+            ),
           ),
+        ]),
+      ),
+    );
+  }
+
+  Widget _row(Map<String, dynamic> p) {
+    final n = _q[int0(p['id'])] ?? 0;
+    return GestureDetector(
+      onTap: () => _edit(p),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 180),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        decoration: BoxDecoration(
+          color: n > 0 ? const Color(0xFFF5F8FF) : Colors.white, borderRadius: BorderRadius.circular(18),
+          border: Border.all(color: n > 0 ? HC.sky : Colors.transparent, width: 1.5),
+          boxShadow: n > 0 ? null : const [BoxShadow(color: Color(0x660A1640), blurRadius: 20, offset: Offset(0, 8), spreadRadius: -16)],
         ),
-      ]),
+        child: Row(children: [
+          _tile('${p['name']}', 44),
+          const SizedBox(width: 12),
+          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('${p['name']}', maxLines: 1, overflow: TextOverflow.ellipsis, style: hs(14, w: w7)),
+            Text.rich(TextSpan(style: hs(11.5, color: const Color(0xFF6B7486), num: true), children: [
+              TextSpan(text: 'ভ্যানে ${_fq(p, int0(p['available_pcs']))} · '),
+              TextSpan(text: tk(p['base_rate']), style: hs(11.5, w: w7, num: true)),
+              const TextSpan(text: '/পিস'),
+            ])),
+          ])),
+          const SizedBox(width: 8),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+            decoration: BoxDecoration(color: n > 0 ? HC.sky : HC.soft, borderRadius: BorderRadius.circular(12)),
+            child: Text(n > 0 ? _fq(p, n) : '+ যোগ', style: hs(12.5, w: w8, color: n > 0 ? Colors.white : HC.sky, num: true)),
+          ),
+        ]),
+      ),
     );
   }
 }
 
+/// দোকান বাছুন — search the shop directory, or start a new shop.
 class _ShopPicker extends StatefulWidget {
-  const _ShopPicker({required this.directory});
+  const _ShopPicker({required this.directory, this.current});
   final List<Map<String, dynamic>> directory;
+  final Map<String, dynamic>? current;
   @override
   State<_ShopPicker> createState() => _ShopPickerState();
 }
@@ -205,22 +394,60 @@ class _ShopPickerState extends State<_ShopPicker> {
   @override
   Widget build(BuildContext context) {
     final q = _q.trim().toLowerCase();
-    final rows = widget.directory.where((r) => q.isNotEmpty && '${r['name']} ${r['phone']} ${r['address']}'.toLowerCase().contains(q)).take(40).toList();
-    return Padding(
-      padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
-      child: SizedBox(
-        height: MediaQuery.of(context).size.height * 0.75,
-        child: Column(children: [
-          Padding(
-            padding: const EdgeInsets.all(14),
-            child: TextField(autofocus: true, onChanged: (v) => setState(() => _q = v), decoration: const InputDecoration(hintText: 'দোকানের নাম বা ফোন লিখুন', prefixIcon: Icon(Icons.search))),
+    final rows = (q.isEmpty ? widget.directory.take(8) : widget.directory.where((r) => '${r['name']} ${r['phone']} ${r['address']}'.toLowerCase().contains(q)).take(40)).toList();
+    return SizedBox(
+      height: MediaQuery.of(context).size.height * 0.75,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Text('দোকান বাছুন', style: hs(18, w: w8)),
+          gap12,
+          TextField(
+            onChanged: (v) => setState(() => _q = v), style: hs(14.5),
+            decoration: InputDecoration(
+              hintText: 'দোকানের নাম বা ফোন লিখুন', hintStyle: hs(14, color: HC.faint), filled: true, fillColor: HC.bg, isDense: true,
+              prefixIcon: const Padding(padding: EdgeInsets.all(12), child: Svg('<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>', size: 18, color: HC.muted, stroke: 2)),
+              border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide.none),
+            ),
           ),
+          gap12,
           Expanded(
             child: ListView(children: [
-              if (q.isEmpty) const Padding(padding: EdgeInsets.all(30), child: Center(child: Text('খুঁজতে লিখুন…', style: TextStyle(color: kMuted)))),
               for (final r in rows)
-                ListTile(title: Text('${r['name']}'), subtitle: Text('${r['address'] ?? ''}', maxLines: 1, overflow: TextOverflow.ellipsis), onTap: () => Navigator.pop(context, r)),
+                Builder(builder: (_) {
+                  final on = widget.current != null && '${widget.current!['id']}' == '${r['id']}';
+                  return GestureDetector(
+                    onTap: () => Navigator.pop(context, r),
+                    child: Container(
+                      margin: const EdgeInsets.only(bottom: 8),
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                      decoration: BoxDecoration(color: on ? const Color(0xFFEEF2FF) : Colors.white, borderRadius: BorderRadius.circular(16),
+                          border: Border.all(color: on ? HC.sky : const Color(0xFFEEF1F6), width: 1.5)),
+                      child: Row(children: [
+                        Container(width: 38, height: 38, alignment: Alignment.center, decoration: const BoxDecoration(color: HC.soft, shape: BoxShape.circle),
+                            child: Text(String.fromCharCodes('${r['name']} '.runes.take(1)), style: hs(15, w: w8, color: HC.sky, h: 1))),
+                        const SizedBox(width: 12),
+                        Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                          Text('${r['name']}', maxLines: 1, overflow: TextOverflow.ellipsis, style: hs(15, w: w7)),
+                          Text('${r['address'] ?? ''}', maxLines: 1, overflow: TextOverflow.ellipsis, style: hs(11.5, color: const Color(0xFF6B7486))),
+                        ])),
+                        if (on)
+                          Container(width: 26, height: 26, alignment: Alignment.center, decoration: const BoxDecoration(color: HC.sky, shape: BoxShape.circle),
+                              child: Text('✓', style: hs(13, w: w8, color: Colors.white, h: 1))),
+                      ]),
+                    ),
+                  );
+                }),
+              if (rows.isEmpty) Padding(padding: const EdgeInsets.all(24), child: Text('কোনো দোকান মেলেনি', textAlign: TextAlign.center, style: hs(13, color: HC.muted))),
             ]),
+          ),
+          GestureDetector(
+            onTap: () => Navigator.pop(context, {'new': true}),
+            child: Container(
+              height: 50, alignment: Alignment.center,
+              decoration: BoxDecoration(borderRadius: BorderRadius.circular(16), border: Border.all(color: const Color(0xFFC9D6FF), width: 1.5)),
+              child: Text('+ নতুন দোকান', style: hs(14, w: w7, color: HC.sky)),
+            ),
           ),
         ]),
       ),

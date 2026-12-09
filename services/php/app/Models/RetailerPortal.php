@@ -55,7 +55,7 @@ final class RetailerPortal
 
         $items = [];
         foreach (self::db()->fetchAll(
-            'SELECT oi.*, p.name FROM order_items oi JOIN products p ON p.id = oi.product_id
+            'SELECT oi.*, COALESCE(oi.product_name, p.name) AS name FROM order_items oi JOIN products p ON p.id = oi.product_id
              WHERE oi.order_id IN (' . self::in(array_column($rows, 'id')) . ') ORDER BY oi.id'
         ) as $it) {
             $items[(int) $it['order_id']][] = $it;

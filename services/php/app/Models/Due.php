@@ -91,7 +91,7 @@ final class Due
         if ($rows !== []) {
             $ids = implode(',', array_map(static fn(array $r): int => (int) $r['id'], $rows));
             foreach ($db->fetchAll(
-                "SELECT oi.order_id, oi.product_id, oi.delivered_pcs, oi.sr_rate_pc, p.name
+                "SELECT oi.order_id, oi.product_id, oi.delivered_pcs, oi.sr_rate_pc, COALESCE(oi.product_name, p.name) AS name
                  FROM order_items oi JOIN products p ON p.id = oi.product_id WHERE oi.order_id IN ({$ids}) AND oi.delivered_pcs > 0 ORDER BY oi.id"
             ) as $it) {
                 $items[(int) $it['order_id']][] = $it;

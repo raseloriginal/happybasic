@@ -38,11 +38,11 @@ final class ProductController extends PartnerController
             $data['image_path'] = $this->storeImage($request);
             $p = Product::present(Product::create($this->partnerId(), $data));
             $this->log('Created', 'Product', "Partner added product \"{$p['name']}\"");
-            return ['message' => "\"{$p['name']}\" পণ্যটি যোগ হয়েছে। লট গ্রহণ করলে কেনা দর + মার্জিন থেকে বিক্রি দর ঠিক হবে।", 'product' => $p];
+            return ['message' => "\"{$p['name']}\" পণ্যটি যোগ হয়েছে। স্টকে আনতে লট গ্রহণ করুন।", 'product' => $p];
         });
     }
 
-    /** Bulk add: JSON {rows:[{name, company_id, category_id, unit_type, quantity_per_unit, margin, mrp}]}; all or nothing. */
+    /** Bulk add: JSON {rows:[{name, company_id, category_id, unit_type, quantity_per_unit, price_mode, margin|sell_price_unit, mrp}]}; all or nothing. */
     public function bulk(Request $request): Response
     {
         return $this->action(function () use ($request): array {
@@ -76,7 +76,7 @@ final class ProductController extends PartnerController
                 return $out;
             });
             $this->log('Created', 'Product', 'Partner bulk-added ' . count($made) . ' products');
-            return ['message' => count($made) . 'টি পণ্য যোগ হয়েছে। লট গ্রহণ করলে কেনা দর + মার্জিন থেকে বিক্রি দর ঠিক হবে।', 'products' => $made];
+            return ['message' => count($made) . 'টি পণ্য যোগ হয়েছে। স্টকে আনতে লট গ্রহণ করুন।', 'products' => $made];
         });
     }
 
@@ -106,6 +106,11 @@ final class ProductController extends PartnerController
             $this->log('Updated', 'Product', "Partner updated product \"{$p['name']}\"");
             return ['message' => "\"{$p['name']}\" পণ্যটি হালনাগাদ হয়েছে।", 'product' => $p];
         });
+    }
+
+    public function history(int $id): Response
+    {
+        return $this->action(fn(): array => ['history' => Product::history($this->partnerId(), $id)]);
     }
 
     /** চালু / বন্ধ: a switched-off product is hidden from the SR order list. */
@@ -147,7 +152,9 @@ final class ProductController extends PartnerController
             'category_id' => 'required|integer',
             'unit_type' => 'required|string|max:30',
             'quantity_per_unit' => 'required|integer',
-            'margin' => 'required|numeric',
+            'price_mode' => 'nullable|in:margin,price',
+            'margin' => 'nullable|numeric',
+            'sell_price_unit' => 'nullable|numeric',
             'mrp' => 'nullable|numeric',
         ];
         $v = Validator::make($input, $rules, ['company_id.required' => 'অনুগ্রহ করে কোম্পানি নির্বাচন করুন।', 'category_id.required' => 'অনুগ্রহ করে ক্যাটাগরি নির্বাচন করুন।']);
@@ -163,8 +170,13 @@ final class ProductController extends PartnerController
         if ($qpu < 1 || $qpu > 100000) {
             throw new HttpError('প্রতি ইউনিটে পিস সংখ্যা কমপক্ষে 1 হতে হবে।', 422, ['quantity_per_unit' => ['কমপক্ষে 1 হতে হবে।']]);
         }
-        $margin = round((float) $data['margin'], 2);
-        if ($margin < 0 || $margin > 999) {
+        $mode = $data['price_mode'] === 'price' ? 'price' : 'margin';
+        $sell = $mode === 'price' ? round((float) $data['sell_price_unit'], 2) : null;
+        if ($sell !== null && ($sell <= 0 || $sell > 9999999)) {
+            throw new HttpError('বিক্রি দর সঠিক দিন (প্রতি ইউনিট)।', 422, ['sell_price_unit' => ['সঠিক দর দিন।']]);
+        }
+        $margin = $mode === 'price' ? 0.0 : round((float) $data['margin'], 2);
+        if (($mode === 'margin' && (string) $data['margin'] === '') || $margin < 0 || $margin > 999) {
             throw new HttpError('মার্জিন 0 থেকে 999% এর মধ্যে দিন।', 422, ['margin' => ['সঠিক মার্জিন দিন।']]);
         }
 
@@ -180,6 +192,8 @@ final class ProductController extends PartnerController
             'unit_type' => (string) $data['unit_type'],
             'qty_per_unit' => $qpu,
             'dealer_margin' => $margin,
+            'price_mode' => $mode,
+            'sell_price_unit' => $sell,
             'mrp' => $mrp,
         ];
     }

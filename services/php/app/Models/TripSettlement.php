@@ -606,7 +606,7 @@ final class TripSettlement
                     ? ($partnerDamage / $dsrDamage)
                     : 1.0;
                 foreach ($db->fetchAll(
-                    'SELECT d.company_id, SUM(d.qty_pcs * p.company_price) AS cost, SUM(d.amount) AS amt FROM delivery_damages d JOIN products p ON p.id = d.product_id
+                    'SELECT d.company_id, SUM(d.qty_pcs * COALESCE(d.cost_pc, p.company_price)) AS cost, SUM(d.amount) AS amt FROM delivery_damages d JOIN products p ON p.id = d.product_id
                      WHERE d.trip_id = ? AND d.claimed_to_company = 0 GROUP BY d.company_id',
                     [$tripId]
                 ) as $r) {

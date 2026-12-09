@@ -177,7 +177,7 @@ final class DueRequest
             $limitRow = $db->fetch('SELECT amount FROM due_limits WHERE partner_id = ? AND retailer_id = ?', [$partnerId, $rid]);
             $limit = $limitRow !== null ? (float) $limitRow['amount'] : (float) $set['limit'];
             $items = $db->fetchAll(
-                "SELECT p.name, oi.delivered_pcs AS pcs, p.unit_type, p.qty_per_unit, oi.sr_rate_pc AS rate, c.name AS company, s.name AS sr
+                "SELECT COALESCE(oi.product_name, p.name) AS name, oi.delivered_pcs AS pcs, COALESCE(oi.unit_type, p.unit_type) AS unit_type, p.qty_per_unit, oi.sr_rate_pc AS rate, c.name AS company, s.name AS sr
                  FROM orders o JOIN order_items oi ON oi.order_id = o.id JOIN products p ON p.id = oi.product_id
                  JOIN companies c ON c.id = o.company_id LEFT JOIN salesmen s ON s.id = o.sr_id
                  WHERE o.trip_id = ? AND o.retailer_id = ? AND o.is_ready_sale = 0 AND oi.delivered_pcs > 0 ORDER BY c.name, oi.id",

@@ -211,9 +211,9 @@ final class ReadySale
                 foreach ($lines as $l) {
                     $p = $l['p'];
                     $db->execute(
-                        'INSERT INTO order_items (order_id, product_id, ordered_pcs, delivered_pcs, base_rate_pc, sr_rate_pc, mrp_pc)
-                         VALUES (?, ?, ?, ?, ?, ?, (SELECT mrp FROM products WHERE id = ?))',
-                        [$oid, $p['id'], $l['pcs'], $l['pcs'], $p['rate'], $l['rate'], $p['id']]
+                        'INSERT INTO order_items (order_id, product_id, ordered_pcs, delivered_pcs, base_rate_pc, sr_rate_pc, mrp_pc, product_name, unit_type)
+                         VALUES (?, ?, ?, ?, ?, ?, (SELECT mrp FROM products WHERE id = ?), (SELECT name FROM products WHERE id = ?), (SELECT unit_type FROM products WHERE id = ?))',
+                        [$oid, $p['id'], $l['pcs'], $l['pcs'], $p['rate'], $l['rate'], $p['id'], $p['id'], $p['id']]
                     );
                     $itemId = (int) $db->lastInsertId();
                     $cost = self::takeFifo($db, $saleId, $itemId, $p, $l['pcs']);
@@ -280,7 +280,7 @@ final class ReadySale
             throw new HttpError('ইনভয়েস পাওয়া যায়নি।', 404);
         }
         $items = $db->fetchAll(
-            'SELECT p.name, p.unit_type, p.qty_per_unit, c.name AS company, oi.delivered_pcs AS pcs, oi.sr_rate_pc AS rate
+            'SELECT COALESCE(oi.product_name, p.name) AS name, COALESCE(oi.unit_type, p.unit_type) AS unit_type, p.qty_per_unit, c.name AS company, oi.delivered_pcs AS pcs, oi.sr_rate_pc AS rate
              FROM orders o JOIN order_items oi ON oi.order_id = o.id JOIN products p ON p.id = oi.product_id JOIN companies c ON c.id = o.company_id
              WHERE o.ready_sale_id = ? ORDER BY c.name, oi.id',
             [$id]

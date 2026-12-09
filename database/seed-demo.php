@@ -400,8 +400,8 @@ foreach ($PARTNERS as $pi => $cfg) {
         $img = "uploads/products/demo-{$cfg['key']}-p{$i}.webp";
         DemoImages::product($public . $img, $kind, $color, $l1, $l2);
         $p = Product::create($pid, ['company_id' => $companyId[$co], 'category_id' => $catId[$cat], 'sku' => strtoupper($cfg['key'] . '-' . $co . '-' . ($i + 1)),
-            'name' => $name, 'image_path' => $img, 'unit_type' => $unit, 'qty_per_unit' => $per, 'dealer_margin' => 0,
-            'buy_price' => $buy, 'sell_price' => $sell, 'mrp' => $mrp, 'status' => 'active']);
+            'name' => $name, 'image_path' => $img, 'unit_type' => $unit, 'qty_per_unit' => $per, 'dealer_margin' => round(($sell / $buy - 1) * 100, 2),
+            'price_mode' => 'margin', 'sell_price_unit' => null, 'mrp' => $mrp, 'status' => 'active']);
         $products[(int) $p['id']] = ['id' => (int) $p['id'], 'co' => $co, 'name' => $name, 'per' => $per, 'buy' => $buy, 'sell' => $sell, 'l1' => $l1];
     }
 

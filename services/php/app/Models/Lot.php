@@ -136,9 +136,10 @@ final class Lot
 
                 if ($newer === null) {
                     $db->execute(
-                        'UPDATE products SET stock_pcs = stock_pcs + ?, company_price = ?, base_price = ? WHERE id = ?',
-                        [$it['pcs'], $it['price_pc'], Product::dealerPrice($it['price_pc'], $p['dealer_margin']), $it['product_id']]
+                        'UPDATE products SET stock_pcs = stock_pcs + ?, company_price = ? WHERE id = ?',
+                        [$it['pcs'], $it['price_pc'], $it['product_id']]
                     );
+                    Product::reprice($it['product_id']);
                 } else {
                     $db->execute('UPDATE products SET stock_pcs = stock_pcs + ? WHERE id = ?', [$it['pcs'], $it['product_id']]);
                 }
@@ -207,8 +208,8 @@ final class Lot
         if ($last === null) {
             return; // keep the price the partner typed on the product
         }
-        $price = (float) $last['company_price_per_pc'];
-        $db->execute('UPDATE products SET company_price = ?, base_price = ROUND(? * (1 + dealer_margin / 100), 2) WHERE id = ?', [$price, $price, $productId]);
+        $db->execute('UPDATE products SET company_price = ? WHERE id = ?', [(float) $last['company_price_per_pc'], $productId]);
+        Product::reprice($productId);
     }
 
     /**
@@ -312,7 +313,8 @@ final class Lot
                     [$it['product_id']]
                 );
                 $price = $last !== null ? (float) $last['company_price_per_pc'] : 0.0;
-                $db->execute('UPDATE products SET company_price = ?, base_price = ROUND(? * (1 + dealer_margin / 100), 2) WHERE id = ?', [$price, $price, $it['product_id']]);
+                $db->execute('UPDATE products SET company_price = ? WHERE id = ?', [$price, $it['product_id']]);
+                Product::reprice((int) $it['product_id']);
             }
         });
 

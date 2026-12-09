@@ -12,6 +12,7 @@ use Core\Database;
  * Partner product catalog. Prices are stored PER PIECE:
  *  - company_price = buying price of the latest lot (set when a lot is saved)
  *  - base_price    = dealer price (base selling price to retailers) = company_price × (1 + dealer_margin%)
+ *    (price_mode 'price': base_price = sell_price_unit / qty_per_unit and dealer_margin follows)
  * stock_pcs mirrors SUM(lot_items.remaining_pcs) (physical stock in the warehouse).
  */
 final class Product
@@ -96,6 +97,8 @@ final class Product
             'company_price_pc' => (float) $r['company_price'],
             'dealer_margin' => (float) $r['dealer_margin'],
             'dealer_price_pc' => (float) $r['base_price'],
+            'price_mode' => $r['price_mode'],
+            'sell_price_unit' => $r['sell_price_unit'] !== null ? (float) $r['sell_price_unit'] : null,
             'company_price_unit' => round((float) $r['company_price'] * $qpu, 2),
             'dealer_price_unit' => round((float) $r['base_price'] * $qpu, 2),
             'stock_pcs' => $stock,
@@ -119,11 +122,6 @@ final class Product
         }
 
         return $row;
-    }
-
-    public static function dealerPrice(float $companyPricePc, float $marginPct): float
-    {
-        return round($companyPricePc * (1 + $marginPct / 100), 2);
     }
 
     /** @return list<array{id:int, name:string}> companies connected to the partner (via SRs) */
@@ -167,41 +165,60 @@ final class Product
         }
     }
 
-    /** @param array<string, mixed> $d validated: company_id, category_id, name, sku, unit_type, qty_per_unit, dealer_margin, status, image_path */
-    /**
-     * Margin % from the buy and sell price per piece (the partner enters prices; the margin keeps the
-     * sell price in step when a later lot changes the buying price).
-     */
-    private static function marginFor(float $buy, float $sell): float
+    /** Recalculates the selling price (margin mode) or the margin (price mode) from the current buying price. */
+    public static function reprice(int $id): void
     {
-        if ($buy <= 0) {
-            throw new HttpError('কেনা দর লিখুন (প্রতি পিস)।', 422, ['buy_price' => ['কেনা দর লিখুন।']]);
-        }
-        if ($sell < $buy) {
-            throw new HttpError('বিক্রি দর কেনা দরের কম হতে পারবে না।', 422, ['sell_price' => ['কেনা দরের কম।']]);
-        }
-        $m = round(($sell / $buy - 1) * 100, 2);
-        if ($m > 999) {
-            throw new HttpError('লাভ খুব বেশি — দর দুটো আবার দেখুন।', 422);
-        }
+        self::db()->execute(
+            "UPDATE products SET
+                base_price = IF(price_mode = 'price', ROUND(sell_price_unit / GREATEST(qty_per_unit, 1), 4), ROUND(company_price * (1 + dealer_margin / 100), 2)),
+                dealer_margin = IF(price_mode = 'price', IF(company_price > 0, LEAST(GREATEST(ROUND((sell_price_unit / GREATEST(qty_per_unit, 1) / company_price - 1) * 100, 2), -99.99), 999.99), 0), dealer_margin)
+             WHERE id = ?",
+            [$id]
+        );
+    }
 
-        return $m;
+    /** @return list<array{at:string, changes:list<array{label:string, old:string, new:string}>}> newest first */
+    public static function history(int $partnerId, int $id): array
+    {
+        self::findOrFail($partnerId, $id);
+
+        return array_map(
+            static fn(array $r): array => ['at' => $r['created_at'], 'changes' => json_decode($r['changes'], true) ?: []],
+            self::db()->fetchAll('SELECT changes, created_at FROM product_history WHERE product_id = ? ORDER BY id DESC LIMIT 50', [$id])
+        );
+    }
+
+    /** @param array<string, mixed> $old @param array<string, mixed> $new rows from findOrFail */
+    private static function recordChanges(array $old, array $new): void
+    {
+        $fields = ['name' => 'নাম', 'company' => 'কোম্পানি', 'category' => 'ক্যাটাগরি', 'unit_type' => 'ইউনিট', 'qty_per_unit' => 'ইউনিটে পিস',
+            'price_mode' => 'দরের ধরন', 'dealer_margin' => 'মার্জিন %', 'sell_price_unit' => 'বিক্রি দর/ইউনিট', 'mrp' => 'MRP', 'status' => 'অবস্থা'];
+        $words = ['margin' => 'মার্জিন', 'price' => 'টাকা', 'active' => 'চালু', 'inactive' => 'বন্ধ'];
+        $changes = [];
+        foreach ($fields as $key => $label) {
+            [$a, $b] = [(string) ($old[$key] ?? ''), (string) ($new[$key] ?? '')];
+            if ($a !== $b) {
+                $changes[] = ['label' => $label, 'old' => $words[$a] ?? $a, 'new' => $words[$b] ?? $b];
+            }
+        }
+        if ($changes !== []) {
+            self::db()->execute('INSERT INTO product_history (product_id, changes) VALUES (?, ?)', [$new['id'], json_encode($changes, JSON_UNESCAPED_UNICODE)]);
+        }
     }
 
     public static function create(int $partnerId, array $d): array
     {
         self::assertRefs($partnerId, $d);
-        if (isset($d['sell_price'])) {
-            $d['dealer_margin'] = self::marginFor((float) $d['buy_price'], (float) $d['sell_price']);
-        }
         self::db()->execute(
-            'INSERT INTO products (partner_id, company_id, category_id, sku, name, image_path, unit_type, qty_per_unit, dealer_margin, company_price, base_price, mrp, status)
+            'INSERT INTO products (partner_id, company_id, category_id, sku, name, image_path, unit_type, qty_per_unit, dealer_margin, price_mode, sell_price_unit, mrp, status)
              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
             [$partnerId, $d['company_id'], $d['category_id'], $d['sku'] ?? null, $d['name'], $d['image_path'], $d['unit_type'], $d['qty_per_unit'], $d['dealer_margin'],
-                $d['buy_price'] ?? 0, $d['sell_price'] ?? 0, $d['mrp'], $d['status']]
+                $d['price_mode'], $d['sell_price_unit'], $d['mrp'], $d['status']]
         );
+        $id = (int) self::db()->lastInsertId();
+        self::reprice($id);
 
-        return self::findOrFail($partnerId, (int) self::db()->lastInsertId());
+        return self::findOrFail($partnerId, $id);
     }
 
     public static function setImage(int $partnerId, int $id, string $path): array
@@ -219,29 +236,26 @@ final class Product
         $d['id'] = $id;
         self::assertRefs($partnerId, $d);
 
-        $hasHistory = (int) $current['lot_rows'] > 0;
+        $hasHistory = (int) $current['lot_rows'] > 0
+            || self::db()->fetch('SELECT 1 FROM order_items WHERE product_id = ? LIMIT 1', [$id]) !== null;
         if ($hasHistory && (int) $d['company_id'] !== (int) $current['company_id']) {
-            throw new HttpError('Company cannot change after lots were received for this product.', 422, ['company_id' => ['Locked by existing lots.']]);
+            throw new HttpError('Company cannot change after lots or orders exist for this product.', 422, ['company_id' => ['Locked by existing lots.']]);
         }
         if ($hasHistory && (int) $d['qty_per_unit'] !== (int) $current['qty_per_unit']) {
-            throw new HttpError('Quantity per unit cannot change after lots were received for this product.', 422, ['quantity_per_unit' => ['Locked by existing lots.']]);
+            throw new HttpError('Quantity per unit cannot change after lots or orders exist for this product.', 422, ['quantity_per_unit' => ['Locked by existing lots.']]);
         }
 
-        // Buying price comes from lots once a lot exists; before that the partner may set it here.
-        $buy = $hasHistory || !isset($d['buy_price']) || (float) $d['buy_price'] <= 0 ? (float) $current['company_price'] : (float) $d['buy_price'];
-        if (isset($d['sell_price'])) {
-            $d['dealer_margin'] = self::marginFor($buy, (float) $d['sell_price']);
-            $base = round((float) $d['sell_price'], 2);
-        } else {
-            $base = self::dealerPrice($buy, (float) $d['dealer_margin']);
-        }
         self::db()->execute(
             'UPDATE products SET company_id = ?, category_id = ?, sku = ?, name = ?, image_path = COALESCE(?, image_path), unit_type = ?,
-                qty_per_unit = ?, dealer_margin = ?, company_price = ?, mrp = ?, base_price = ?, status = ? WHERE id = ?',
-            [$d['company_id'], $d['category_id'], array_key_exists('sku', $d) ? $d['sku'] : $current['sku'], $d['name'], $d['image_path'], $d['unit_type'], $d['qty_per_unit'], $d['dealer_margin'], $buy, $d['mrp'], $base, $d['status'], $id]
+                qty_per_unit = ?, dealer_margin = ?, price_mode = ?, sell_price_unit = ?, mrp = ?, status = ? WHERE id = ?',
+            [$d['company_id'], $d['category_id'], array_key_exists('sku', $d) ? $d['sku'] : $current['sku'], $d['name'], $d['image_path'], $d['unit_type'], $d['qty_per_unit'],
+                $d['price_mode'] === 'price' ? $current['dealer_margin'] : $d['dealer_margin'], $d['price_mode'], $d['sell_price_unit'], $d['mrp'], $d['status'], $id]
         );
+        self::reprice($id);
+        $new = self::findOrFail($partnerId, $id);
+        self::recordChanges($current, $new);
 
-        return self::findOrFail($partnerId, $id);
+        return $new;
     }
 
     public static function setStatus(int $partnerId, int $id, string $status): array

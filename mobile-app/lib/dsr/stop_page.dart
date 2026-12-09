@@ -9,7 +9,6 @@ import '../core/offline.dart';
 import '../ui/common.dart';
 import '../ui/hkit.dart';
 import '../ui/pwa_kit.dart';
-import 'damage_page.dart';
 import 'delivery_page.dart' show statusBn;
 
 Map<String, dynamic> _m(Object? v) => Map<String, dynamic>.from((v ?? {}) as Map);
@@ -20,42 +19,49 @@ class _Item {
   _Item(Map<String, dynamic> j, bool pending)
       : productId = int0(j['product_id']),
         name = '${j['name']}',
+        unit = unitBn('${j['unit_type'] ?? ''}'),
+        qpu = int0(j['qty_per_unit']) < 1 ? 1 : int0(j['qty_per_unit']),
         ordered = int0(j['ordered_qty']),
         stock = int0(j['stock']),
         srRate = num0(j['sr_rate']),
         baseRate = num0(j['base_rate']) {
     qty = pending ? full : int0(j['qty']);
   }
-  final int productId;
-  final String name;
+  final int productId, qpu;
+  final String name, unit;
   final int ordered, stock;
   final double srRate, baseRate;
   late int qty;
   int get full => ordered < stock ? ordered : stock;
   void set(int v) => qty = v < 0 ? 0 : (v > stock ? stock : v);
+  String q(int pcs) => qtyBn(pcs, qpu, unit);
 }
 
 class _Order {
   _Order(Map<String, dynamic> j, bool pending)
       : id = int0(j['id']),
+        companyId = int0(j['company_id']),
         code = '${j['order_code']}',
         company = '${j['name']}',
         sr = '${j['sr']}',
         cancelled = j['cancelled'] == true,
+        reason = cancelReasonBn(j['cancel_reason']?.toString()),
         orderedAt = j['ordered_at']?.toString(),
         deliveredAt = j['delivered_at']?.toString(),
         items = (j['items'] as List).map((e) => _Item(_m(e), pending)).toList();
-  final int id;
+  final int id, companyId;
   final String code, company, sr;
   final String? orderedAt, deliveredAt;
   bool cancelled;
+  String reason;
   final List<_Item> items;
   double get gross => cancelled ? 0 : items.fold(0, (a, i) => a + i.qty * i.srRate);
   double get orderedValue => items.fold(0, (a, i) => a + i.ordered * i.srRate);
 }
 
-/// DMD — one shop's delivery: pieces per product, "সব দিলাম", damage, cancel with a reason, then the payment sheet.
-/// Saving shows DM4 (delivered + undo); works offline through the queue.
+/// DMD — one shop's delivery: per company cards (✕ cancels that company with a reason), product rows open a
+/// carton + loose-piece editor, ড্যামেজ sheet, slip, then the payment sheet. Saving shows DM4 (delivered + undo);
+/// works offline through the queue.
 class StopPage extends StatefulWidget {
   const StopPage({super.key, required this.stop, required this.reasons, required this.editable, required this.damageProducts});
   final Map<String, dynamic> stop;
@@ -68,7 +74,7 @@ class StopPage extends StatefulWidget {
 
 class _StopPageState extends State<StopPage> {
   late final List<_Order> _orders;
-  late final List<Map<String, dynamic>> _damages;
+  late List<Map<String, dynamic>> _damages;
   String _cancelReason = '';
 
   Map<String, dynamic> get _s => widget.stop;
@@ -81,43 +87,45 @@ class _StopPageState extends State<StopPage> {
     super.initState();
     _orders = (_s['companies'] as List).map(_m).where((c) => c['ready_sale'] != true).map((c) => _Order(c, _pending)).toList();
     _damages = (_s['damages'] as List?)?.map(_m).toList() ?? [];
-    _cancelReason = '${_s['cancel_reason'] ?? ''}';
+    _cancelReason = cancelReasonBn('${_s['cancel_reason'] ?? ''}');
   }
 
   double get _gross => _orders.fold(0, (a, o) => a + o.gross);
-  double get _ordered => _orders.fold(0, (a, o) => a + o.orderedValue);
   double get _damage => _damages.fold(0, (a, d) => a + num0(d['amount']));
   double get _shouldPay => (_gross - _damage).clamp(0, double.infinity).toDouble();
+  double get _total => _shouldPay + _oldDue;
   double get _over => _orders.fold(0, (a, o) => a + (o.cancelled ? 0 : o.items.fold<double>(0, (b, i) => b + i.qty * (i.srRate - i.baseRate))));
 
   Future<void> _cancelOrder(_Order o) async {
-    final picked = await _reasonSheet();
+    final picked = await _reasonSheet('${o.company}-এর সব পণ্য কেন বাতিল?');
     if (picked == null) return;
     setState(() {
       o.cancelled = true;
+      o.reason = picked;
       for (final i in o.items) {
         i.set(0);
       }
       _cancelReason = picked;
     });
+    if (mounted) toast(context, '${o.company} বাতিল হলো · $picked');
   }
 
-  Future<String?> _reasonSheet() {
+  Future<String?> _reasonSheet(String title) {
     var chosen = widget.reasons.isEmpty ? 'অন্যান্য' : widget.reasons.first;
     final note = TextEditingController();
     return showHSheet<String>(context, builder: (c) => StatefulBuilder(
       builder: (c, set) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
-        Text('পুরো অর্ডার বাতিল করবেন?', style: hs(18, w: w8)),
-        Text('কারণ বাছুন — দোকান ও SR দেখতে পাবে।', style: hs(12.5, color: HC.muted)),
-        gap12,
+        _sheetHead(c, '<circle cx="12" cy="12" r="9"/><path d="M5.6 5.6l12.8 12.8"/>', HC.redSoft2, HC.red2, title, 'একটি কারণ বেছে নিন — দোকান ও SR দেখতে পাবে'),
+        gap16,
         Wrap(spacing: 8, runSpacing: 8, children: [
           for (final r in widget.reasons)
             GestureDetector(
               onTap: () => set(() => chosen = r),
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                decoration: BoxDecoration(color: chosen == r ? HC.ink : Colors.white, borderRadius: BorderRadius.circular(14), border: Border.all(color: chosen == r ? HC.ink : HC.line)),
-                child: Text(r, style: hs(13.5, w: w6, color: chosen == r ? Colors.white : HC.ink)),
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 150),
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+                decoration: BoxDecoration(color: chosen == r ? HC.red2 : HC.bg, borderRadius: BorderRadius.circular(999)),
+                child: Text(cancelReasonBn(r), style: hs(13, w: w7, color: chosen == r ? Colors.white : HC.ink2)),
               ),
             ),
         ]),
@@ -125,16 +133,18 @@ class _StopPageState extends State<StopPage> {
         TextField(controller: note, style: hs(14), decoration: InputDecoration(hintText: 'নোট (ঐচ্ছিক)', hintStyle: hs(14, color: HC.faint), filled: true, fillColor: HC.bg, border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide.none))),
         gap16,
         Row(children: [
-          Expanded(child: HBtn('না', kind: HBtnKind.line, onTap: () => Navigator.pop(c))),
+          SizedBox(width: 96, child: HBtn('না', kind: HBtnKind.line, height: 56, radius: 18, onTap: () => Navigator.pop(c))),
           const SizedBox(width: 10),
-          Expanded(child: HBtn('হ্যাঁ, বাতিল', kind: HBtnKind.danger, onTap: () => Navigator.pop(c, note.text.trim().isEmpty ? chosen : '$chosen (${note.text.trim()})'))),
+          Expanded(child: _redBtn('হ্যাঁ, বাতিল', () => Navigator.pop(c, note.text.trim().isEmpty ? chosen : '$chosen (${note.text.trim()})'))),
         ]),
       ]),
     ));
   }
 
   Future<void> _pay() async {
-    final paid = await showHSheet<double>(context, builder: (_) => _PaySheet(name: '${_s['retailer_name']}', bill: _shouldPay, oldDue: _oldDue, initial: _pending ? _shouldPay : num0(_s['paid_amount']) + num0(_s['old_due_collected'])));
+    final paid = await showHSheet<double>(context, builder: (_) => _PaySheet(
+          name: '${_s['retailer_name']}', goods: _gross, damage: _damage, bill: _shouldPay, oldDue: _oldDue,
+          initial: _pending ? _total : num0(_s['paid_amount']) + num0(_s['old_due_collected'])));
     if (paid == null || !mounted) return;
     await _save(paid);
   }
@@ -207,11 +217,12 @@ class _StopPageState extends State<StopPage> {
 
   /// Cancels every company of the stop with one reason (design: "বাতিল" next to পরিশোধ).
   Future<void> _cancelAll() async {
-    final picked = await _reasonSheet();
+    final picked = await _reasonSheet('পুরো অর্ডার কেন বাতিল?');
     if (picked == null) return;
     setState(() {
       for (final o in _orders) {
         o.cancelled = true;
+        o.reason = picked;
         for (final i in o.items) {
           i.set(0);
         }
@@ -222,15 +233,270 @@ class _StopPageState extends State<StopPage> {
     await _save(0);
   }
 
-  Widget _glass(Widget child, {VoidCallback? onTap, String? label}) => Semantics(
-        button: true, label: label,
-        child: GestureDetector(
-          onTap: onTap,
+  /// Carton + loose-piece editor for one product line.
+  Future<void> _editItem(_Item i) async {
+    var q = i.qty;
+    final ok = await showHSheet<bool>(context, builder: (c) => StatefulBuilder(builder: (c, set) {
+      void step(int d) {
+        final v = q + d;
+        if (v > i.stock) {
+          toast(context, 'ভ্যানে ${i.name}-এর মাত্র ${i.q(i.stock)} আছে।', error: true);
+          return;
+        }
+        HapticFeedback.selectionClick();
+        set(() => q = v < 0 ? 0 : v);
+      }
+
+      final less = q < i.ordered;
+      final c1 = less ? HC.red2 : HC.blue;
+      return Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
+        Row(children: [
+          _tile(i.name, 64),
+          const SizedBox(width: 12),
+          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(i.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: hs(18, w: w8)),
+            Text('অর্ডার ${i.q(i.ordered)} · ${tk(i.srRate)}/পিস', style: hs(12.5, color: HC.muted, num: true)),
+          ])),
+          _close(c),
+        ]),
+        gap16,
+        Container(
+          padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+          decoration: BoxDecoration(borderRadius: BorderRadius.circular(18), border: Border.all(color: const Color(0xFFE6EBF4), width: 1.5)),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Row(children: [
+              Expanded(child: Text('দিচ্ছেন', style: hs(13, color: HC.muted))),
+              Text(i.q(q), style: hs(19, w: w8, color: c1, num: true)),
+            ]),
+            const SizedBox(height: 8),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(999),
+              child: LinearProgressIndicator(minHeight: 8, value: i.ordered == 0 ? 1 : (q / i.ordered).clamp(0, 1).toDouble(),
+                  backgroundColor: const Color(0xFFEEF1F6), color: less ? HC.red2 : HC.green),
+            ),
+            const SizedBox(height: 8),
+            Row(children: [
+              Expanded(child: Text(less ? '${i.q(i.ordered - q)} কম' : '✓ পুরো অর্ডার', style: hs(12.5, w: w7, color: less ? HC.red2 : HC.green, num: true))),
+              if (less)
+                GestureDetector(
+                  onTap: () => set(() => q = i.full),
+                  child: Container(
+                    height: 30, padding: const EdgeInsets.symmetric(horizontal: 12), alignment: Alignment.center,
+                    decoration: BoxDecoration(color: HC.soft, borderRadius: BorderRadius.circular(999)),
+                    child: Text('↺ পুরো অর্ডার', style: hs(12, w: w7, color: HC.sky)),
+                  ),
+                ),
+            ]),
+          ]),
+        ),
+        if (i.qpu > 1 && i.ordered >= i.qpu) ...[
+          gap12,
+          _stepRow(i.unit, '${bn(1)} ${i.unit} = ${bn(i.qpu)} পিস', q ~/ i.qpu, () => step(-i.qpu), () => step(i.qpu)),
+        ],
+        gap12,
+        _stepRow(i.qpu > 1 ? 'খোলা পিস' : 'পিস', null, i.qpu > 1 ? q % i.qpu : q, () => step(-1), () => step(1)),
+        gap16,
+        HBtn('ঠিক আছে · ${i.q(q)} · ${tk(q * i.srRate)}', kind: HBtnKind.sky, height: 56, radius: 18, onTap: () => Navigator.pop(c, true)),
+      ]);
+    }));
+    if (ok == true && mounted) {
+      setState(() => i.set(q));
+      toast(context, 'পরিমাণ আপডেট হয়েছে · ${i.q(i.qty)}');
+    }
+  }
+
+  /// ড্যামেজ ফেরত: pick a company, then pieces per product; the amount comes off the bill.
+  Future<void> _damageSheet() async {
+    final rate = {for (final p in widget.damageProducts) int0(p['id']): num0(p['rate'])};
+    final pcs = <int, int>{for (final d in _damages) int0(d['product_id']): int0(d['pcs'])};
+    final cos = <int, String>{};
+    for (final p in widget.damageProducts) {
+      cos.putIfAbsent(int0(p['company_id']), () => '${p['company'] ?? ''}');
+    }
+    // Start on a company this shop ordered from
+    var co = _orders.map((o) => o.companyId).firstWhere(cos.containsKey, orElse: () => cos.keys.first);
+    final r = await showHSheet<String>(context, builder: (c) => StatefulBuilder(builder: (c, set) {
+      final amt = pcs.entries.fold<double>(0, (a, e) => a + e.value * (rate[e.key] ?? 0));
+      final rows = widget.damageProducts.where((p) => int0(p['company_id']) == co).toList();
+      return Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
+        _sheetHead(c, '<path d="M3 8l9-4 9 4v9l-9 4-9-4z"/><path d="M3 8l9 4 9-4M12 12v9"/>', HC.redSoft2, HC.red2, 'ড্যামেজ ফেরত', 'নষ্ট মাল ভ্যানে নিন · বিল থেকে নিজে বাদ যাবে'),
+        gap16,
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Row(children: [
+            for (final e in cos.entries) ...[
+              Builder(builder: (_) {
+                final on = e.key == co;
+                final n = widget.damageProducts.where((p) => int0(p['company_id']) == e.key).fold<int>(0, (a, p) => a + (pcs[int0(p['id'])] ?? 0));
+                return GestureDetector(
+                  onTap: () => set(() => co = e.key),
+                  child: Container(
+                    height: 40, padding: const EdgeInsets.symmetric(horizontal: 14),
+                    decoration: BoxDecoration(color: on ? HC.redSoft2 : Colors.white, borderRadius: BorderRadius.circular(12), border: Border.all(color: on ? HC.red2 : HC.outer, width: 1.5)),
+                    child: Row(children: [
+                      Text(e.value, style: hs(14, w: w7, color: on ? HC.red2 : HC.ink2)),
+                      if (n > 0) ...[
+                        const SizedBox(width: 6),
+                        Container(
+                          constraints: const BoxConstraints(minWidth: 20), height: 20, padding: const EdgeInsets.symmetric(horizontal: 6), alignment: Alignment.center,
+                          decoration: BoxDecoration(color: HC.red2, borderRadius: BorderRadius.circular(999)),
+                          child: Text(bn(n), style: hs(11, w: w7, color: Colors.white, num: true, h: 1)),
+                        ),
+                      ],
+                    ]),
+                  ),
+                );
+              }),
+              const SizedBox(width: 8),
+            ],
+          ]),
+        ),
+        const SizedBox(height: 6),
+        ConstrainedBox(
+          constraints: const BoxConstraints(maxHeight: 260),
+          child: ListView(shrinkWrap: true, children: [
+            for (final p in rows)
+              Container(
+                padding: const EdgeInsets.symmetric(vertical: 8),
+                decoration: const BoxDecoration(border: Border(top: BorderSide(color: Color(0xFFEEF1F6)))),
+                child: Row(children: [
+                  Expanded(child: Text('${p['name']}', maxLines: 2, overflow: TextOverflow.ellipsis, style: hs(14, w: w6))),
+                  _sq('−', false, () => set(() {
+                        final v = (pcs[int0(p['id'])] ?? 0) - 1;
+                        if (v <= 0) {
+                          pcs.remove(int0(p['id']));
+                        } else {
+                          pcs[int0(p['id'])] = v;
+                        }
+                      })),
+                  SizedBox(width: 34, child: Text(bn(pcs[int0(p['id'])] ?? 0), textAlign: TextAlign.center, style: hs(17, w: w8, num: true))),
+                  _sq('+', true, () => set(() => pcs[int0(p['id'])] = (pcs[int0(p['id'])] ?? 0) + 1)),
+                ]),
+              ),
+          ]),
+        ),
+        gap12,
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          decoration: BoxDecoration(color: HC.redSoft2, borderRadius: BorderRadius.circular(16)),
+          child: Row(children: [
+            Expanded(child: Text('বিল থেকে বাদ', style: hs(14, w: w6, color: HC.red2))),
+            Text('−${tk(amt)}', style: hs(20, w: w8, color: HC.red2, num: true)),
+          ]),
+        ),
+        gap12,
+        Row(children: [
+          SizedBox(width: 96, child: HBtn('মুছুন', kind: HBtnKind.white, height: 56, radius: 18, onTap: () => Navigator.pop(c, 'clear'))),
+          const SizedBox(width: 10),
+          Expanded(child: _redBtn('জমা দিন', () => Navigator.pop(c, 'ok'))),
+        ]),
+      ]);
+    }));
+    if (r == null || !mounted) return;
+    final names = {for (final p in widget.damageProducts) int0(p['id']): '${p['name']}'};
+    setState(() => _damages = r == 'clear'
+        ? []
+        : [
+            for (final e in pcs.entries)
+              if (e.value > 0) {'order_id': 0, 'product_id': e.key, 'name': names[e.key] ?? 'পণ্য', 'pcs': e.value, 'amount': e.value * (rate[e.key] ?? 0)}
+          ]);
+    toast(context, r == 'clear' ? 'ড্যামেজ মুছে ফেলা হলো' : _damage > 0 ? 'ড্যামেজ ${tk(_damage)} বিল থেকে বাদ হলো' : 'কোনো ড্যামেজ নেই');
+  }
+
+  Widget _sq(String t, bool plus, VoidCallback on) => GestureDetector(
+        onTap: () {
+          HapticFeedback.selectionClick();
+          on();
+        },
+        child: Container(
+          width: 36, height: 36, alignment: Alignment.center,
+          decoration: BoxDecoration(color: plus ? HC.red2 : HC.bg, borderRadius: BorderRadius.circular(11)),
+          child: Text(t, style: hs(18, w: w7, color: plus ? Colors.white : HC.red2, h: 1)),
+        ),
+      );
+
+  Widget _stepRow(String label, String? sub, int v, VoidCallback minus, VoidCallback plus) {
+    Widget b(String t, bool p, VoidCallback on) => GestureDetector(
+          onTap: on,
           child: Container(
-            width: 40, height: 40,
-            decoration: BoxDecoration(shape: BoxShape.circle, color: const Color(0x29FFFFFF), border: Border.all(color: const Color(0x3DFFFFFF))),
-            child: Center(child: child),
+            width: 44, height: 44, alignment: Alignment.center,
+            decoration: BoxDecoration(
+                color: p ? HC.sky : Colors.white, borderRadius: BorderRadius.circular(14),
+                border: p ? null : Border.all(color: const Color(0xFFDDE5F7), width: 1.5)),
+            child: Text(t, style: hs(22, w: w7, color: p ? Colors.white : HC.sky, h: 1)),
           ),
+        );
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      decoration: BoxDecoration(color: HC.bg, borderRadius: BorderRadius.circular(18)),
+      child: Row(children: [
+        Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(label, style: hs(16, w: w7)),
+          if (sub != null) Text(sub, style: hs(12, color: HC.muted, num: true)),
+        ])),
+        b('−', false, minus),
+        SizedBox(width: 44, child: Text(bn(v), textAlign: TextAlign.center, style: hs(24, w: w8, num: true))),
+        b('+', true, plus),
+      ]),
+    );
+  }
+
+  Widget _redBtn(String t, VoidCallback on) => GestureDetector(
+        onTap: on,
+        child: Container(
+          height: 56, alignment: Alignment.center,
+          decoration: BoxDecoration(color: HC.red2, borderRadius: BorderRadius.circular(18),
+              boxShadow: const [BoxShadow(color: Color(0x66E5322D), blurRadius: 24, offset: Offset(0, 12), spreadRadius: -12)]),
+          child: Text(t, style: hs(16, w: w8, color: Colors.white)),
+        ),
+      );
+
+  static Widget _close(BuildContext c) => Semantics(
+        button: true, label: 'বন্ধ',
+        child: GestureDetector(
+          onTap: () => Navigator.pop(c),
+          child: Container(width: 38, height: 38, decoration: const BoxDecoration(color: HC.bg, shape: BoxShape.circle),
+              child: const Center(child: Svg('<path d="M6 6l12 12M18 6L6 18"/>', size: 16, color: HC.ink, stroke: 2.4))),
+        ),
+      );
+
+  static Widget _sheetHead(BuildContext c, String icon, Color bg, Color fg, String title, String sub) => Row(children: [
+        Container(width: 48, height: 48, decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(15)),
+            child: Center(child: Svg(icon, size: 24, color: fg, stroke: 2))),
+        const SizedBox(width: 12),
+        Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(title, style: hs(18, w: w8)),
+          Text(sub, style: hs(12.5, color: const Color(0xFF6B7486))),
+        ])),
+        _close(c),
+      ]);
+
+  /// Product tile: first letter on a soft colour picked from the name.
+  static Widget _tile(String name, double size) {
+    const tints = [(Color(0xFFFFF6DB), Color(0xFFA35A00)), (Color(0xFFFBEEDD), Color(0xFFD9480F)), (Color(0xFFE8F1FD), Color(0xFF1E6FD9)), (Color(0xFFE3F5EA), Color(0xFF15803D))];
+    final t = tints[name.runes.fold<int>(7, (a, r) => (a * 31 + r) & 0x7fffffff) % tints.length];
+    return Container(
+      width: size, height: size, alignment: Alignment.center,
+      decoration: BoxDecoration(color: t.$1, borderRadius: BorderRadius.circular(size * .3)),
+      child: Text(String.fromCharCodes(name.trim().runes.take(1)), style: hs(size * .38, w: w8, color: t.$2, h: 1)),
+    );
+  }
+
+  Widget _pill(String text, {required VoidCallback onTap, required String icon, bool white = false}) => GestureDetector(
+        onTap: onTap,
+        child: Container(
+          height: 38, padding: EdgeInsets.fromLTRB(white ? 6 : 10, 0, 12, 0),
+          decoration: BoxDecoration(color: white ? Colors.white : const Color(0x29FFFFFF), borderRadius: BorderRadius.circular(12),
+              boxShadow: white ? const [BoxShadow(color: Color(0x59000000), blurRadius: 18, offset: Offset(0, 8), spreadRadius: -8)] : null),
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            if (white)
+              Container(width: 28, height: 28, decoration: BoxDecoration(color: HC.redSoft2, borderRadius: BorderRadius.circular(9)),
+                  child: Center(child: Svg(icon, size: 18, color: HC.red2, stroke: 2)))
+            else
+              Svg(icon, size: 17, color: Colors.white, stroke: 1.9),
+            SizedBox(width: white ? 7 : 6),
+            Text(text, style: hs(13, w: white ? w8 : w7, color: white ? HC.red2 : Colors.white)),
+          ]),
         ),
       );
 
@@ -247,6 +513,7 @@ class _StopPageState extends State<StopPage> {
             'Cancelled' => ('বাতিল', HC.redSoft, HC.red),
             _ => ('বাকি', const Color(0x2EFFFFFF), Colors.white),
           };
+    final name = '${_s['retailer_name']}';
     return SkyStatusBar(
       child: Scaffold(
         backgroundColor: HC.bg,
@@ -258,22 +525,22 @@ class _StopPageState extends State<StopPage> {
                 child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                   if (!_pending && _can) ...[
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(16)),
+                      padding: const EdgeInsets.fromLTRB(12, 8, 8, 8),
+                      decoration: BoxDecoration(color: const Color(0xFFE3F5EA), borderRadius: BorderRadius.circular(14)),
                       child: Row(children: [
-                        Container(width: 30, height: 30, alignment: Alignment.center, decoration: const BoxDecoration(color: HC.soft, shape: BoxShape.circle),
-                            child: Text('↶', style: hs(15, w: w8, color: HC.blue, h: 1))),
+                        Container(width: 26, height: 26, alignment: Alignment.center, decoration: const BoxDecoration(color: HC.green, shape: BoxShape.circle),
+                            child: Text('✓', style: hs(13, w: w8, color: Colors.white, h: 1))),
                         const SizedBox(width: 10),
-                        Expanded(child: Text.rich(TextSpan(style: hs(13), children: [
+                        Expanded(child: Text.rich(TextSpan(style: hs(13, w: w6, color: HC.green), children: [
                           const TextSpan(text: 'সংরক্ষিত · '),
-                          TextSpan(text: status == 'Delivered' ? 'পরিশোধ ✓' : statusBn(status), style: hs(13, w: w7)),
+                          TextSpan(text: status == 'Delivered' ? 'পরিশোধ ✓' : statusBn(status), style: hs(13, w: w8, color: HC.green)),
                         ]))),
                         GestureDetector(
                           onTap: _reset,
                           child: Container(
-                            height: 34, padding: const EdgeInsets.symmetric(horizontal: 12), alignment: Alignment.center,
-                            decoration: BoxDecoration(color: HC.bg, borderRadius: BorderRadius.circular(10)),
-                            child: Text('পূর্বাবস্থায় নিন', style: hs(12, w: w7)),
+                            height: 32, padding: const EdgeInsets.symmetric(horizontal: 12), alignment: Alignment.center,
+                            decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(10)),
+                            child: Text('↶ ফিরিয়ে নিন', style: hs(12, w: w7)),
                           ),
                         ),
                       ]),
@@ -281,9 +548,16 @@ class _StopPageState extends State<StopPage> {
                     const SizedBox(height: 12),
                   ],
                   Row(children: [
+                    Container(
+                      width: 46, height: 46, alignment: Alignment.center,
+                      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(15),
+                          boxShadow: const [BoxShadow(color: Color(0x59000000), blurRadius: 18, offset: Offset(0, 8), spreadRadius: -8)]),
+                      child: Text(String.fromCharCodes(name.trim().runes.take(1)).toUpperCase(), style: hs(19, w: w8, color: HC.sky, h: 1)),
+                    ),
+                    const SizedBox(width: 12),
                     Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                       Row(children: [
-                        Flexible(child: Text('${_s['retailer_name']}', maxLines: 1, overflow: TextOverflow.ellipsis, style: hs(18, w: w7, color: Colors.white))),
+                        Flexible(child: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis, style: hs(18, w: w7, color: Colors.white))),
                         const SizedBox(width: 8),
                         Container(
                           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
@@ -292,30 +566,38 @@ class _StopPageState extends State<StopPage> {
                         ),
                       ]),
                       if (_orders.isNotEmpty)
-                        Text('SR: ${_orders.map((o) => o.sr).toSet().join(', ')}', maxLines: 1, overflow: TextOverflow.ellipsis, style: hs(11, color: HC.onSky)),
+                        Text('SR · ${_orders.map((o) => o.sr).toSet().join(', ')}', maxLines: 1, overflow: TextOverflow.ellipsis, style: hs(12, color: HC.onSky)),
                     ])),
                     const SizedBox(width: 8),
-                    _glass(const Svg('<path d="M6 2h12v20l-3-2-3 2-3-2-3 2z"/><path d="M9 7h6M9 11h6M9 15h4"/>', size: 18, color: Colors.white, stroke: 1.8),
-                        label: 'ডেলিভারি স্লিপ', onTap: () => showDialog<void>(context: context, barrierColor: const Color(0x8C0A1640), builder: (_) => _SlipDialog(stop: _s, orders: _orders, bill: _shouldPay, over: _over, paid: _pending ? 0 : num0(_s['paid_amount'])))),
-                    if (_can && widget.damageProducts.isNotEmpty) ...[
-                      const SizedBox(width: 8),
-                      GestureDetector(
-                        onTap: () => Navigator.of(context)
-                            .push<bool>(MaterialPageRoute(builder: (_) => DamagePage(products: widget.damageProducts, stops: [_s], selectedId: int0(_s['id']))))
-                            .then((v) => v == true && mounted ? Navigator.pop(context, true) : null),
+                    Semantics(
+                      button: true, label: 'বন্ধ করুন',
+                      child: GestureDetector(
+                        onTap: () => Navigator.maybePop(context),
+                        child: Container(width: 40, height: 40, decoration: const BoxDecoration(shape: BoxShape.circle, color: Color(0x29FFFFFF)),
+                            child: const Center(child: Svg('<path d="M18 6 6 18M6 6l12 12"/>', size: 18, color: Colors.white, stroke: 2.2))),
+                      ),
+                    ),
+                  ]),
+                  const SizedBox(height: 12),
+                  Row(children: [
+                    if (_oldDue > 0)
+                      Flexible(
                         child: Container(
-                          height: 40, padding: const EdgeInsets.fromLTRB(10, 0, 12, 0),
-                          decoration: BoxDecoration(color: HC.redSoft, borderRadius: BorderRadius.circular(999)),
+                          height: 38, padding: const EdgeInsets.symmetric(horizontal: 12),
+                          decoration: BoxDecoration(color: const Color(0x2EFFD27A), borderRadius: BorderRadius.circular(12), border: Border.all(color: const Color(0x73FFD27A))),
                           child: Row(mainAxisSize: MainAxisSize.min, children: [
-                            const Svg('<path d="M12 9v4M12 17h.01"/><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/>', size: 15, color: HC.red, stroke: 2),
-                            const SizedBox(width: 6),
-                            Text('ড্যামেজ', style: hs(13, w: w7, color: HC.red)),
+                            Text('আগের বাকি ', style: hs(12.5, w: w6, color: const Color(0xFFFFE2A8))),
+                            Text(tk(_oldDue), style: hs(14, w: w8, color: const Color(0xFFFFD27A), num: true)),
                           ]),
                         ),
                       ),
+                    const Spacer(),
+                    _pill('স্লিপ', icon: '<path d="M6 2h12v20l-2-1.5-2 1.5-2-1.5-2 1.5-2-1.5L6 22z"/><path d="M9 7h6M9 11h6M9 15h4"/>',
+                        onTap: () => showDialog<void>(context: context, barrierColor: const Color(0x8C0A1640), builder: (_) => _SlipDialog(stop: _s, orders: _orders, bill: _shouldPay, over: _over, paid: _pending ? 0 : num0(_s['paid_amount'])))),
+                    if (_can && widget.damageProducts.isNotEmpty) ...[
+                      const SizedBox(width: 8),
+                      _pill('ড্যামেজ', white: true, icon: '<path d="M3 8l9-4 9 4v9l-9 4-9-4z"/><path d="M3 8l9 4 9-4M12 12v9"/><path d="M14.5 5.2l-1.6 3 2.2 1.2-1.7 2.8"/>', onTap: _damageSheet),
                     ],
-                    const SizedBox(width: 8),
-                    _glass(const Svg('<path d="M18 6 6 18M6 6l12 12"/>', size: 16, color: Colors.white, stroke: 2.2), label: 'বন্ধ করুন', onTap: () => Navigator.maybePop(context)),
                   ]),
                 ]),
               ),
@@ -330,60 +612,58 @@ class _StopPageState extends State<StopPage> {
                     dueRequestBox('none', num0(_s['due_amount']), onAsk: _can ? _ask : null),
                     gap12,
                   ],
-                  if (_oldDue > 0) ...[
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
-                      decoration: BoxDecoration(color: HC.redSoft, borderRadius: BorderRadius.circular(16)),
-                      child: Text('আগের বাকি ${tk(_oldDue)} — টাকা দিলে আদায় হবে।', style: hs(13, w: w6, color: HC.red)),
-                    ),
-                    gap12,
-                  ],
                   for (final o in _orders) ...[_orderCard(o), gap12],
                   if (allCancelled && _cancelReason.isNotEmpty) ...[
                     Text('কারণ: $_cancelReason', style: hs(12.5, w: w6, color: HC.red)),
                     gap12,
                   ],
                   if (_damages.isNotEmpty)
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(22), border: Border.all(color: const Color(0xFFC9D4EA), width: 1.5)),
-                      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                        Text.rich(TextSpan(style: hs(15, w: w7), children: [
-                          const TextSpan(text: 'ড্যামেজ সংগ্রহ · '),
-                          TextSpan(text: tk(_damage), style: hs(15, w: w7, color: HC.red, num: true)),
-                        ])),
-                        for (final d in _damages)
-                          Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 6),
-                            child: Row(children: [
-                              Expanded(child: Text('${d['name'] ?? d['product'] ?? 'পণ্য'}', style: hs(13, w: w6))),
-                              Text('${bn(d['pcs'])} পিস · ${tk(d['amount'])}', style: hs(12.5, w: w7, color: HC.red, num: true)),
-                            ]),
-                          ),
-                        Text('নষ্ট মাল ভ্যানে নিন · বিল থেকে নিজে বাদ যাবে', style: hs(11, color: HC.muted)),
-                      ]),
+                    GestureDetector(
+                      onTap: _can && widget.damageProducts.isNotEmpty ? _damageSheet : null,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                        decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(20), border: Border.all(color: const Color(0xFFF6C7C4), width: 1.5)),
+                        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                          Row(children: [
+                            Expanded(child: Text('ড্যামেজ ফেরত', style: hs(15, w: w7))),
+                            Text('−${tk(_damage)}', style: hs(15, w: w8, color: HC.red2, num: true)),
+                          ]),
+                          for (final d in _damages)
+                            Padding(
+                              padding: const EdgeInsets.only(top: 6),
+                              child: Row(children: [
+                                Expanded(child: Text('${d['name'] ?? d['product'] ?? 'পণ্য'}', style: hs(13, w: w6, color: HC.ink2))),
+                                Text('${bn(d['pcs'])} পিস · ${tk(d['amount'])}', style: hs(12.5, w: w7, color: HC.red2, num: true)),
+                              ]),
+                            ),
+                        ]),
+                      ),
                     ),
                 ]),
               ),
             ]),
           ),
           Container(
-            padding: EdgeInsets.fromLTRB(18, 16, 18, 14 + MediaQuery.of(context).padding.bottom),
+            padding: EdgeInsets.fromLTRB(18, 10, 18, 14 + MediaQuery.of(context).padding.bottom),
             decoration: const BoxDecoration(
               color: Colors.white,
-              borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
-              boxShadow: [BoxShadow(color: Color(0x1A0A1640), blurRadius: 24, offset: Offset(0, -8))],
+              borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+              boxShadow: [BoxShadow(color: Color(0x2E0A1640), blurRadius: 30, offset: Offset(0, -12), spreadRadius: -10)],
             ),
             child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+              Center(child: Container(width: 40, height: 4, decoration: BoxDecoration(color: const Color(0xFFE1E6EF), borderRadius: BorderRadius.circular(3)))),
+              const SizedBox(height: 12),
+              Row(children: [
                 Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text('টাকা নিতে হবে', style: hs(12, color: HC.muted)),
-                  Text.rich(TextSpan(style: hs(11, color: HC.muted, num: true), children: [
-                    TextSpan(text: 'অর্ডার ${tk(_ordered)} · ওভার '),
-                    TextSpan(text: sMoney(_over), style: hs(11, w: w7, color: _over < -0.009 ? HC.red : HC.blue, num: true)),
-                  ])),
+                  Text('টাকা নিতে হবে', style: hs(13, w: w6, color: HC.muted)),
+                  const SizedBox(height: 4),
+                  Wrap(spacing: 5, runSpacing: 4, children: [
+                    if (_damage > 0) _chip('ড্যামেজ −${tk(_damage)}', HC.redSoft2, HC.red2),
+                    if (_oldDue > 0) _chip('বাকি +${tk(_oldDue)}', const Color(0xFFFFF4E5), const Color(0xFFB45309)),
+                    if (_damage <= 0 && _oldDue <= 0) _chip('ওভার ${sMoney(_over)}', HC.soft, HC.blue),
+                  ]),
                 ])),
-                Text(tk(_shouldPay), style: hs(26, w: w8, num: true, h: 1.1)),
+                Text(tk(_total), style: hs(28, w: w8, color: HC.sky, num: true, h: 1.1)),
               ]),
               if (_can) ...[
                 gap12,
@@ -400,18 +680,31 @@ class _StopPageState extends State<StopPage> {
     );
   }
 
+  static Widget _chip(String t, Color bg, Color fg) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+        decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(999)),
+        child: Text(t, style: hs(11, w: w7, color: fg, num: true)),
+      );
+
   Widget _orderCard(_Order o) {
     final cancelled = o.cancelled;
-    return Opacity(
-      opacity: cancelled ? .5 : 1,
+    return AnimatedOpacity(
+      duration: const Duration(milliseconds: 200),
+      opacity: cancelled ? .55 : 1,
       child: Container(
         padding: const EdgeInsets.fromLTRB(14, 12, 14, 2),
-        decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(20)),
+        decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(20),
+            boxShadow: const [BoxShadow(color: Color(0x0F0A1640), blurRadius: 18, offset: Offset(0, 6))]),
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Padding(
             padding: const EdgeInsets.only(top: 2, bottom: 8),
             child: Row(children: [
-              Expanded(child: Text(o.company, maxLines: 1, overflow: TextOverflow.ellipsis, style: hs(15, w: w7))),
+              Flexible(child: Text(o.company, maxLines: 1, overflow: TextOverflow.ellipsis, style: hs(15, w: w7))),
+              if (cancelled) ...[
+                const SizedBox(width: 8),
+                Flexible(child: _chip(o.reason.isEmpty ? 'বাতিল' : o.reason, HC.redSoft2, HC.red2)),
+              ],
+              const Spacer(),
               Text(tk(o.gross), style: hs(15, w: w7, num: true)),
               if (_can) ...[
                 const SizedBox(width: 8),
@@ -419,12 +712,16 @@ class _StopPageState extends State<StopPage> {
                   button: true, label: cancelled ? 'আবার নিন' : 'এই কোম্পানি বাতিল',
                   child: GestureDetector(
                     onTap: cancelled
-                        ? () => setState(() {
+                        ? () {
+                            setState(() {
                               o.cancelled = false;
+                              o.reason = '';
                               for (final i in o.items) {
                                 i.qty = i.full;
                               }
-                            })
+                            });
+                            toast(context, '${o.company} আবার নেওয়া হলো');
+                          }
                         : () => _cancelOrder(o),
                     child: Container(
                       width: 30, height: 30, alignment: Alignment.center,
@@ -436,95 +733,54 @@ class _StopPageState extends State<StopPage> {
               ],
             ]),
           ),
-          for (final i in o.items)
-            Container(
-              padding: const EdgeInsets.symmetric(vertical: 8),
-              decoration: const BoxDecoration(border: Border(top: BorderSide(color: HC.line))),
-              child: Row(children: [
-                Container(
-                  width: 34, height: 34, alignment: Alignment.center,
-                  decoration: BoxDecoration(color: const Color(0xFFF2F5FB), borderRadius: BorderRadius.circular(10)),
-                  child: const Svg('<path d="M21 8 12 3 3 8v8l9 5 9-5z"/><path d="M3 8l9 5 9-5M12 13v8"/>', size: 17, color: HC.muted, stroke: 1.7),
-                ),
-                const SizedBox(width: 10),
-                Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text(i.name, maxLines: 2, overflow: TextOverflow.ellipsis, style: hs(13, w: w7)),
-                  if (!cancelled && i.qty < i.ordered)
-                    Container(
-                      margin: const EdgeInsets.only(top: 2),
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                      decoration: BoxDecoration(color: HC.redSoft, borderRadius: BorderRadius.circular(999)),
-                      child: Text(i.qty == 0 ? 'কিছুই নেয়নি' : '${bn(i.ordered - i.qty)} পিস কম', style: hs(11, w: w7, color: HC.red, num: true)),
-                    )
-                  else if (i.stock < i.ordered)
-                    Text('ভ্যানে ${bn(i.stock)}', style: hs(11, color: HC.red, num: true)),
-                ])),
-                const SizedBox(width: 6),
-                if (_can && !cancelled) _qty(i) else Text('${bn(i.qty)} পিস', style: hs(13, w: w7, num: true)),
-                SizedBox(width: 62, child: Text(tk(i.qty * i.srRate), textAlign: TextAlign.right, style: hs(13, w: w7, color: HC.ink2, num: true))),
-              ]),
-            ),
+          for (final i in o.items) _itemRow(i, cancelled),
         ]),
       ),
     );
   }
 
-  Widget _qty(_Item i) {
-    Widget b(String t, bool plus) => Semantics(
-          button: true, label: plus ? 'বাড়ান' : 'কমান',
-          child: GestureDetector(
-            onTap: () {
-              if (plus && i.qty >= i.stock) {
-                toast(context, 'ভ্যানে ${i.name}-এর মাত্র ${bn(i.stock)} পিস আছে।', error: true);
-                return;
-              }
-              HapticFeedback.selectionClick();
-              setState(() => i.set(i.qty + (plus ? 1 : -1)));
-            },
-            child: Container(
-              width: 30, height: 30, alignment: Alignment.center,
-              decoration: BoxDecoration(color: plus ? HC.ink : Colors.white, borderRadius: BorderRadius.circular(9)),
-              child: Text(t, style: hs(16, color: plus ? Colors.white : HC.ink, h: 1)),
-            ),
-          ),
-        );
-    return Container(
-      padding: const EdgeInsets.all(3),
-      decoration: BoxDecoration(color: HC.bg, borderRadius: BorderRadius.circular(12)),
-      child: Row(mainAxisSize: MainAxisSize.min, children: [
-        b('−', false),
-        GestureDetector(
-          onTap: () async {
-            final c = TextEditingController(text: '${i.qty}');
-            final v = await showDialog<int>(context: context, builder: (ctx) => AlertDialog(
-                  title: Text(i.name, style: hs(15, w: w7)),
-                  content: TextField(controller: c, autofocus: true, keyboardType: TextInputType.number, textAlign: TextAlign.center, inputFormatters: [FilteringTextInputFormatter.digitsOnly], style: hs(22, w: w8, num: true)),
-                  actions: [
-                    TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('বাতিল')),
-                    FilledButton(onPressed: () => Navigator.pop(ctx, int.tryParse(c.text) ?? 0), child: const Text('ঠিক আছে')),
-                  ],
-                ));
-            if (v != null && mounted) setState(() => i.set(v));
-          },
-          child: SizedBox(width: 30, child: Text(bn(i.qty), textAlign: TextAlign.center, style: hs(14, w: w8, color: i.qty < i.ordered ? HC.ink2 : HC.ink, num: true))),
-        ),
-        b('+', true),
-      ]),
+  Widget _itemRow(_Item i, bool cancelled) {
+    final edit = _can && !cancelled;
+    final less = i.qty < i.ordered;
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: edit ? () => _editItem(i) : null,
+      child: Container(
+        padding: const EdgeInsets.symmetric(vertical: 10),
+        decoration: const BoxDecoration(border: Border(top: BorderSide(color: Color(0xFFEEF0F5)))),
+        child: Row(children: [
+          _tile(i.name, 48),
+          const SizedBox(width: 10),
+          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(i.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: hs(13.5, w: w7)),
+            const SizedBox(height: 2),
+            Text(cancelled ? 'বাতিল' : i.q(i.qty), style: hs(12.5, w: w7, color: cancelled || less ? HC.red2 : HC.sky, num: true)),
+            if (!cancelled && i.stock < i.ordered) Text('ভ্যানে ${i.q(i.stock)}', style: hs(11, color: HC.red, num: true)),
+          ])),
+          const SizedBox(width: 8),
+          Text(tk(i.qty * i.srRate), style: hs(14, w: w8, num: true)),
+          if (edit) ...[
+            const SizedBox(width: 8),
+            Container(width: 30, height: 30, decoration: const BoxDecoration(color: HC.soft, shape: BoxShape.circle),
+                child: const Center(child: Svg('<path d="M4 20h4L19 9l-4-4L4 16z"/>', size: 14, color: HC.sky, stroke: 2.2))),
+          ],
+        ]),
+      ),
     );
   }
 }
 
-/// টাকা গ্রহণ — received cash, quick full / zero, bill + old due split, new due.
+/// টাকা গ্রহণ — big amount, quick full / half / nothing, today's goods − damage + old due, new due.
 class _PaySheet extends StatefulWidget {
-  const _PaySheet({required this.name, required this.bill, required this.oldDue, required this.initial});
+  const _PaySheet({required this.name, required this.goods, required this.damage, required this.bill, required this.oldDue, required this.initial});
   final String name;
-  final double bill, oldDue, initial;
+  final double goods, damage, bill, oldDue, initial;
   @override
   State<_PaySheet> createState() => _PaySheetState();
 }
 
 class _PaySheetState extends State<_PaySheet> {
-  late final _c = TextEditingController(text: _fmt(widget.initial.clamp(0, widget.bill + widget.oldDue).toDouble()));
+  late final _c = TextEditingController(text: _fmt(widget.initial.clamp(0, _cap).toDouble()));
 
   double get _cap => widget.bill + widget.oldDue;
   double get _paid => (double.tryParse(_c.text) ?? 0).clamp(0, _cap).toDouble();
@@ -540,79 +796,109 @@ class _PaySheetState extends State<_PaySheet> {
   @override
   Widget build(BuildContext context) {
     final paid = _paid;
-    final forBill = paid < widget.bill ? paid : widget.bill;
-    final oldCollected = paid - forBill;
-    final newDue = widget.bill - forBill;
+    final half = (_cap / 2).roundToDouble();
+    final newDue = _cap - paid;
+    final billDue = widget.bill - (paid < widget.bill ? paid : widget.bill);
     final over = (double.tryParse(_c.text) ?? 0) > _cap + 0.009;
-    Widget quick(String t, double v) => Expanded(
-          child: GestureDetector(
-            onTap: () => _set(v),
-            child: Container(
-              height: 44, alignment: Alignment.center,
-              decoration: BoxDecoration(color: (paid - v).abs() < 0.01 ? HC.soft : HC.bg, borderRadius: BorderRadius.circular(14), border: Border.all(color: (paid - v).abs() < 0.01 ? HC.blue : Colors.transparent)),
-              child: Text(t, maxLines: 1, overflow: TextOverflow.ellipsis, style: hs(12.5, w: w7, color: (paid - v).abs() < 0.01 ? HC.blue : HC.ink2, num: true)),
-            ),
+    Widget quick(String t, double v) {
+      final on = (paid - v).abs() < 0.01;
+      return Expanded(
+        child: GestureDetector(
+          onTap: () => _set(v),
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 150),
+            height: 44, alignment: Alignment.center,
+            decoration: BoxDecoration(color: on ? HC.soft : Colors.white, borderRadius: BorderRadius.circular(14), border: Border.all(color: on ? HC.sky : HC.outer, width: 1.5)),
+            child: Text(t, style: hs(13.5, w: w7, color: on ? HC.sky : HC.ink2)),
           ),
+        ),
+      );
+    }
+
+    Widget row(String k, String v, {Color? c, bool bold = false}) => Padding(
+          padding: const EdgeInsets.symmetric(vertical: 3),
+          child: Row(children: [
+            Expanded(child: Text(k, style: bold ? hs(13.5, w: w7) : hs(13.5, color: const Color(0xFF6B7486)))),
+            Text(v, style: hs(bold ? 17 : 13.5, w: w7, color: c ?? HC.ink, num: true)),
+          ]),
         );
+    final ok = newDue <= 0.009;
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
       Row(children: [
+        Container(width: 48, height: 48, alignment: Alignment.center, decoration: BoxDecoration(color: const Color(0xFFE3F5EA), borderRadius: BorderRadius.circular(15)),
+            child: Text('৳', style: hs(24, w: w8, color: HC.green, h: 1))),
+        const SizedBox(width: 12),
         Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text('টাকা গ্রহণ', style: hs(18, w: w8)),
-          Text(widget.name, style: hs(12.5, color: HC.muted)),
+          Text.rich(TextSpan(style: hs(12.5, color: const Color(0xFF6B7486)), children: [
+            TextSpan(text: '${widget.name} · মোট '),
+            TextSpan(text: tk(_cap), style: hs(12.5, w: w7, num: true)),
+          ])),
         ])),
-        Semantics(button: true, label: 'বন্ধ করুন', child: GestureDetector(
-          onTap: () => Navigator.pop(context),
-          child: Container(width: 40, height: 40, decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: HC.line)),
-              child: const Center(child: Svg('<path d="M18 6 6 18M6 6l12 12"/>', size: 16, color: HC.ink, stroke: 2.2))),
-        )),
+        _StopPageState._close(context),
       ]),
       gap16,
-      Text('প্রাপ্ত টাকা', style: hs(13, w: w6, color: HC.ink2)),
-      const SizedBox(height: 6),
-      TextField(
-        controller: _c, autofocus: false, onChanged: (_) => setState(() {}),
-        keyboardType: const TextInputType.numberWithOptions(decimal: true),
-        inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9.]'))],
-        style: hs(28, w: w8, num: true),
-        decoration: InputDecoration(
-          prefixText: '৳ ', prefixStyle: hs(22, w: w7, color: HC.muted), filled: true, fillColor: HC.bg,
-          contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-          border: OutlineInputBorder(borderRadius: BorderRadius.circular(18), borderSide: BorderSide.none),
-          focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(18), borderSide: const BorderSide(color: HC.blue, width: 1.5)),
-        ),
+      Container(
+        padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
+        decoration: BoxDecoration(color: HC.bg, borderRadius: BorderRadius.circular(22)),
+        child: Column(children: [
+          Text('দোকান থেকে পেলাম', style: hs(12.5, w: w6, color: const Color(0xFF6B7486))),
+          TextField(
+            controller: _c, onChanged: (_) => setState(() {}),
+            textAlign: TextAlign.center,
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9.]'))],
+            style: hs(40, w: w8, num: true, h: 1.2),
+            decoration: InputDecoration(
+              prefixText: '৳ ', prefixStyle: hs(28, w: w7, color: HC.faint),
+              border: InputBorder.none, isDense: true, contentPadding: const EdgeInsets.symmetric(vertical: 4),
+            ),
+          ),
+        ]),
       ),
       if (over) Padding(padding: const EdgeInsets.only(top: 6), child: Text('সর্বোচ্চ ${tk(_cap)} নেওয়া যাবে।', style: hs(12, w: w6, color: HC.red))),
-      gap8,
+      gap12,
       Row(children: [
-        quick('পুরো বাকি · ৳0', 0),
+        quick('পুরো বিল', _cap),
         const SizedBox(width: 8),
-        quick('পুরো পেমেন্ট · ${tk(widget.bill)}', widget.bill),
-        if (widget.oldDue > 0) ...[const SizedBox(width: 8), quick('আগের বাকিসহ · ${tk(_cap)}', _cap)],
+        quick('অর্ধেক', half),
+        const SizedBox(width: 8),
+        quick('কিছুই না', 0),
       ]),
-      gap16,
-      HCard(radius: 18, color: HC.bg, border: false, child: Column(children: [
-        HKv('মোট প্রদেয় বিল', tk(widget.bill)),
-        const SizedBox(height: 6),
-        HKv('আগের বাকি আদায়', tk(oldCollected), bold: false),
-        const SizedBox(height: 6),
-        HKv('মোট জমা', tk(paid)),
-        const SizedBox(height: 6),
-        HKv('নতুন বাকি', tk(newDue), valueColor: newDue > 0.009 ? HC.red : HC.ink),
-      ])),
-      if (newDue > 0.009)
-        Container(
-          margin: const EdgeInsets.only(top: 10),
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-          decoration: BoxDecoration(color: const Color(0xFFFFF4E5), borderRadius: BorderRadius.circular(14)),
-          child: Text('বাকি ${tk(newDue)} থাকবে। সেভের পর "বাকির অনুমোদন চান" চাপুন — পার্টনার না দিলে সব মাল ফেরত আনতে হবে।',
-              style: hs(12.5, w: w6, color: const Color(0xFFA35A00))),
+      gap12,
+      Container(
+        padding: const EdgeInsets.fromLTRB(14, 9, 14, 9),
+        decoration: BoxDecoration(borderRadius: BorderRadius.circular(18), border: Border.all(color: const Color(0xFFEEF1F6), width: 1.5)),
+        child: Column(children: [
+          row('আজকের মাল', tk(widget.goods)),
+          if (widget.damage > 0) row('ড্যামেজ ফেরত', '−${tk(widget.damage)}', c: HC.red2),
+          if (widget.oldDue > 0) row('আগের বাকি', '+${tk(widget.oldDue)}', c: const Color(0xFFB45309)),
+          Container(margin: const EdgeInsets.symmetric(vertical: 4), height: 1.5, color: HC.ink),
+          row('মোট নিতে হবে', tk(_cap), bold: true),
+          row('জমা', '−${tk(paid)}', c: HC.green),
+          const SizedBox(height: 4),
+          const HDashed(),
+          const SizedBox(height: 4),
+          Row(children: [
+            Expanded(child: Text('নতুন বাকি', style: hs(14, w: w8, color: ok ? HC.green : HC.red2))),
+            Text(tk(newDue < 0 ? 0 : newDue), style: hs(18, w: w8, color: ok ? HC.green : HC.red2, num: true)),
+          ]),
+        ]),
+      ),
+      gap12,
+      Container(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        decoration: BoxDecoration(color: ok ? const Color(0xFFE3F5EA) : const Color(0xFFFFF4E5), borderRadius: BorderRadius.circular(14)),
+        child: Text(
+          ok
+              ? '✓ পুরো বিল পরিশোধ'
+              : '${paid > 0 ? 'কম দিয়েছে' : 'কিছুই দেয়নি'} → ${tk(newDue)} দোকানের বকেয়া থাকবে${billDue > 0.009 ? ' · সেভের পর পার্টনারের অনুমোদন চাইতে হবে' : ''}',
+          textAlign: TextAlign.center,
+          style: hs(13, w: w7, color: ok ? HC.green : const Color(0xFFB45309), num: true),
         ),
+      ),
       gap16,
-      Row(children: [
-        Expanded(flex: 10, child: HBtn('বাতিল', kind: HBtnKind.line, onTap: () => Navigator.pop(context))),
-        const SizedBox(width: 10),
-        Expanded(flex: 16, child: HBtn('নিশ্চিত করুন', onTap: () => Navigator.pop(context, paid))),
-      ]),
+      HBtn('নিশ্চিত করুন · ${tk(paid)}', kind: HBtnKind.sky, height: 56, radius: 18, onTap: () => Navigator.pop(context, paid)),
     ]);
   }
 }

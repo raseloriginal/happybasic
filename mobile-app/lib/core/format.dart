@@ -126,6 +126,15 @@ String unitPcsBn(int pcs, int qtyPerUnit, String unit) {
   return '$sign${bn(a ~/ q)} ${unitBn(unit)} ${bn(a % q)} পিস';
 }
 
+/// Pieces as boxes + loose: "২ কার্টন ৩ পিস", "২ কার্টন", "৫ পিস" (unit already in Bangla).
+String qtyBn(int pcs, int qtyPerUnit, String unit, {String piece = 'পিস'}) {
+  final q = qtyPerUnit < 1 ? 1 : qtyPerUnit;
+  if (pcs <= 0) return '${bn(0)} $piece';
+  final c = pcs ~/ q, r = pcs % q;
+  if (q == 1 || c == 0) return '${bn(pcs)} $piece';
+  return r == 0 ? '${bn(c)} $unit' : '${bn(c)} $unit ${bn(r)} $piece';
+}
+
 /// Bn::date → "২৫ নভে ২০২৬"
 String dateBn(String? ymd) {
   final d = DateTime.tryParse(ymd ?? '');

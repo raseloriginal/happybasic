@@ -160,9 +160,9 @@ final class Order
 
             foreach ($lines as $l) {
                 $db->execute(
-                    'INSERT INTO order_items (order_id, product_id, ordered_pcs, base_rate_pc, sr_rate_pc, mrp_pc, order_oc)
-                     VALUES (?, ?, ?, ?, ?, (SELECT mrp FROM products WHERE id = ?), ?)',
-                    [$id, $l['product_id'], $l['pcs'], $l['base'], $l['rate'], $l['product_id'], $l['oc']]
+                    'INSERT INTO order_items (order_id, product_id, ordered_pcs, base_rate_pc, sr_rate_pc, mrp_pc, order_oc, product_name, unit_type)
+                     VALUES (?, ?, ?, ?, ?, (SELECT mrp FROM products WHERE id = ?), ?, (SELECT name FROM products WHERE id = ?), (SELECT unit_type FROM products WHERE id = ?))',
+                    [$id, $l['product_id'], $l['pcs'], $l['base'], $l['rate'], $l['product_id'], $l['oc'], $l['product_id'], $l['product_id']]
                 );
             }
 
@@ -301,7 +301,7 @@ final class Order
         if ($withItems) {
             $ids = implode(',', array_map(static fn(array $r): int => (int) $r['id'], $rows));
             foreach (self::db()->fetchAll(
-                "SELECT oi.*, p.name, p.unit_type, p.qty_per_unit, p.image_path FROM order_items oi JOIN products p ON p.id = oi.product_id
+                "SELECT oi.*, COALESCE(oi.product_name, p.name) AS name, COALESCE(oi.unit_type, p.unit_type) AS unit_type, p.qty_per_unit, p.image_path FROM order_items oi JOIN products p ON p.id = oi.product_id
                  WHERE oi.order_id IN ({$ids}) ORDER BY oi.id"
             ) as $it) {
                 $pcs = (int) $it['ordered_pcs'];

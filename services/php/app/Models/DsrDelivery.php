@@ -232,7 +232,7 @@ final class DsrDelivery
         $ids = implode(',', array_map(static fn(array $o): int => (int) $o['id'], $orders));
         $items = [];
         foreach ($db->fetchAll(
-            "SELECT oi.*, p.name, p.unit_type, p.qty_per_unit FROM order_items oi JOIN products p ON p.id = oi.product_id
+            "SELECT oi.*, COALESCE(oi.product_name, p.name) AS name, COALESCE(oi.unit_type, p.unit_type) AS unit_type, p.qty_per_unit FROM order_items oi JOIN products p ON p.id = oi.product_id
              WHERE oi.order_id IN ({$ids}) ORDER BY oi.id"
         ) as $it) {
             $items[(int) $it['order_id']][] = $it;
@@ -546,8 +546,8 @@ final class DsrDelivery
             $db->execute('DELETE FROM delivery_damages WHERE trip_id = ? AND retailer_id = ?', [$trip['id'], $retailerId]);
             foreach ($damages as $dm) {
                 $db->execute(
-                    'INSERT INTO delivery_damages (trip_id, order_id, retailer_id, company_id, product_id, qty_pcs, amount) VALUES (?, ?, ?, ?, ?, ?, ?)',
-                    [$trip['id'], $dm['order_id'], $retailerId, $dm['company_id'], $dm['product_id'], $dm['pcs'], $dm['amount']]
+                    'INSERT INTO delivery_damages (trip_id, order_id, retailer_id, company_id, product_id, qty_pcs, amount, cost_pc) VALUES (?, ?, ?, ?, ?, ?, ?, (SELECT company_price FROM products WHERE id = ?))',
+                    [$trip['id'], $dm['order_id'], $retailerId, $dm['company_id'], $dm['product_id'], $dm['pcs'], $dm['amount'], $dm['product_id']]
                 );
             }
             $db->execute('DELETE FROM retailer_due_collections WHERE trip_id = ? AND retailer_id = ?', [$trip['id'], $retailerId]);
@@ -756,9 +756,9 @@ final class DsrDelivery
                     $p = $line['product'];
                     $pcs = $line['pcs'];
                     $db->execute(
-                        'INSERT INTO order_items (order_id, product_id, ordered_pcs, delivered_pcs, base_rate_pc, sr_rate_pc, mrp_pc)
-                         VALUES (?, ?, ?, ?, ?, ?, (SELECT mrp FROM products WHERE id = ?))',
-                        [$oid, $p['id'], $pcs, $pcs, $p['base_rate'], $p['base_rate'], $p['id']]
+                        'INSERT INTO order_items (order_id, product_id, ordered_pcs, delivered_pcs, base_rate_pc, sr_rate_pc, mrp_pc, product_name, unit_type)
+                         VALUES (?, ?, ?, ?, ?, ?, (SELECT mrp FROM products WHERE id = ?), (SELECT name FROM products WHERE id = ?), (SELECT unit_type FROM products WHERE id = ?))',
+                        [$oid, $p['id'], $pcs, $pcs, $p['base_rate'], $p['base_rate'], $p['id'], $p['id'], $p['id']]
                     );
                     $receiptItems[] = [
                         'name' => $p['name'],
@@ -916,8 +916,8 @@ final class DsrDelivery
                     $orderByComp[$cid]['used'] = round($orderByComp[$cid]['used'] + $dm['amount'], 2);
                 }
                 $db->execute(
-                    'INSERT INTO delivery_damages (trip_id, order_id, retailer_id, company_id, product_id, qty_pcs, amount) VALUES (?, ?, ?, ?, ?, ?, ?)',
-                    [$trip['id'], $oid, $retailerId, $cid, $dm['product_id'], $dm['pcs'], $dm['amount']]
+                    'INSERT INTO delivery_damages (trip_id, order_id, retailer_id, company_id, product_id, qty_pcs, amount, cost_pc) VALUES (?, ?, ?, ?, ?, ?, ?, (SELECT company_price FROM products WHERE id = ?))',
+                    [$trip['id'], $oid, $retailerId, $cid, $dm['product_id'], $dm['pcs'], $dm['amount'], $dm['product_id']]
                 );
             }
         });

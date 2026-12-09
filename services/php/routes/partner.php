@@ -64,6 +64,7 @@ $router->group(['prefix' => 'partner', 'middleware' => [CsrfMiddleware::class]],
         $router->get('/products', [ProductController::class, 'index'])->name('partner.products');
         $router->post('/products', [ProductController::class, 'store']);
         $router->post('/products/bulk', [ProductController::class, 'bulk']);
+        $router->get('/products/{id}/history', [ProductController::class, 'history']);
         $router->post('/products/{id:\d+}/image', [ProductController::class, 'image']);
         $router->post('/products/{id:\d+}', [ProductController::class, 'update']);
         $router->post('/products/{id:\d+}/toggle', [ProductController::class, 'toggle']);        $router->delete('/products/{id:\d+}', [ProductController::class, 'destroy']);

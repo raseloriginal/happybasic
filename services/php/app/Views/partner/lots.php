@@ -5,6 +5,7 @@ $onCompanies = array_column($onCompanies ?? $companies, 'id');
 $formProducts = array_map(static fn(array $p): array => [
     'id' => $p['id'], 'name' => $p['name'], 'company_id' => $p['company_id'], 'unit_type' => $p['unit_type'],
     'qty_per_unit' => $p['qty_per_unit'], 'price_pc' => $p['company_price_pc'],
+    'price_mode' => $p['price_mode'], 'margin' => $p['dealer_margin'], 'sell_pc' => $p['dealer_price_pc'],
     'off' => !in_array((int) $p['company_id'], $onCompanies, true), // company switched off in Settings
 ], $products);
 ?>

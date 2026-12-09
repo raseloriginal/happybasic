@@ -165,7 +165,7 @@ final class DayClosing
             foreach ($db->fetchAll(
                 "SELECT d.trip_id,
                         COALESCE(SUM(d.amount), 0) AS dsr_damage,
-                        COALESCE(SUM(d.qty_pcs * p.company_price), 0) AS est_company_cost
+                        COALESCE(SUM(d.qty_pcs * COALESCE(d.cost_pc, p.company_price)), 0) AS est_company_cost
                  FROM delivery_damages d
                  JOIN products p ON p.id = d.product_id
                  WHERE d.trip_id IN ({$idList})
