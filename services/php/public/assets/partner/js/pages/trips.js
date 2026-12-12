@@ -64,6 +64,7 @@
                     <div class="ofd-dm"><span class="ofd-av">${initial(t.dsr)}</span><span><b>🚚 ${esc(t.dsr)}</b><span class="muted small">SR: ${t.srs.length ? t.srs.map((x) => esc(x.name)).join(', ') : 'বাছাই হয়নি'}</span></span></div>
                     <div class="ofd-meta"><span><small>দোকান</small><b>${H.bnNum(t.retailers)}</b></span><span><small>কার্টন</small><b>${esc(H.bnDigits(units(t)))}</b></span><span class="is-total"><small>মোট</small><b>${H.formatMoney(t.order_value)}</b></span></div>
                     <div class="ofd-actions">
+                        ${t.status_key === 'pending' ? '<button type="button" class="btn btn-danger-soft" data-del title="ট্রিপ মুছুন">মুছুন</button>' : ''}
                         ${s === 'load' ? '<button type="button" class="btn btn-secondary" data-edit>বদলান</button>' : ''}
                         <button type="button" class="btn ofd-act is-${s}" data-act ${s === 'gone' ? 'disabled' : ''}>${btn}</button>
                     </div>
@@ -84,11 +85,22 @@
             if (!card) return;
             const t = trips.find((x) => x.id === Number(card.dataset.trip));
             if (e.target.closest('[data-edit]')) { openPicker(t); return; }
+            if (e.target.closest('[data-del]')) { delTrip(t, e.target.closest('[data-del]')); return; }
             if (!e.target.closest('[data-act]')) return;
             const s = stage(t);
             if (s === 'load') openLoad(t.id);
             else if (s === 'ready') dispatch(t, e.target.closest('[data-act]'));
         });
+
+        async function delTrip(t, btn) {
+            if (!window.confirm(`${H.bnDigits(t.code)} মুছে ফেলবেন? এর মেমোগুলো আবার বাকি তালিকায় ফিরে যাবে।`)) return;
+            try {
+                const res = await H.withButtonLoading(btn, 'মুছছে…', () => H.api('DELETE', H.url(`/partner/trips/${t.id}`)));
+                trips = trips.filter((x) => x.id !== t.id);
+                renderGrid();
+                H.showToast(res.message);
+            } catch (err) { H.showToast(err.message); }
+        }
 
         async function dispatch(t, btn) {
             if (!window.confirm(`${H.bnDigits(t.code)} ডিসপ্যাচ করবেন? ভ্যানে তোলা মাল স্টক থেকে কমে যাবে এবং ট্রিপ লক হবে।`)) return;

@@ -25,9 +25,10 @@ final class Order
     // SR side
     // ---------------------------------------------------------------------
 
+    /** A day counts as completed once the SR taps "done", or automatically after midnight. */
     public static function isDayCompleted(int $srId, string $date): bool
     {
-        return self::db()->fetch('SELECT 1 FROM sr_order_days WHERE sr_id = ? AND order_date = ?', [$srId, $date]) !== null;
+        return $date < date('Y-m-d') || self::db()->fetch('SELECT 1 FROM sr_order_days WHERE sr_id = ? AND order_date = ?', [$srId, $date]) !== null;
     }
 
     /** @return array{date:string, completed:bool, locked:bool, orders:list<array<string, mixed>>, totals:array<string, float|int>} */

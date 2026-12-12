@@ -29,14 +29,14 @@ final class Trip
                     COUNT(DISTINCT o.retailer_id) AS retailers,
                     (SELECT COUNT(DISTINCT oi.product_id) FROM order_items oi JOIN orders o2 ON o2.id = oi.order_id
                      WHERE o2.sr_id = s.id AND o2.order_date = ? AND o2.status = 'pending' AND o2.trip_id IS NULL) AS products,
-                    (SELECT 1 FROM sr_order_days d WHERE d.sr_id = s.id AND d.order_date = ?) AS completed
+                    (? < ? OR EXISTS (SELECT 1 FROM sr_order_days d WHERE d.sr_id = s.id AND d.order_date = ?)) AS completed
              FROM salesmen s
              JOIN companies c ON c.id = s.company_id
              JOIN orders o ON o.sr_id = s.id AND o.order_date = ? AND o.status = 'pending' AND o.trip_id IS NULL
              WHERE s.partner_id = ? AND s.deleted_at IS NULL
              GROUP BY s.id, s.name, s.area, c.name
              ORDER BY completed DESC, s.name",
-            [$orderDate, $orderDate, $orderDate, $partnerId]
+            [$orderDate, $orderDate, date('Y-m-d'), $orderDate, $orderDate, $partnerId]
         );
 
         $dsrs = self::db()->fetchAll(
@@ -59,7 +59,7 @@ final class Trip
                 'retailers' => (int) $r['retailers'],
                 'products' => (int) $r['products'],
                 'value' => (float) $r['value'],
-                'completed' => $r['completed'] !== null,
+                'completed' => (bool) $r['completed'],
             ], $srs),
             'dsrs' => array_map(static fn(array $r): array => [
                 'id' => (int) $r['id'],
@@ -255,6 +255,23 @@ final class Trip
         });
 
         return $deleted ? null : self::detail($partnerId, $tripId);
+    }
+
+    /** Deletes a not-yet-dispatched trip; its memos go back to pending. */
+    public static function delete(int $partnerId, int $tripId): array
+    {
+        $trip = self::pendingOrFail($partnerId, $tripId);
+
+        self::db()->transaction(static function (Database $db) use ($tripId): void {
+            $busy = $db->fetch("SELECT COUNT(*) AS n FROM orders WHERE trip_id = ? AND status NOT IN ('assigned', 'cancelled')", [$tripId]);
+            if ((int) $busy['n'] > 0) {
+                throw new HttpError('এই ট্রিপে ডেলিভারি/বিক্রির হিসাব আছে, তাই মোছা যাবে না।', 422);
+            }
+            $db->execute("UPDATE orders SET trip_id = NULL, status = 'pending' WHERE trip_id = ? AND status = 'assigned'", [$tripId]);
+            $db->execute('DELETE FROM trips WHERE id = ?', [$tripId]);
+        });
+
+        return $trip;
     }
 
     /** Recomputes ordered_pcs from the trip's orders; shifts the loaded qty by the same difference. */

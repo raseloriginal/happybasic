@@ -100,6 +100,15 @@ final class TripController extends PartnerController
         });
     }
 
+    public function destroy(int $id): Response
+    {
+        return $this->action(function () use ($id): array {
+            $trip = Trip::delete($this->partnerId(), $id);
+            $this->log('Deleted', 'Trip', "Partner deleted {$trip['code']} ({$trip['dsr']})");
+            return ['message' => \App\Support\Bn::digits($trip['code']) . ' মুছে ফেলা হয়েছে। মেমোগুলো আবার বাকি তালিকায় ফিরে গেছে।'];
+        });
+    }
+
     public function dispatch(int $id): Response
     {
         return $this->action(function () use ($id): array {
