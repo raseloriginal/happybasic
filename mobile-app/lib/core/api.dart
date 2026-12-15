@@ -119,8 +119,8 @@ class ApiClient {
   }
 
   /// Multipart POST with text [fields] and an optional file given as bytes (works on the web preview too).
-  static Future<Map<String, dynamic>> form(String path, Map<String, String> fields, {String? fileField, List<int>? bytes, String filename = 'photo.jpg'}) async {
-    final opId = newOpId();
+  static Future<Map<String, dynamic>> form(String path, Map<String, String> fields, {String? fileField, List<int>? bytes, String filename = 'photo.jpg', String? opId}) async {
+    opId ??= newOpId();
     return _run(() async {
       final req = http.MultipartRequest('POST', _uri(path))
         ..headers.addAll(_headers(json: false, opId: opId))

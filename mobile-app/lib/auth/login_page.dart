@@ -10,7 +10,7 @@ import '../ui/hkit.dart';
 /// Login — matches the design "লগইন ১ · ফোন নম্বর" and "লগইন ২ · পিন":
 /// blue top with an illustration and step dots, white sheet with a number pad.
 /// Step 1: phone (11 digits, starts with 01) → the server says whose number it is.
-/// Step 2: that person's card + 4-digit PIN.
+/// Step 2: that person's card + 4-digit PIN. A partner types the web panel password instead (no shared PIN on money).
 class LoginPage extends StatefulWidget {
   const LoginPage({super.key});
   @override
@@ -35,6 +35,9 @@ class _LoginPageState extends State<LoginPage> {
   bool _pinBad = false;
   String? _error;
   String _name = '';
+  bool _partner = false;
+  final _pass = TextEditingController();
+  bool _show = false;
   int _taps = 0;
 
   bool get _phoneBad => _phone.length >= 2 && !_phone.startsWith('01');
@@ -73,6 +76,9 @@ class _LoginPageState extends State<LoginPage> {
       if (!mounted) return;
       setState(() {
         _name = '${r['name'] ?? ''}';
+        _partner = r['role'] == 'partner';
+        _pass.clear();
+        _error = null;
         _step = 2;
         _pin = '';
         _pinBad = false;
@@ -84,11 +90,35 @@ class _LoginPageState extends State<LoginPage> {
     }
   }
 
+  bool get _ready => _partner ? _pass.text.length >= 6 : _pin.length == 4;
+
+  @override
+  void dispose() {
+    _pass.dispose();
+    super.dispose();
+  }
+
+  Widget _passBox() => TextField(
+        controller: _pass, obscureText: !_show, autofocus: true, enableSuggestions: false, autocorrect: false,
+        style: hs(18, w: w6, color: _ink), textInputAction: TextInputAction.done,
+        onChanged: (_) => setState(() {
+          _pinBad = false;
+          _error = null;
+        }),
+        onSubmitted: (_) => _login(),
+        decoration: InputDecoration(
+          hintText: 'পাসওয়ার্ড', contentPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 20),
+          enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(18), borderSide: BorderSide(color: _pinBad ? _red : _blue, width: 2.5)),
+          focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(18), borderSide: BorderSide(color: _pinBad ? _red : _blue, width: 2.5)),
+          suffixIcon: IconButton(tooltip: _show ? 'লুকান' : 'দেখান', icon: Icon(_show ? Icons.visibility_off_outlined : Icons.visibility_outlined, color: _muted), onPressed: () => setState(() => _show = !_show)),
+        ),
+      );
+
   Future<void> _login() async {
-    if (_pin.length < 4 || _busy) return;
+    if (!_ready || _busy) return;
     setState(() => _busy = true);
     try {
-      await context.read<AuthState>().login(_phone, _pin);
+      await context.read<AuthState>().login(_phone, _partner ? _pass.text : _pin);
     } on ApiException catch (e) {
       if (mounted) {
         setState(() {
@@ -158,8 +188,8 @@ class _LoginPageState extends State<LoginPage> {
             Text('ধাপ $_step/2', style: hs(12, w: w7, color: Colors.white.withValues(alpha: .8))),
           ]),
           const SizedBox(height: 8),
-          Text(_step == 1 ? 'স্বাগতম! 👋' : 'পিন দিন', style: hs(28, w: w8, color: Colors.white, h: 1.25)),
-          Text(_step == 1 ? 'আপনার ফোন নম্বর দিন' : 'আপনার 4 ডিজিটের গোপন পিন', style: hs(14, color: Colors.white.withValues(alpha: .85))),
+          Text(_step == 1 ? 'স্বাগতম! 👋' : _partner ? 'পাসওয়ার্ড দিন' : 'পিন দিন', style: hs(28, w: w8, color: Colors.white, h: 1.25)),
+          Text(_step == 1 ? 'আপনার ফোন নম্বর দিন' : _partner ? 'পার্টনার প্যানেলের পাসওয়ার্ড' : 'আপনার 4 ডিজিটের গোপন পিন', style: hs(14, color: Colors.white.withValues(alpha: .85))),
         ]),
       );
 
@@ -309,12 +339,12 @@ class _LoginPageState extends State<LoginPage> {
   }
 
   Widget _go() {
-    final on = _step == 1 ? _phoneFull : _pin.length == 4;
+    final on = _step == 1 ? _phoneFull : _ready;
     final t = _busy
         ? (_step == 1 ? 'খুঁজছি…' : 'লগইন হচ্ছে…')
         : _step == 1
             ? (on ? 'পরের ধাপ  →' : 'নম্বর দিন (${_phone.length}/11)')
-            : (on ? 'লগইন করুন →' : 'পিন দিন (${_pin.length}/4)');
+            : (on ? 'লগইন করুন →' : _partner ? 'পাসওয়ার্ড দিন' : 'পিন দিন (${_pin.length}/4)');
     return GestureDetector(
       onTap: on && !_busy ? (_step == 1 ? _next : _login) : null,
       child: AnimatedContainer(
@@ -363,7 +393,7 @@ class _LoginPageState extends State<LoginPage> {
                         ] else ...[
                           _who(),
                           const SizedBox(height: 14),
-                          _pinDots(),
+                          if (_partner) _passBox() else _pinDots(),
                           if (_pinBad) ...[
                             const SizedBox(height: 10),
                             Center(child: _pill(_error ?? 'ভুল পিন · আবার চেষ্টা করুন')),
@@ -371,15 +401,14 @@ class _LoginPageState extends State<LoginPage> {
                         ],
                         const Spacer(),
                         const SizedBox(height: 14),
-                        _pad(),
-                        const SizedBox(height: 14),
+                        if (_step == 1 || !_partner) ...[_pad(), const SizedBox(height: 14)],
                         _go(),
                         const SizedBox(height: 14),
                         Center(
                           child: GestureDetector(
                             onTap: _help,
                             child: Text.rich(TextSpan(children: [
-                              TextSpan(text: _step == 1 ? 'সমস্যা হলে কল করুন ' : 'পিন ভুলে গেছেন? ', style: hs(13, color: _muted)),
+                              TextSpan(text: _step == 1 ? 'সমস্যা হলে কল করুন ' : _partner ? 'পাসওয়ার্ড ভুলে গেছেন? ' : 'পিন ভুলে গেছেন? ', style: hs(13, color: _muted)),
                               TextSpan(text: 'হেল্পলাইন', style: hs(13, w: w7, color: _blue)),
                             ])),
                           ),

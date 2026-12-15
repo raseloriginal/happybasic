@@ -8,8 +8,10 @@ import 'core/offline.dart';
 import 'core/push.dart';
 import 'core/realtime.dart';
 import 'core/session.dart';
+import 'core/voice.dart';
 import 'core/store.dart';
 import 'dsr/dsr_home.dart';
+import 'partner/partner_home.dart';
 import 'retailer/retailer_home.dart';
 import 'sr/sr_home.dart';
 import 'ui/common.dart';
@@ -48,11 +50,46 @@ class HappyApp extends StatelessWidget {
       locale: const Locale('bn', 'BD'),
       supportedLocales: const [Locale('bn', 'BD'), Locale('en')],
       home: const RoleGate(),
+      builder: (context, child) => Stack(
+        textDirection: TextDirection.ltr,
+        children: [if (child != null) child, const VoiceBanner()],
+      ),
     );
   }
 }
 
-/// One login, three apps: the role stored on the account picks the panel.
+/// Red strip shown while an admin is live-listening on the mic (Instant Talk). The worker always sees it —
+/// the mic is never opened silently.
+class VoiceBanner extends StatelessWidget {
+  const VoiceBanner({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final pad = MediaQuery.of(context).padding.top;
+    return ListenableBuilder(
+      listenable: Voice.instance,
+      builder: (context, _) {
+        if (!Voice.instance.listening) return const SizedBox.shrink();
+        return Positioned(
+          top: 0, left: 0, right: 0,
+          child: Material(
+            color: const Color(0xFFDC2626),
+            child: Padding(
+              padding: EdgeInsets.fromLTRB(16, pad + 6, 16, 8),
+              child: Row(mainAxisAlignment: MainAxisAlignment.center, children: const [
+                Icon(Icons.mic, color: Colors.white, size: 18),
+                SizedBox(width: 8),
+                Text('অ্যাডমিন লাইভ শুনছে · মাইক চালু আছে', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 13)),
+              ]),
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// One login, four apps: the role stored on the account picks the panel.
 class RoleGate extends StatefulWidget {
   const RoleGate({super.key});
   @override
@@ -92,6 +129,7 @@ class _RoleGateState extends State<RoleGate> with WidgetsBindingObserver {
       'sr' => const SrHome(),
       'dsr' => const DsrHome(),
       'retailer' => const RetailerHome(),
+      'partner' => const PartnerHome(),
       _ => const LoginPage(),
     };
   }

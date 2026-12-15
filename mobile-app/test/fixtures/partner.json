@@ -1,0 +1,5454 @@
+{
+ "GET /partner/home": {
+  "ok": true,
+  "name": "চারঘাট ডিস্ট্রিবিউশন",
+  "today": "2026-12-15",
+  "trips_pending": 1,
+  "settlements_waiting": 1,
+  "due_requests": 0
+ },
+ "GET /partner/trips": {
+  "ok": true,
+  "today": "2026-12-15",
+  "trips": [
+   {
+    "id": 182,
+    "code": "TRP-261202-0182",
+    "date": "2026-12-02",
+    "order_date": "2026-12-02",
+    "dsr_id": 20,
+    "dsr": "জাহিদ হাসান",
+    "status": "Pending",
+    "status_key": "pending",
+    "dispatched_at": null,
+    "srs": [
+     {
+      "id": 37,
+      "name": "জামাল হোসেন",
+      "company": "Bosundhara Oil",
+      "orders": 6,
+      "retailers": 6,
+      "value": 68662,
+      "units": 32
+     }
+    ],
+    "orders": 6,
+    "retailers": 6,
+    "done_retailers": 0,
+    "order_value": 68662,
+    "items": [
+     {
+      "image": null,
+      "code": "বআ",
+      "tint": "#fefce8",
+      "product_id": 105,
+      "name": "বসুন্ধরা আটা 2 কেজি",
+      "company": "Bosundhara Oil",
+      "unit_type": "Bag",
+      "qty_per_unit": 10,
+      "ordered_pcs": 100,
+      "loaded_pcs": 100,
+      "stock_pcs": 579,
+      "checked": true,
+      "extra": false
+     },
+     {
+      "image": null,
+      "code": "বস",
+      "tint": "#ecfdf5",
+      "product_id": 102,
+      "name": "বসুন্ধরা সয়াবিন তেল 1 লি.",
+      "company": "Bosundhara Oil",
+      "unit_type": "Carton",
+      "qty_per_unit": 12,
+      "ordered_pcs": 132,
+      "loaded_pcs": 132,
+      "stock_pcs": 554,
+      "checked": true,
+      "extra": false
+     },
+     {
+      "image": null,
+      "code": "বস",
+      "tint": "#fff7ed",
+      "product_id": 103,
+      "name": "বসুন্ধরা সয়াবিন তেল 2 লি.",
+      "company": "Bosundhara Oil",
+      "unit_type": "Carton",
+      "qty_per_unit": 6,
+      "ordered_pcs": 30,
+      "loaded_pcs": 30,
+      "stock_pcs": 200,
+      "checked": true,
+      "extra": false
+     },
+     {
+      "image": null,
+      "code": "বস",
+      "tint": "#eff6ff",
+      "product_id": 104,
+      "name": "বসুন্ধরা সয়াবিন তেল 5 লি.",
+      "company": "Bosundhara Oil",
+      "unit_type": "Carton",
+      "qty_per_unit": 4,
+      "ordered_pcs": 24,
+      "loaded_pcs": 24,
+      "stock_pcs": 195,
+      "checked": true,
+      "extra": false
+     }
+    ]
+   }
+  ]
+ },
+ "GET /partner/trips/planner": {
+  "ok": true,
+  "srs": [],
+  "dsrs": [
+   {
+    "id": 19,
+    "name": "????? ????",
+    "phone": "+880 1799-110302",
+    "trip": null,
+    "trip_status": null,
+    "open_trip": "TRP-261202-0181"
+   },
+   {
+    "id": 20,
+    "name": "জাহিদ হাসান",
+    "phone": "+880 1799-110303",
+    "trip": null,
+    "trip_status": null,
+    "open_trip": null
+   },
+   {
+    "id": 18,
+    "name": "সোহেল রানা",
+    "phone": "+880 1799-110301",
+    "trip": null,
+    "trip_status": null,
+    "open_trip": "TRP-261202-0180"
+   }
+  ]
+ },
+ "GET /partner/settlements": {
+  "ok": true,
+  "date": "2026-12-15",
+  "settlements": [
+   {
+    "trip": {
+     "id": 181,
+     "code": "TRP-261202-0181",
+     "date": "2026-12-02",
+     "dsr": "????? ????",
+     "status_key": "in_review",
+     "status": "In review",
+     "settlement_status": "submitted",
+     "review_note": null,
+     "submitted_at": "2026-12-02 15:26:34",
+     "approved_at": null
+    },
+    "counts": {
+     "orders": 11,
+     "pending": 0,
+     "cancelled": 1,
+     "stops_total": 11,
+     "stops_done": 11,
+     "due_shops": 1
+    },
+    "summary": {
+     "order_amount": 43788,
+     "total_load": 43788,
+     "return_amount": 5368,
+     "total_sales_base": 38420,
+     "total_sales_sr": 38420,
+     "ready_sale": 0,
+     "prior_due_collected": 970,
+     "system_cash": 38870,
+     "damaged_amount": 0,
+     "daily_expenses": 400,
+     "expense_categories": [
+      "Fuel",
+      "Food"
+     ],
+     "delivery_oc": 0,
+     "retailer_due": 520,
+     "paid": 37900,
+     "net_pay": 38470
+    },
+    "cash": {
+     "counted": 38270,
+     "diff": -200,
+     "dsr_note": "খুচরা কম ছিল, কাল দেব",
+     "partner_received": null,
+     "partner_diff": null
+    },
+    "damage_review": {
+     "dsr_amount": 0,
+     "partner_amount": null,
+     "partner_note": null,
+     "items": [],
+     "companies": []
+    },
+    "return_items": [
+     {
+      "image": null,
+      "code": "পচ",
+      "tint": "#fdf2f8",
+      "product_id": 99,
+      "name": "প্রাণ চানাচুর 150 গ্রাম",
+      "company": "Pran",
+      "unit_type": "Carton",
+      "qty_per_unit": 30,
+      "base_rate": 28,
+      "dispatched_pcs": 120,
+      "delivered_pcs": 60,
+      "expected_return_pcs": 60,
+      "counted_return_pcs": 60,
+      "reason": "আল-আমিন স্টোর · দোকানদার মাল নেয়নি"
+     },
+     {
+      "image": null,
+      "code": "পট",
+      "tint": "#ecfeff",
+      "product_id": 101,
+      "name": "প্রাণ টমেটো সস 340 গ্রাম",
+      "company": "Pran",
+      "unit_type": "Carton",
+      "qty_per_unit": 24,
+      "base_rate": 95,
+      "dispatched_pcs": 96,
+      "delivered_pcs": 68,
+      "expected_return_pcs": 28,
+      "counted_return_pcs": 28,
+      "reason": "আল-আমিন স্টোর · দোকানদার মাল নেয়নি / শাহজালাল স্টোর · Reduced (16 pcs)"
+     },
+     {
+      "image": null,
+      "code": "পম",
+      "tint": "#fefce8",
+      "product_id": 97,
+      "name": "প্রাণ ম্যাংগো জুস 250 মিলি",
+      "company": "Pran",
+      "unit_type": "Carton",
+      "qty_per_unit": 24,
+      "base_rate": 24,
+      "dispatched_pcs": 144,
+      "delivered_pcs": 120,
+      "expected_return_pcs": 24,
+      "counted_return_pcs": 24,
+      "reason": "আল-আমিন স্টোর · দোকানদার মাল নেয়নি"
+     },
+     {
+      "image": null,
+      "code": "প2",
+      "tint": "#f0fdf4",
+      "product_id": 106,
+      "name": "পেপসি 250 মিলি ক্যান",
+      "company": "Transcom",
+      "unit_type": "Carton",
+      "qty_per_unit": 24,
+      "base_rate": 33,
+      "dispatched_pcs": 252,
+      "delivered_pcs": 248,
+      "expected_return_pcs": 4,
+      "counted_return_pcs": 4,
+      "reason": "নিউ মডার্ন স্টোর · Reduced (4 pcs)"
+     },
+     {
+      "image": null,
+      "code": "মড",
+      "tint": "#f5f3ff",
+      "product_id": 108,
+      "name": "মাউন্টেন ডিউ 250 মিলি",
+      "company": "Transcom",
+      "unit_type": "Carton",
+      "qty_per_unit": 24,
+      "base_rate": 20,
+      "dispatched_pcs": 216,
+      "delivered_pcs": 200,
+      "expected_return_pcs": 16,
+      "counted_return_pcs": 16,
+      "reason": "নিউ মডার্ন স্টোর · Reduced (16 pcs)"
+     }
+    ],
+    "expenses": [
+     {
+      "id": 458,
+      "title": "তেল",
+      "category": "Fuel",
+      "amount": "260.00",
+      "note": "বাঘা পাম্প",
+      "expense_at": "2026-12-02 15:26:34"
+     },
+     {
+      "id": 459,
+      "title": "খাবার",
+      "category": "Food",
+      "amount": "140.00",
+      "note": "বাজারের হোটেল",
+      "expense_at": "2026-12-02 15:26:34"
+     }
+    ],
+    "notes": [
+     {
+      "value": 1000,
+      "qty": 38
+     },
+     {
+      "value": 500,
+      "qty": 0
+     },
+     {
+      "value": 200,
+      "qty": 1
+     },
+     {
+      "value": 100,
+      "qty": 0
+     },
+     {
+      "value": 50,
+      "qty": 1
+     },
+     {
+      "value": 20,
+      "qty": 1
+     }
+    ],
+    "sr_oc_rows": [
+     {
+      "sr_id": 38,
+      "sr_name": "নাঈম ইসলাম",
+      "area": "নন্দনগাছী",
+      "orders": 5,
+      "shops": 5,
+      "order_oc": 0,
+      "delivery_oc": 0,
+      "over": 0,
+      "commission": 0,
+      "month": 0
+     },
+     {
+      "sr_id": 36,
+      "sr_name": "সুমন হোসেন",
+      "area": "ইউসুফপুর",
+      "orders": 6,
+      "shops": 5,
+      "order_oc": 0,
+      "delivery_oc": 0,
+      "over": 0,
+      "commission": 0,
+      "month": 0
+     }
+    ],
+    "due_details": [
+     {
+      "order_id": "ORD-261202-01776",
+      "retailer": "মিতালী স্টোর",
+      "phone": "+880 1861-001629",
+      "area": "ইউসুফপুর",
+      "order_total": 3072,
+      "paid": 2552,
+      "due": 520
+     }
+    ]
+   },
+   {
+    "trip": {
+     "id": 180,
+     "code": "TRP-261202-0180",
+     "date": "2026-12-02",
+     "dsr": "সোহেল রানা",
+     "status_key": "dispatched",
+     "status": "Dispatched",
+     "settlement_status": null,
+     "review_note": null,
+     "submitted_at": null,
+     "approved_at": null
+    },
+    "counts": {
+     "orders": 10,
+     "pending": 7,
+     "cancelled": 1,
+     "stops_total": 10,
+     "stops_done": 3,
+     "due_shops": 0
+    },
+    "summary": {
+     "order_amount": 135645,
+     "total_load": 135695,
+     "return_amount": 100753,
+     "total_sales_base": 34942,
+     "total_sales_sr": 34942,
+     "ready_sale": 0,
+     "prior_due_collected": 0,
+     "system_cash": 34942,
+     "damaged_amount": 0,
+     "daily_expenses": 0,
+     "expense_categories": [],
+     "delivery_oc": 0,
+     "retailer_due": 0,
+     "paid": 34942,
+     "net_pay": 34942
+    },
+    "cash": {
+     "counted": null,
+     "diff": null,
+     "dsr_note": null,
+     "partner_received": null,
+     "partner_diff": null
+    },
+    "damage_review": {
+     "dsr_amount": 0,
+     "partner_amount": null,
+     "partner_note": null,
+     "items": [],
+     "companies": []
+    },
+    "return_items": [
+     {
+      "image": null,
+      "code": "Aআ",
+      "tint": "#ecfeff",
+      "product_id": 93,
+      "name": "ACI আটা 2 কেজি",
+      "company": "ACI Limited",
+      "unit_type": "Bag",
+      "qty_per_unit": 10,
+      "base_rate": 124,
+      "dispatched_pcs": 46,
+      "delivered_pcs": 0,
+      "expected_return_pcs": 46,
+      "counted_return_pcs": 46,
+      "reason": "জীবন স্টোর · বাকি অনুমোদন হয়নি — মাল ফেরত (এই দোকানকে বাকি দেওয়া যাবে না)"
+     },
+     {
+      "image": null,
+      "code": "Aএ",
+      "tint": "#eff6ff",
+      "product_id": 96,
+      "name": "ACI এরোসল 475 মিলি",
+      "company": "ACI Limited",
+      "unit_type": "Carton",
+      "qty_per_unit": 24,
+      "base_rate": 270,
+      "dispatched_pcs": 324,
+      "delivered_pcs": 120,
+      "expected_return_pcs": 204,
+      "counted_return_pcs": 204,
+      "reason": "জীবন স্টোর · বাকি অনুমোদন হয়নি — মাল ফেরত (এই দোকানকে বাকি দেওয়া যাবে না)"
+     },
+     {
+      "image": null,
+      "code": "Aপ",
+      "tint": "#f5f3ff",
+      "product_id": 92,
+      "name": "ACI পিওর লবণ 1 কেজি",
+      "company": "ACI Limited",
+      "unit_type": "Bag",
+      "qty_per_unit": 25,
+      "base_rate": 41,
+      "dispatched_pcs": 311,
+      "delivered_pcs": 62,
+      "expected_return_pcs": 249,
+      "counted_return_pcs": 249,
+      "reason": "জীবন স্টোর · বাকি অনুমোদন হয়নি — মাল ফেরত (এই দোকানকে বাকি দেওয়া যাবে না)"
+     },
+     {
+      "image": null,
+      "code": "Aম",
+      "tint": "#ecfdf5",
+      "product_id": 94,
+      "name": "ACI মরিচ গুঁড়া 200 গ্রাম",
+      "company": "ACI Limited",
+      "unit_type": "Carton",
+      "qty_per_unit": 40,
+      "base_rate": 78,
+      "dispatched_pcs": 220,
+      "delivered_pcs": 0,
+      "expected_return_pcs": 220,
+      "counted_return_pcs": 220,
+      "reason": "Unsold van stock"
+     },
+     {
+      "image": null,
+      "code": "Aহ",
+      "tint": "#fff7ed",
+      "product_id": 95,
+      "name": "ACI হলুদ গুঁড়া 200 গ্রাম",
+      "company": "ACI Limited",
+      "unit_type": "Carton",
+      "qty_per_unit": 40,
+      "base_rate": 70,
+      "dispatched_pcs": 180,
+      "delivered_pcs": 0,
+      "expected_return_pcs": 180,
+      "counted_return_pcs": 180,
+      "reason": "Unsold van stock"
+     }
+    ],
+    "expenses": [],
+    "notes": [
+     {
+      "value": 1000,
+      "qty": 0
+     },
+     {
+      "value": 500,
+      "qty": 0
+     },
+     {
+      "value": 200,
+      "qty": 0
+     },
+     {
+      "value": 100,
+      "qty": 0
+     },
+     {
+      "value": 50,
+      "qty": 0
+     },
+     {
+      "value": 20,
+      "qty": 0
+     }
+    ],
+    "sr_oc_rows": [
+     {
+      "sr_id": 34,
+      "sr_name": "করিম উদ্দিন",
+      "area": "চারঘাট বাজার",
+      "orders": 4,
+      "shops": 3,
+      "order_oc": -50,
+      "delivery_oc": 0,
+      "over": 0,
+      "commission": 0,
+      "month": 75
+     },
+     {
+      "sr_id": 35,
+      "sr_name": "রাশেদ মিয়া",
+      "area": "সরদহ",
+      "orders": 6,
+      "shops": 6,
+      "order_oc": 0,
+      "delivery_oc": 0,
+      "over": 0,
+      "commission": 0,
+      "month": -120
+     }
+    ],
+    "due_details": []
+   }
+  ],
+  "expense_types": [
+   {
+    "key": "oil",
+    "label": "তেল"
+   },
+   {
+    "key": "food",
+    "label": "খাবার"
+   },
+   {
+    "key": "toll",
+    "label": "টোল"
+   },
+   {
+    "key": "chada",
+    "label": "রাস্তার চাঁদা"
+   },
+   {
+    "key": "fix",
+    "label": "মেরামত"
+   },
+   {
+    "key": "load",
+    "label": "লেবার"
+   }
+  ]
+ },
+ "GET /partner/day-closing": {
+  "ok": true,
+  "date": "2026-12-01",
+  "closing": {
+   "code": "DC-0112",
+   "date": "2026-12-01",
+   "partner": {
+    "id": 9,
+    "name": "চারঘাট ডিস্ট্রিবিউশন",
+    "phone": "01799100001",
+    "address": "চারঘাট বাজার, রাজশাহী",
+    "area": "Charghat"
+   },
+   "recent_dates": [
+    "2026-12-02",
+    "2026-12-01",
+    "2026-11-30",
+    "2026-11-29",
+    "2026-11-28",
+    "2026-11-26"
+   ],
+   "counts": {
+    "trips": 3,
+    "settled": 3,
+    "in_review": 0,
+    "dispatched": 0,
+    "pending_trips": 0,
+    "orders": 33,
+    "delivered": 29,
+    "cancelled": 4,
+    "pending_orders": 0,
+    "due_shops": 5,
+    "prior_due_shops": 9
+   },
+   "cash": {
+    "goods_out": 341088,
+    "goods_return": 41385,
+    "return_pcs": 482,
+    "stock_rate_adj": 0,
+    "damage": 183,
+    "verified_damage": 183,
+    "new_due": 7812,
+    "sr_commission": 152,
+    "sr_over": 239,
+    "sr_net_oc": 87,
+    "prior_due": 4367,
+    "expenses": 1290,
+    "expense_categories": [
+     "হেল্পার",
+     "তেল",
+     "খাবার",
+     "টোল ও পার্কিং"
+    ],
+    "expected": 294872,
+    "received": 294872,
+    "diff": 0,
+    "unsubmitted": 0,
+    "ready_sale": 0,
+    "delivered_sr": 299790,
+    "delivered_base": 299703,
+    "notes": [
+     {
+      "value": 1000,
+      "qty": 294,
+      "total": 294000
+     },
+     {
+      "value": 500,
+      "qty": 1,
+      "total": 500
+     },
+     {
+      "value": 200,
+      "qty": 1,
+      "total": 200
+     },
+     {
+      "value": 100,
+      "qty": 1,
+      "total": 100
+     },
+     {
+      "value": 20,
+      "qty": 3,
+      "total": 60
+     },
+     {
+      "value": 5,
+      "qty": 1,
+      "total": 5
+     }
+    ]
+   },
+   "warehouse": {
+    "count": 0,
+    "total": 0,
+    "paid": 0,
+    "due": 0
+   },
+   "trips": [
+    {
+     "id": 177,
+     "seq": 1,
+     "code": "TRP-261201-0177",
+     "dsr": "সোহেল রানা",
+     "status_key": "settled",
+     "load_base": 147676,
+     "return_base": 2039,
+     "return_pcs": 38,
+     "delivered_base": 145637,
+     "damage": 0,
+     "new_due": 5370,
+     "prior_due": 740,
+     "expense": 460,
+     "expected_cash": 140502,
+     "received_cash": 140502,
+     "cash_diff": 0,
+     "dsr_note": null,
+     "submitted_at": "2026-12-01 19:06:00",
+     "approved_at": "2026-12-01 20:16:00"
+    },
+    {
+     "id": 178,
+     "seq": 2,
+     "code": "TRP-261201-0178",
+     "dsr": "????? ????",
+     "status_key": "settled",
+     "load_base": 35172,
+     "return_base": 7128,
+     "return_pcs": 222,
+     "delivered_base": 28044,
+     "damage": 183,
+     "new_due": 672,
+     "prior_due": 1629,
+     "expense": 470,
+     "expected_cash": 28348,
+     "received_cash": 28348,
+     "cash_diff": 0,
+     "dsr_note": null,
+     "submitted_at": "2026-12-01 19:13:00",
+     "approved_at": "2026-12-01 20:13:00"
+    },
+    {
+     "id": 179,
+     "seq": 3,
+     "code": "TRP-261201-0179",
+     "dsr": "জাহিদ হাসান",
+     "status_key": "settled",
+     "load_base": 158240,
+     "return_base": 32218,
+     "return_pcs": 222,
+     "delivered_base": 126022,
+     "damage": 0,
+     "new_due": 1770,
+     "prior_due": 1998,
+     "expense": 360,
+     "expected_cash": 126022,
+     "received_cash": 126022,
+     "cash_diff": 0,
+     "dsr_note": null,
+     "submitted_at": "2026-12-01 19:20:00",
+     "approved_at": "2026-12-01 20:10:00"
+    }
+   ],
+   "sr_oc": [
+    {
+     "sr_id": 35,
+     "sr_name": "রাশেদ মিয়া",
+     "company": "ACI Limited",
+     "orders": 5,
+     "sales_base": 79904,
+     "sales_sr": 79784,
+     "net_oc": -120,
+     "over": 20,
+     "commission": 140
+    },
+    {
+     "sr_id": 39,
+     "sr_name": "তানভীর আহমেদ",
+     "company": "Merico",
+     "orders": 5,
+     "sales_base": 73372,
+     "sales_sr": 73372,
+     "net_oc": 0,
+     "over": 0,
+     "commission": 0
+    },
+    {
+     "sr_id": 34,
+     "sr_name": "করিম উদ্দিন",
+     "company": "ACI Limited",
+     "orders": 6,
+     "sales_base": 65733,
+     "sales_sr": 65808,
+     "net_oc": 75,
+     "over": 75,
+     "commission": 0
+    },
+    {
+     "sr_id": 37,
+     "sr_name": "জামাল হোসেন",
+     "company": "Bosundhara Oil",
+     "orders": 4,
+     "sales_base": 52650,
+     "sales_sr": 52782,
+     "net_oc": 132,
+     "over": 144,
+     "commission": 12
+    },
+    {
+     "sr_id": 36,
+     "sr_name": "সুমন হোসেন",
+     "company": "Pran",
+     "orders": 4,
+     "sales_base": 18576,
+     "sales_sr": 18576,
+     "net_oc": 0,
+     "over": 0,
+     "commission": 0
+    },
+    {
+     "sr_id": 38,
+     "sr_name": "নাঈম ইসলাম",
+     "company": "Transcom",
+     "orders": 5,
+     "sales_base": 9468,
+     "sales_sr": 9468,
+     "net_oc": 0,
+     "over": 0,
+     "commission": 0
+    }
+   ],
+   "pnl": {
+    "delivered_base": 299703,
+    "fifo_cost": 279860,
+    "gross_margin": 19843,
+    "margin_pct": 6.6,
+    "expenses": 1290,
+    "damage": 183,
+    "damage_claim": 166,
+    "damage_net": 17,
+    "sr_net_oc": 87,
+    "platform_fee": 1498.54,
+    "avg_fee_rate": 500,
+    "net_profit": 17037.46,
+    "is_estimated": false
+   },
+   "variances": []
+  },
+  "lock": {
+   "id": 59,
+   "partner_id": 9,
+   "close_date": "2026-12-01",
+   "gap_amount": "0.00",
+   "gap_fix": "none",
+   "fix_refs": null,
+   "closed_by": 70,
+   "closed_at": "2026-12-01 22:03:00"
+  },
+  "open_trips": []
+ },
+ "GET /partner/orders": {
+  "ok": true,
+  "from": "2026-12-01",
+  "to": "2026-12-01",
+  "orders": [
+   {
+    "id": 1750,
+    "code": "ORD-261201-01750",
+    "date": "2026-12-01",
+    "time": "11:44 AM",
+    "sr_id": 39,
+    "sr": "তানভীর আহমেদ",
+    "company_id": 5,
+    "company": "Merico",
+    "retailer_id": 3087,
+    "retailer": "সুমি জেনারেল",
+    "retailer_address": "ইউসুফপুর",
+    "retailer_phone": "+880 1861-001259",
+    "lat": 24.27383,
+    "lng": 88.79463,
+    "trip": "TRP-261201-0179",
+    "trip_date": "2026-12-01",
+    "dsr": "জাহিদ হাসান",
+    "base_total": 17472,
+    "sr_total": 17472,
+    "oc": 0,
+    "delivered_total": 17472,
+    "paid": 17472,
+    "due": 0,
+    "damage": 0,
+    "notes": null,
+    "cancel_reason": null,
+    "status": "Delivered",
+    "status_key": "delivered",
+    "editable": false,
+    "is_ready_sale": false,
+    "trip_status": "settled",
+    "items": [
+     {
+      "product_id": 112,
+      "name": "লিভন সিল্কি পোশন 50 মিলি",
+      "unit_type": "Box",
+      "qty_per_unit": 24,
+      "pcs": 72,
+      "qty": "3 Box 0 pcs",
+      "delivered_pcs": 72,
+      "base_rate_pc": 145,
+      "sr_rate_pc": 145,
+      "total": 10440,
+      "oc": 0,
+      "image": null,
+      "code": "লস",
+      "tint": "#eff6ff"
+     },
+     {
+      "product_id": 110,
+      "name": "প্যারাসুট নারকেল তেল 100 মিলি",
+      "unit_type": "Carton",
+      "qty_per_unit": 48,
+      "pcs": 96,
+      "qty": "2 Carton 0 pcs",
+      "delivered_pcs": 96,
+      "base_rate_pc": 56,
+      "sr_rate_pc": 56,
+      "total": 5376,
+      "oc": 0,
+      "image": null,
+      "code": "পন",
+      "tint": "#ecfdf5"
+     },
+     {
+      "product_id": 113,
+      "name": "হেয়ার কোড হেয়ার কালার",
+      "unit_type": "Box",
+      "qty_per_unit": 36,
+      "pcs": 36,
+      "qty": "1 Box 0 pcs",
+      "delivered_pcs": 36,
+      "base_rate_pc": 46,
+      "sr_rate_pc": 46,
+      "total": 1656,
+      "oc": 0,
+      "image": null,
+      "code": "হক",
+      "tint": "#fefce8"
+     }
+    ]
+   },
+   {
+    "id": 1749,
+    "code": "ORD-261201-01749",
+    "date": "2026-12-01",
+    "time": "11:14 AM",
+    "sr_id": 39,
+    "sr": "তানভীর আহমেদ",
+    "company_id": 5,
+    "company": "Merico",
+    "retailer_id": 3097,
+    "retailer": "মিতালী স্টোর",
+    "retailer_address": "ইউসুফপুর",
+    "retailer_phone": "+880 1861-001629",
+    "lat": 24.27311,
+    "lng": 88.79743,
+    "trip": "TRP-261201-0179",
+    "trip_date": "2026-12-01",
+    "dsr": "জাহিদ হাসান",
+    "base_total": 18732,
+    "sr_total": 18732,
+    "oc": 0,
+    "delivered_total": 18732,
+    "paid": 18732,
+    "due": 0,
+    "damage": 0,
+    "notes": null,
+    "cancel_reason": null,
+    "status": "Delivered",
+    "status_key": "delivered",
+    "editable": false,
+    "is_ready_sale": false,
+    "trip_status": "settled",
+    "items": [
+     {
+      "product_id": 112,
+      "name": "লিভন সিল্কি পোশন 50 মিলি",
+      "unit_type": "Box",
+      "qty_per_unit": 24,
+      "pcs": 72,
+      "qty": "3 Box 0 pcs",
+      "delivered_pcs": 72,
+      "base_rate_pc": 145,
+      "sr_rate_pc": 145,
+      "total": 10440,
+      "oc": 0,
+      "image": null,
+      "code": "লস",
+      "tint": "#eff6ff"
+     },
+     {
+      "product_id": 113,
+      "name": "হেয়ার কোড হেয়ার কালার",
+      "unit_type": "Box",
+      "qty_per_unit": 36,
+      "pcs": 36,
+      "qty": "1 Box 0 pcs",
+      "delivered_pcs": 36,
+      "base_rate_pc": 46,
+      "sr_rate_pc": 46,
+      "total": 1656,
+      "oc": 0,
+      "image": null,
+      "code": "হক",
+      "tint": "#fefce8"
+     },
+     {
+      "product_id": 110,
+      "name": "প্যারাসুট নারকেল তেল 100 মিলি",
+      "unit_type": "Carton",
+      "qty_per_unit": 48,
+      "pcs": 96,
+      "qty": "2 Carton 0 pcs",
+      "delivered_pcs": 96,
+      "base_rate_pc": 56,
+      "sr_rate_pc": 56,
+      "total": 5376,
+      "oc": 0,
+      "image": null,
+      "code": "পন",
+      "tint": "#ecfdf5"
+     },
+     {
+      "product_id": 111,
+      "name": "প্যারাসুট নারকেল তেল 200 মিলি",
+      "unit_type": "Carton",
+      "qty_per_unit": 24,
+      "pcs": 12,
+      "qty": "0 Carton 12 pcs",
+      "delivered_pcs": 12,
+      "base_rate_pc": 105,
+      "sr_rate_pc": 105,
+      "total": 1260,
+      "oc": 0,
+      "image": null,
+      "code": "পন",
+      "tint": "#fff7ed"
+     }
+    ]
+   },
+   {
+    "id": 1748,
+    "code": "ORD-261201-01748",
+    "date": "2026-12-01",
+    "time": "10:47 AM",
+    "sr_id": 39,
+    "sr": "তানভীর আহমেদ",
+    "company_id": 5,
+    "company": "Merico",
+    "retailer_id": 3102,
+    "retailer": "শাপলা স্টোর",
+    "retailer_address": "ইউসুফপুর",
+    "retailer_phone": "+880 1861-001814",
+    "lat": 24.28002,
+    "lng": 88.79902,
+    "trip": "TRP-261201-0179",
+    "trip_date": "2026-12-01",
+    "dsr": "জাহিদ হাসান",
+    "base_total": 13752,
+    "sr_total": 13752,
+    "oc": 0,
+    "delivered_total": 10272,
+    "paid": 10272,
+    "due": 0,
+    "damage": 0,
+    "notes": null,
+    "cancel_reason": null,
+    "status": "Delivered",
+    "status_key": "delivered",
+    "editable": false,
+    "is_ready_sale": false,
+    "trip_status": "settled",
+    "items": [
+     {
+      "product_id": 112,
+      "name": "লিভন সিল্কি পোশন 50 মিলি",
+      "unit_type": "Box",
+      "qty_per_unit": 24,
+      "pcs": 72,
+      "qty": "3 Box 0 pcs",
+      "delivered_pcs": 48,
+      "base_rate_pc": 145,
+      "sr_rate_pc": 145,
+      "total": 10440,
+      "oc": 0,
+      "image": null,
+      "code": "লস",
+      "tint": "#eff6ff"
+     },
+     {
+      "product_id": 113,
+      "name": "হেয়ার কোড হেয়ার কালার",
+      "unit_type": "Box",
+      "qty_per_unit": 36,
+      "pcs": 72,
+      "qty": "2 Box 0 pcs",
+      "delivered_pcs": 72,
+      "base_rate_pc": 46,
+      "sr_rate_pc": 46,
+      "total": 3312,
+      "oc": 0,
+      "image": null,
+      "code": "হক",
+      "tint": "#fefce8"
+     }
+    ]
+   },
+   {
+    "id": 1747,
+    "code": "ORD-261201-01747",
+    "date": "2026-12-01",
+    "time": "10:25 AM",
+    "sr_id": 39,
+    "sr": "তানভীর আহমেদ",
+    "company_id": 5,
+    "company": "Merico",
+    "retailer_id": 3107,
+    "retailer": "সাথী জেনারেল স্টোর",
+    "retailer_address": "ইউসুফপুর",
+    "retailer_phone": "+880 1861-001999",
+    "lat": 24.26291,
+    "lng": 88.78604,
+    "trip": "TRP-261201-0179",
+    "trip_date": "2026-12-01",
+    "dsr": "জাহিদ হাসান",
+    "base_total": 23136,
+    "sr_total": 23136,
+    "oc": 0,
+    "delivered_total": 22240,
+    "paid": 20470,
+    "due": 1770,
+    "damage": 0,
+    "notes": null,
+    "cancel_reason": null,
+    "status": "Partial",
+    "status_key": "partial",
+    "editable": false,
+    "is_ready_sale": false,
+    "trip_status": "settled",
+    "items": [
+     {
+      "product_id": 110,
+      "name": "প্যারাসুট নারকেল তেল 100 মিলি",
+      "unit_type": "Carton",
+      "qty_per_unit": 48,
+      "pcs": 48,
+      "qty": "1 Carton 0 pcs",
+      "delivered_pcs": 32,
+      "base_rate_pc": 56,
+      "sr_rate_pc": 56,
+      "total": 2688,
+      "oc": 0,
+      "image": null,
+      "code": "পন",
+      "tint": "#ecfdf5"
+     },
+     {
+      "product_id": 112,
+      "name": "লিভন সিল্কি পোশন 50 মিলি",
+      "unit_type": "Box",
+      "qty_per_unit": 24,
+      "pcs": 72,
+      "qty": "3 Box 0 pcs",
+      "delivered_pcs": 72,
+      "base_rate_pc": 145,
+      "sr_rate_pc": 145,
+      "total": 10440,
+      "oc": 0,
+      "image": null,
+      "code": "লস",
+      "tint": "#eff6ff"
+     },
+     {
+      "product_id": 113,
+      "name": "হেয়ার কোড হেয়ার কালার",
+      "unit_type": "Box",
+      "qty_per_unit": 36,
+      "pcs": 108,
+      "qty": "3 Box 0 pcs",
+      "delivered_pcs": 108,
+      "base_rate_pc": 46,
+      "sr_rate_pc": 46,
+      "total": 4968,
+      "oc": 0,
+      "image": null,
+      "code": "হক",
+      "tint": "#fefce8"
+     },
+     {
+      "product_id": 111,
+      "name": "প্যারাসুট নারকেল তেল 200 মিলি",
+      "unit_type": "Carton",
+      "qty_per_unit": 24,
+      "pcs": 48,
+      "qty": "2 Carton 0 pcs",
+      "delivered_pcs": 48,
+      "base_rate_pc": 105,
+      "sr_rate_pc": 105,
+      "total": 5040,
+      "oc": 0,
+      "image": null,
+      "code": "পন",
+      "tint": "#fff7ed"
+     }
+    ]
+   },
+   {
+    "id": 1746,
+    "code": "ORD-261201-01746",
+    "date": "2026-12-01",
+    "time": "09:58 AM",
+    "sr_id": 39,
+    "sr": "তানভীর আহমেদ",
+    "company_id": 5,
+    "company": "Merico",
+    "retailer_id": 3082,
+    "retailer": "নিউ মডার্ন স্টোর",
+    "retailer_address": "ইউসুফপুর",
+    "retailer_phone": "+880 1861-001074",
+    "lat": 24.26716,
+    "lng": 88.78629,
+    "trip": "TRP-261201-0179",
+    "trip_date": "2026-12-01",
+    "dsr": "জাহিদ হাসান",
+    "base_total": 11472,
+    "sr_total": 11472,
+    "oc": 0,
+    "delivered_total": 0,
+    "paid": 0,
+    "due": 0,
+    "damage": 0,
+    "notes": null,
+    "cancel_reason": "DSR: দোকান বন্ধ",
+    "status": "Cancelled",
+    "status_key": "cancelled",
+    "editable": false,
+    "is_ready_sale": false,
+    "trip_status": "settled",
+    "items": [
+     {
+      "product_id": 113,
+      "name": "হেয়ার কোড হেয়ার কালার",
+      "unit_type": "Box",
+      "qty_per_unit": 36,
+      "pcs": 18,
+      "qty": "0 Box 18 pcs",
+      "delivered_pcs": 0,
+      "base_rate_pc": 46,
+      "sr_rate_pc": 46,
+      "total": 828,
+      "oc": 0,
+      "image": null,
+      "code": "হক",
+      "tint": "#fefce8"
+     },
+     {
+      "product_id": 110,
+      "name": "প্যারাসুট নারকেল তেল 100 মিলি",
+      "unit_type": "Carton",
+      "qty_per_unit": 48,
+      "pcs": 24,
+      "qty": "0 Carton 24 pcs",
+      "delivered_pcs": 0,
+      "base_rate_pc": 56,
+      "sr_rate_pc": 56,
+      "total": 1344,
+      "oc": 0,
+      "image": null,
+      "code": "পন",
+      "tint": "#ecfdf5"
+     },
+     {
+      "product_id": 112,
+      "name": "লিভন সিল্কি পোশন 50 মিলি",
+      "unit_type": "Box",
+      "qty_per_unit": 24,
+      "pcs": 12,
+      "qty": "0 Box 12 pcs",
+      "delivered_pcs": 0,
+      "base_rate_pc": 145,
+      "sr_rate_pc": 145,
+      "total": 1740,
+      "oc": 0,
+      "image": null,
+      "code": "লস",
+      "tint": "#eff6ff"
+     },
+     {
+      "product_id": 111,
+      "name": "প্যারাসুট নারকেল তেল 200 মিলি",
+      "unit_type": "Carton",
+      "qty_per_unit": 24,
+      "pcs": 72,
+      "qty": "3 Carton 0 pcs",
+      "delivered_pcs": 0,
+      "base_rate_pc": 105,
+      "sr_rate_pc": 105,
+      "total": 7560,
+      "oc": 0,
+      "image": null,
+      "code": "পন",
+      "tint": "#fff7ed"
+     }
+    ]
+   },
+   {
+    "id": 1745,
+    "code": "ORD-261201-01745",
+    "date": "2026-12-01",
+    "time": "09:31 AM",
+    "sr_id": 39,
+    "sr": "তানভীর আহমেদ",
+    "company_id": 5,
+    "company": "Merico",
+    "retailer_id": 3092,
+    "retailer": "নিউ মা স্টোর",
+    "retailer_address": "ইউসুফপুর",
+    "retailer_phone": "+880 1861-001444",
+    "lat": 24.26631,
+    "lng": 88.7948,
+    "trip": "TRP-261201-0179",
+    "trip_date": "2026-12-01",
+    "dsr": "জাহিদ হাসান",
+    "base_total": 4656,
+    "sr_total": 4656,
+    "oc": 0,
+    "delivered_total": 4656,
+    "paid": 4656,
+    "due": 0,
+    "damage": 0,
+    "notes": null,
+    "cancel_reason": null,
+    "status": "Delivered",
+    "status_key": "delivered",
+    "editable": false,
+    "is_ready_sale": false,
+    "trip_status": "settled",
+    "items": [
+     {
+      "product_id": 113,
+      "name": "হেয়ার কোড হেয়ার কালার",
+      "unit_type": "Box",
+      "qty_per_unit": 36,
+      "pcs": 36,
+      "qty": "1 Box 0 pcs",
+      "delivered_pcs": 36,
+      "base_rate_pc": 46,
+      "sr_rate_pc": 46,
+      "total": 1656,
+      "oc": 0,
+      "image": null,
+      "code": "হক",
+      "tint": "#fefce8"
+     },
+     {
+      "product_id": 112,
+      "name": "লিভন সিল্কি পোশন 50 মিলি",
+      "unit_type": "Box",
+      "qty_per_unit": 24,
+      "pcs": 12,
+      "qty": "0 Box 12 pcs",
+      "delivered_pcs": 12,
+      "base_rate_pc": 145,
+      "sr_rate_pc": 145,
+      "total": 1740,
+      "oc": 0,
+      "image": null,
+      "code": "লস",
+      "tint": "#eff6ff"
+     },
+     {
+      "product_id": 111,
+      "name": "প্যারাসুট নারকেল তেল 200 মিলি",
+      "unit_type": "Carton",
+      "qty_per_unit": 24,
+      "pcs": 12,
+      "qty": "0 Carton 12 pcs",
+      "delivered_pcs": 12,
+      "base_rate_pc": 105,
+      "sr_rate_pc": 105,
+      "total": 1260,
+      "oc": 0,
+      "image": null,
+      "code": "পন",
+      "tint": "#fff7ed"
+     }
+    ]
+   }
+  ],
+  "srs": [
+   {
+    "id": 34,
+    "name": "করিম উদ্দিন",
+    "company": "ACI Limited"
+   },
+   {
+    "id": 37,
+    "name": "জামাল হোসেন",
+    "company": "Bosundhara Oil"
+   },
+   {
+    "id": 39,
+    "name": "তানভীর আহমেদ",
+    "company": "Merico"
+   },
+   {
+    "id": 38,
+    "name": "নাঈম ইসলাম",
+    "company": "Transcom"
+   },
+   {
+    "id": 35,
+    "name": "রাশেদ মিয়া",
+    "company": "ACI Limited"
+   },
+   {
+    "id": 36,
+    "name": "সুমন হোসেন",
+    "company": "Pran"
+   }
+  ]
+ },
+ "GET /partner/products": {
+  "ok": true,
+  "products": [
+   {
+    "image": null,
+    "code": "৫ম",
+    "tint": "#fefce8",
+    "id": 161,
+    "company_id": 2,
+    "company": "Pran",
+    "category_id": 1,
+    "category": "drinks",
+    "name": "৫০০ মিলি সরিষার তেল",
+    "sku": null,
+    "unit_type": "Piece",
+    "qty_per_unit": 1,
+    "company_price_pc": 575,
+    "dealer_margin": 4.35,
+    "dealer_price_pc": 600,
+    "price_mode": "price",
+    "sell_price_unit": 600,
+    "company_price_unit": 575,
+    "dealer_price_unit": 600,
+    "stock_pcs": 7000,
+    "stock": "7000 Piece 0 pcs",
+    "reserved_pcs": 0,
+    "available_pcs": 7000,
+    "mrp": null,
+    "priced": true,
+    "has_lots": true,
+    "status": "Active",
+    "status_key": "active"
+   },
+   {
+    "image": null,
+    "code": "Aআ",
+    "tint": "#ecfeff",
+    "id": 93,
+    "company_id": 1,
+    "company": "ACI Limited",
+    "category_id": 23,
+    "category": "আটা ও লবণ",
+    "name": "ACI আটা 2 কেজি",
+    "sku": "CD-ACI-2",
+    "unit_type": "Bag",
+    "qty_per_unit": 10,
+    "company_price_pc": 118,
+    "dealer_margin": 5.08,
+    "dealer_price_pc": 124,
+    "price_mode": "margin",
+    "sell_price_unit": null,
+    "company_price_unit": 1180,
+    "dealer_price_unit": 1240,
+    "stock_pcs": 370,
+    "stock": "37 Bag 0 pcs",
+    "reserved_pcs": 0,
+    "available_pcs": 370,
+    "mrp": 130,
+    "priced": true,
+    "has_lots": true,
+    "status": "Inactive",
+    "status_key": "inactive"
+   },
+   {
+    "image": null,
+    "code": "Aএ",
+    "tint": "#eff6ff",
+    "id": 96,
+    "company_id": 1,
+    "company": "ACI Limited",
+    "category_id": 28,
+    "category": "টয়লেট্রিজ",
+    "name": "ACI এরোসল 475 মিলি",
+    "sku": "CD-ACI-5",
+    "unit_type": "Carton",
+    "qty_per_unit": 24,
+    "company_price_pc": 255,
+    "dealer_margin": 5.88,
+    "dealer_price_pc": 270,
+    "price_mode": "margin",
+    "sell_price_unit": null,
+    "company_price_unit": 6120,
+    "dealer_price_unit": 6480,
+    "stock_pcs": 316,
+    "stock": "13 Carton 4 pcs",
+    "reserved_pcs": 0,
+    "available_pcs": 316,
+    "mrp": 290,
+    "priced": true,
+    "has_lots": true,
+    "status": "Inactive",
+    "status_key": "inactive"
+   },
+   {
+    "image": null,
+    "code": "Aপ",
+    "tint": "#f5f3ff",
+    "id": 92,
+    "company_id": 1,
+    "company": "ACI Limited",
+    "category_id": 23,
+    "category": "আটা ও লবণ",
+    "name": "ACI পিওর লবণ 1 কেজি",
+    "sku": "CD-ACI-1",
+    "unit_type": "Bag",
+    "qty_per_unit": 25,
+    "company_price_pc": 38,
+    "dealer_margin": 7.89,
+    "dealer_price_pc": 41,
+    "price_mode": "margin",
+    "sell_price_unit": null,
+    "company_price_unit": 950,
+    "dealer_price_unit": 1025,
+    "stock_pcs": 232,
+    "stock": "9 Bag 7 pcs",
+    "reserved_pcs": 0,
+    "available_pcs": 232,
+    "mrp": 42,
+    "priced": true,
+    "has_lots": true,
+    "status": "Inactive",
+    "status_key": "inactive"
+   },
+   {
+    "image": null,
+    "code": "Aম",
+    "tint": "#ecfdf5",
+    "id": 94,
+    "company_id": 1,
+    "company": "ACI Limited",
+    "category_id": 24,
+    "category": "মসলা ও সস",
+    "name": "ACI মরিচ গুঁড়া 200 গ্রাম",
+    "sku": "CD-ACI-3",
+    "unit_type": "Carton",
+    "qty_per_unit": 40,
+    "company_price_pc": 72,
+    "dealer_margin": 8.33,
+    "dealer_price_pc": 78,
+    "price_mode": "margin",
+    "sell_price_unit": null,
+    "company_price_unit": 2880,
+    "dealer_price_unit": 3120,
+    "stock_pcs": 974,
+    "stock": "24 Carton 14 pcs",
+    "reserved_pcs": 0,
+    "available_pcs": 974,
+    "mrp": 85,
+    "priced": true,
+    "has_lots": true,
+    "status": "Inactive",
+    "status_key": "inactive"
+   },
+   {
+    "image": null,
+    "code": "Aহ",
+    "tint": "#fff7ed",
+    "id": 95,
+    "company_id": 1,
+    "company": "ACI Limited",
+    "category_id": 24,
+    "category": "মসলা ও সস",
+    "name": "ACI হলুদ গুঁড়া 200 গ্রাম",
+    "sku": "CD-ACI-4",
+    "unit_type": "Carton",
+    "qty_per_unit": 40,
+    "company_price_pc": 64,
+    "dealer_margin": 9.38,
+    "dealer_price_pc": 70,
+    "price_mode": "margin",
+    "sell_price_unit": null,
+    "company_price_unit": 2560,
+    "dealer_price_unit": 2800,
+    "stock_pcs": 238,
+    "stock": "5 Carton 38 pcs",
+    "reserved_pcs": 0,
+    "available_pcs": 238,
+    "mrp": 75,
+    "priced": true,
+    "has_lots": true,
+    "status": "Inactive",
+    "status_key": "inactive"
+   }
+  ],
+  "companies": [
+   {
+    "id": 1,
+    "name": "ACI Limited"
+   },
+   {
+    "id": 6,
+    "name": "Bosundhara Oil"
+   },
+   {
+    "id": 5,
+    "name": "Merico"
+   },
+   {
+    "id": 2,
+    "name": "Pran"
+   },
+   {
+    "id": 4,
+    "name": "Transcom"
+   }
+  ],
+  "categories": [
+   {
+    "id": 1,
+    "name": "drinks"
+   },
+   {
+    "id": 23,
+    "name": "আটা ও লবণ"
+   },
+   {
+    "id": 3,
+    "name": "আসদা"
+   },
+   {
+    "id": 28,
+    "name": "টয়লেট্রিজ"
+   },
+   {
+    "id": 26,
+    "name": "পানীয়"
+   },
+   {
+    "id": 25,
+    "name": "ভোজ্য তেল"
+   }
+  ],
+  "unit_types": [
+   "Carton",
+   "Case",
+   "Box",
+   "Pack",
+   "Dozen",
+   "Sack"
+  ]
+ },
+ "GET /partner/lots": {
+  "ok": true,
+  "lots": [
+   {
+    "id": 72,
+    "code": "LOT-261208-0072",
+    "company_id": 2,
+    "company": "Pran",
+    "date": "2026-12-08",
+    "notes": null,
+    "source": "company",
+    "challan_no": null,
+    "vehicle": null,
+    "received_by": null,
+    "challan_photo": null,
+    "created_at": "2026-12-08 11:43:09",
+    "short_pcs": 0,
+    "items_count": 1,
+    "total_pcs": 7000,
+    "total_value": 4025000,
+    "nearest_expiry": "2027-05-08",
+    "deletable": true,
+    "rows": [
+     {
+      "product": "৫০০ মিলি সরিষার তেল",
+      "product_id": 161,
+      "unit_type": "Piece",
+      "qty_per_unit": 1,
+      "invoice_pcs": 7000,
+      "batch_no": null,
+      "pcs": 7000,
+      "qty": "7000 Piece 0 pcs",
+      "remaining_pcs": 7000,
+      "company_price": 575,
+      "subtotal": 4025000,
+      "expire_date": "2027-05-08"
+     }
+    ]
+   },
+   {
+    "id": 65,
+    "code": "LOT-261202-0065",
+    "company_id": 2,
+    "company": "Pran",
+    "date": "2026-12-02",
+    "notes": "চালানের চেয়ে ১ কার্টন কম এসেছে",
+    "source": "company",
+    "challan_no": "CH-120240",
+    "vehicle": "ঢাকা মেট্রো ন-21-3310",
+    "received_by": "সাঈদ (গুদাম)",
+    "challan_photo": "/happybasic/uploads/challans/demo-cd-pran-1202.webp",
+    "created_at": "2026-12-02 15:26:31",
+    "short_pcs": 24,
+    "items_count": 5,
+    "total_pcs": 4764,
+    "total_value": 139620,
+    "nearest_expiry": "2027-08-13",
+    "deletable": true,
+    "rows": [
+     {
+      "product": "প্রাণ ম্যাংগো জুস 250 মিলি",
+      "product_id": 97,
+      "unit_type": "Carton",
+      "qty_per_unit": 24,
+      "invoice_pcs": 792,
+      "batch_no": null,
+      "pcs": 768,
+      "qty": "32 Carton 0 pcs",
+      "remaining_pcs": 768,
+      "company_price": 22,
+      "subtotal": 16896,
+      "expire_date": "2027-08-13"
+     },
+     {
+      "product": "প্রাণ লিচি ড্রিংক 250 মিলি",
+      "product_id": 98,
+      "unit_type": "Carton",
+      "qty_per_unit": 24,
+      "invoice_pcs": 864,
+      "batch_no": null,
+      "pcs": 864,
+      "qty": "36 Carton 0 pcs",
+      "remaining_pcs": 864,
+      "company_price": 22,
+      "subtotal": 19008,
+      "expire_date": "2027-09-10"
+     },
+     {
+      "product": "প্রাণ চানাচুর 150 গ্রাম",
+      "product_id": 99,
+      "unit_type": "Carton",
+      "qty_per_unit": 30,
+      "invoice_pcs": 900,
+      "batch_no": null,
+      "pcs": 900,
+      "qty": "30 Carton 0 pcs",
+      "remaining_pcs": 900,
+      "company_price": 25,
+      "subtotal": 22500,
+      "expire_date": "2027-11-26"
+     },
+     {
+      "product": "প্রাণ পটাটা চিপস 25 গ্রাম",
+      "product_id": 100,
+      "unit_type": "Box",
+      "qty_per_unit": 48,
+      "invoice_pcs": 1440,
+      "batch_no": null,
+      "pcs": 1440,
+      "qty": "30 Box 0 pcs",
+      "remaining_pcs": 1440,
+      "company_price": 8,
+      "subtotal": 11520,
+      "expire_date": "2027-08-14"
+     },
+     {
+      "product": "প্রাণ টমেটো সস 340 গ্রাম",
+      "product_id": 101,
+      "unit_type": "Carton",
+      "qty_per_unit": 24,
+      "invoice_pcs": 792,
+      "batch_no": null,
+      "pcs": 792,
+      "qty": "33 Carton 0 pcs",
+      "remaining_pcs": 792,
+      "company_price": 88,
+      "subtotal": 69696,
+      "expire_date": "2027-11-14"
+     }
+    ]
+   },
+   {
+    "id": 64,
+    "code": "LOT-261125-0064",
+    "company_id": 5,
+    "company": "Merico",
+    "date": "2026-11-25",
+    "notes": null,
+    "source": "company",
+    "challan_no": "CH-112599",
+    "vehicle": "চট্ট মেট্রো ট-11-2045",
+    "received_by": "সাঈদ (গুদাম)",
+    "challan_photo": "/happybasic/uploads/challans/demo-cd-marico-1125.webp",
+    "created_at": "2026-11-25 08:28:00",
+    "short_pcs": 0,
+    "items_count": 4,
+    "total_pcs": 6180,
+    "total_value": 444480,
+    "nearest_expiry": "2027-08-21",
+    "deletable": false,
+    "rows": [
+     {
+      "product": "প্যারাসুট নারকেল তেল 100 মিলি",
+      "product_id": 110,
+      "unit_type": "Carton",
+      "qty_per_unit": 48,
+      "invoice_pcs": 2400,
+      "batch_no": null,
+      "pcs": 2400,
+      "qty": "50 Carton 0 pcs",
+      "remaining_pcs": 2400,
+      "company_price": 52,
+      "subtotal": 124800,
+      "expire_date": "2027-09-08"
+     },
+     {
+      "product": "প্যারাসুট নারকেল তেল 200 মিলি",
+      "product_id": 111,
+      "unit_type": "Carton",
+      "qty_per_unit": 24,
+      "invoice_pcs": 1080,
+      "batch_no": null,
+      "pcs": 1080,
+      "qty": "45 Carton 0 pcs",
+      "remaining_pcs": 1080,
+      "company_price": 98,
+      "subtotal": 105840,
+      "expire_date": "2027-11-11"
+     },
+     {
+      "product": "লিভন সিল্কি পোশন 50 মিলি",
+      "product_id": 112,
+      "unit_type": "Box",
+      "qty_per_unit": 24,
+      "invoice_pcs": 1080,
+      "batch_no": null,
+      "pcs": 1080,
+      "qty": "45 Box 0 pcs",
+      "remaining_pcs": 1000,
+      "company_price": 135,
+      "subtotal": 145800,
+      "expire_date": "2027-09-09"
+     },
+     {
+      "product": "হেয়ার কোড হেয়ার কালার",
+      "product_id": 113,
+      "unit_type": "Box",
+      "qty_per_unit": 36,
+      "invoice_pcs": 1620,
+      "batch_no": null,
+      "pcs": 1620,
+      "qty": "45 Box 0 pcs",
+      "remaining_pcs": 1620,
+      "company_price": 42,
+      "subtotal": 68040,
+      "expire_date": "2027-08-21"
+     }
+    ]
+   },
+   {
+    "id": 63,
+    "code": "LOT-261125-0063",
+    "company_id": 4,
+    "company": "Transcom",
+    "date": "2026-11-25",
+    "notes": null,
+    "source": "company",
+    "challan_no": "CH-112570",
+    "vehicle": "ঢাকা মেট্রো ন-21-3310",
+    "received_by": "সাঈদ (গুদাম)",
+    "challan_photo": "/happybasic/uploads/challans/demo-cd-trans-1125.webp",
+    "created_at": "2026-11-25 08:51:00",
+    "short_pcs": 0,
+    "items_count": 4,
+    "total_pcs": 4752,
+    "total_value": 110640,
+    "nearest_expiry": "2027-08-30",
+    "deletable": false,
+    "rows": [
+     {
+      "product": "পেপসি 250 মিলি ক্যান",
+      "product_id": 106,
+      "unit_type": "Carton",
+      "qty_per_unit": 24,
+      "invoice_pcs": 1248,
+      "batch_no": null,
+      "pcs": 1248,
+      "qty": "52 Carton 0 pcs",
+      "remaining_pcs": 1204,
+      "company_price": 30,
+      "subtotal": 37440,
+      "expire_date": "2027-08-30"
+     },
+     {
+      "product": "সেভেন আপ 500 মিলি",
+      "product_id": 107,
+      "unit_type": "Carton",
+      "qty_per_unit": 24,
+      "invoice_pcs": 1080,
+      "batch_no": null,
+      "pcs": 1080,
+      "qty": "45 Carton 0 pcs",
+      "remaining_pcs": 1080,
+      "company_price": 32,
+      "subtotal": 34560,
+      "expire_date": "2027-09-13"
+     },
+     {
+      "product": "মাউন্টেন ডিউ 250 মিলি",
+      "product_id": 108,
+      "unit_type": "Carton",
+      "qty_per_unit": 24,
+      "invoice_pcs": 1176,
+      "batch_no": null,
+      "pcs": 1176,
+      "qty": "49 Carton 0 pcs",
+      "remaining_pcs": 1176,
+      "company_price": 18,
+      "subtotal": 21168,
+      "expire_date": "2027-11-03"
+     },
+     {
+      "product": "অ্যাকুয়াফিনা পানি 500 মিলি",
+      "product_id": 109,
+      "unit_type": "Carton",
+      "qty_per_unit": 24,
+      "invoice_pcs": 1248,
+      "batch_no": null,
+      "pcs": 1248,
+      "qty": "52 Carton 0 pcs",
+      "remaining_pcs": 1248,
+      "company_price": 14,
+      "subtotal": 17472,
+      "expire_date": "2027-10-15"
+     }
+    ]
+   },
+   {
+    "id": 62,
+    "code": "LOT-261125-0062",
+    "company_id": 6,
+    "company": "Bosundhara Oil",
+    "date": "2026-11-25",
+    "notes": null,
+    "source": "dealer",
+    "challan_no": "CH-112520",
+    "vehicle": "চট্ট মেট্রো ট-11-2045",
+    "received_by": "সাঈদ (গুদাম)",
+    "challan_photo": "/happybasic/uploads/challans/demo-cd-bos-1125.webp",
+    "created_at": "2026-11-25 08:14:00",
+    "short_pcs": 0,
+    "items_count": 4,
+    "total_pcs": 1612,
+    "total_value": 447696,
+    "nearest_expiry": "2027-08-19",
+    "deletable": false,
+    "rows": [
+     {
+      "product": "বসুন্ধরা সয়াবিন তেল 1 লি.",
+      "product_id": 102,
+      "unit_type": "Carton",
+      "qty_per_unit": 12,
+      "invoice_pcs": 576,
+      "batch_no": null,
+      "pcs": 576,
+      "qty": "48 Carton 0 pcs",
+      "remaining_pcs": 554,
+      "company_price": 178,
+      "subtotal": 102528,
+      "expire_date": "2027-09-19"
+     },
+     {
+      "product": "বসুন্ধরা সয়াবিন তেল 2 লি.",
+      "product_id": 103,
+      "unit_type": "Carton",
+      "qty_per_unit": 6,
+      "invoice_pcs": 294,
+      "batch_no": null,
+      "pcs": 294,
+      "qty": "49 Carton 0 pcs",
+      "remaining_pcs": 200,
+      "company_price": 352,
+      "subtotal": 103488,
+      "expire_date": "2027-08-19"
+     },
+     {
+      "product": "বসুন্ধরা সয়াবিন তেল 5 লি.",
+      "product_id": 104,
+      "unit_type": "Carton",
+      "qty_per_unit": 4,
+      "invoice_pcs": 212,
+      "batch_no": null,
+      "pcs": 212,
+      "qty": "53 Carton 0 pcs",
+      "remaining_pcs": 195,
+      "company_price": 860,
+      "subtotal": 182320,
+      "expire_date": "2027-09-04"
+     },
+     {
+      "product": "বসুন্ধরা আটা 2 কেজি",
+      "product_id": 105,
+      "unit_type": "Bag",
+      "qty_per_unit": 10,
+      "invoice_pcs": 530,
+      "batch_no": null,
+      "pcs": 530,
+      "qty": "53 Bag 0 pcs",
+      "remaining_pcs": 530,
+      "company_price": 112,
+      "subtotal": 59360,
+      "expire_date": "2027-10-09"
+     }
+    ]
+   },
+   {
+    "id": 61,
+    "code": "LOT-261125-0061",
+    "company_id": 2,
+    "company": "Pran",
+    "date": "2026-11-25",
+    "notes": null,
+    "source": "company",
+    "challan_no": "CH-112579",
+    "vehicle": "চট্ট মেট্রো ট-11-2045",
+    "received_by": "সাঈদ (গুদাম)",
+    "challan_photo": "/happybasic/uploads/challans/demo-cd-pran-1125.webp",
+    "created_at": "2026-11-25 08:37:00",
+    "short_pcs": 0,
+    "items_count": 5,
+    "total_pcs": 7290,
+    "total_value": 207594,
+    "nearest_expiry": "2027-07-29",
+    "deletable": true,
+    "rows": [
+     {
+      "product": "প্রাণ ম্যাংগো জুস 250 মিলি",
+      "product_id": 97,
+      "unit_type": "Carton",
+      "qty_per_unit": 24,
+      "invoice_pcs": 1248,
+      "batch_no": null,
+      "pcs": 1248,
+      "qty": "52 Carton 0 pcs",
+      "remaining_pcs": 1248,
+      "company_price": 22,
+      "subtotal": 27456,
+      "expire_date": "2027-08-10"
+     },
+     {
+      "product": "প্রাণ লিচি ড্রিংক 250 মিলি",
+      "product_id": 98,
+      "unit_type": "Carton",
+      "qty_per_unit": 24,
+      "invoice_pcs": 1248,
+      "batch_no": null,
+      "pcs": 1248,
+      "qty": "52 Carton 0 pcs",
+      "remaining_pcs": 1248,
+      "company_price": 22,
+      "subtotal": 27456,
+      "expire_date": "2027-08-16"
+     },
+     {
+      "product": "প্রাণ চানাচুর 150 গ্রাম",
+      "product_id": 99,
+      "unit_type": "Carton",
+      "qty_per_unit": 30,
+      "invoice_pcs": 1530,
+      "batch_no": null,
+      "pcs": 1530,
+      "qty": "51 Carton 0 pcs",
+      "remaining_pcs": 1530,
+      "company_price": 25,
+      "subtotal": 38250,
+      "expire_date": "2027-10-22"
+     },
+     {
+      "product": "প্রাণ পটাটা চিপস 25 গ্রাম",
+      "product_id": 100,
+      "unit_type": "Box",
+      "qty_per_unit": 48,
+      "invoice_pcs": 2160,
+      "batch_no": null,
+      "pcs": 2160,
+      "qty": "45 Box 0 pcs",
+      "remaining_pcs": 2160,
+      "company_price": 8,
+      "subtotal": 17280,
+      "expire_date": "2027-08-20"
+     },
+     {
+      "product": "প্রাণ টমেটো সস 340 গ্রাম",
+      "product_id": 101,
+      "unit_type": "Carton",
+      "qty_per_unit": 24,
+      "invoice_pcs": 1104,
+      "batch_no": null,
+      "pcs": 1104,
+      "qty": "46 Carton 0 pcs",
+      "remaining_pcs": 1104,
+      "company_price": 88,
+      "subtotal": 97152,
+      "expire_date": "2027-07-29"
+     }
+    ]
+   }
+  ],
+  "companies": [
+   {
+    "id": 1,
+    "name": "ACI Limited"
+   },
+   {
+    "id": 6,
+    "name": "Bosundhara Oil"
+   },
+   {
+    "id": 5,
+    "name": "Merico"
+   },
+   {
+    "id": 2,
+    "name": "Pran"
+   },
+   {
+    "id": 4,
+    "name": "Transcom"
+   }
+  ]
+ },
+ "GET /partner/damage": {
+  "ok": true,
+  "date": "2026-12-01",
+  "rows": [
+   {
+    "image": null,
+    "code": "মড",
+    "tint": "#f5f3ff",
+    "id": 116,
+    "name": "মাউন্টেন ডিউ 250 মিলি",
+    "company_id": 4,
+    "company": "Transcom",
+    "retailer_id": 3086,
+    "shop": "বাবুল স্টোর",
+    "dsr": "????? ????",
+    "pcs": 3,
+    "note": null,
+    "amount": 60,
+    "claim": 54,
+    "settled": true
+   },
+   {
+    "image": null,
+    "code": "পম",
+    "tint": "#fefce8",
+    "id": 117,
+    "name": "প্রাণ ম্যাংগো জুস 250 মিলি",
+    "company_id": 2,
+    "company": "Pran",
+    "retailer_id": 3089,
+    "shop": "ফাতেমা স্টোর",
+    "dsr": "????? ????",
+    "pcs": 1,
+    "note": null,
+    "amount": 24,
+    "claim": 22,
+    "settled": true
+   },
+   {
+    "image": null,
+    "code": "প2",
+    "tint": "#f0fdf4",
+    "id": 118,
+    "name": "পেপসি 250 মিলি ক্যান",
+    "company_id": 4,
+    "company": "Transcom",
+    "retailer_id": 3096,
+    "shop": "রহিম স্টোর",
+    "dsr": "????? ????",
+    "pcs": 3,
+    "note": null,
+    "amount": 99,
+    "claim": 90,
+    "settled": true
+   }
+  ]
+ },
+ "GET /partner/expenses": {
+  "ok": true,
+  "date": "2026-12-01",
+  "expenses": [
+   {
+    "id": 454,
+    "title": "লেবার",
+    "category": "Helper",
+    "amount": "100.00",
+    "note": "মাল তোলা লেবার",
+    "trip": "TRP-261201-0178",
+    "dsr": "????? ????"
+   },
+   {
+    "id": 457,
+    "title": "টোল",
+    "category": "Toll & Parking",
+    "amount": "50.00",
+    "note": "ব্রিজ টোল",
+    "trip": "TRP-261201-0179",
+    "dsr": "জাহিদ হাসান"
+   },
+   {
+    "id": 450,
+    "title": "খাবার",
+    "category": "Food",
+    "amount": "160.00",
+    "note": "চায়ের দোকান",
+    "trip": "TRP-261201-0177",
+    "dsr": "সোহেল রানা"
+   },
+   {
+    "id": 453,
+    "title": "খাবার",
+    "category": "Food",
+    "amount": "140.00",
+    "note": "বাজারের হোটেল",
+    "trip": "TRP-261201-0178",
+    "dsr": "????? ????"
+   },
+   {
+    "id": 456,
+    "title": "খাবার",
+    "category": "Food",
+    "amount": "150.00",
+    "note": "বাজারের হোটেল",
+    "trip": "TRP-261201-0179",
+    "dsr": "জাহিদ হাসান"
+   },
+   {
+    "id": 449,
+    "title": "তেল",
+    "category": "Fuel",
+    "amount": "200.00",
+    "note": "বাঘা পাম্প",
+    "trip": "TRP-261201-0177",
+    "dsr": "সোহেল রানা"
+   }
+  ],
+  "open_trips": [
+   {
+    "id": 181,
+    "code": "TRP-261202-0181",
+    "date": "2026-12-02",
+    "dsr": "????? ????"
+   }
+  ],
+  "types": [
+   {
+    "key": "oil",
+    "label": "তেল"
+   },
+   {
+    "key": "food",
+    "label": "খাবার"
+   },
+   {
+    "key": "toll",
+    "label": "টোল"
+   },
+   {
+    "key": "chada",
+    "label": "রাস্তার চাঁদা"
+   },
+   {
+    "key": "fix",
+    "label": "মেরামত"
+   },
+   {
+    "key": "load",
+    "label": "লেবার"
+   }
+  ]
+ },
+ "GET /partner/bank": {
+  "ok": true,
+  "companies": [
+   {
+    "id": 1,
+    "name": "ACI Limited",
+    "purchases": 1570370,
+    "payments": 470000,
+    "balance": 1099210,
+    "last_entry": "2026-12-02",
+    "book": {
+     "taken": 1570370,
+     "paid": 471160,
+     "net": -1099210,
+     "lots": [
+      {
+       "id": 55,
+       "code": "LOT-261119-0055",
+       "date": "2026-11-19",
+       "price": 893000,
+       "paid": 171160,
+       "net": -721840
+      },
+      {
+       "id": 60,
+       "code": "LOT-261125-0060",
+       "date": "2026-11-25",
+       "price": 677370,
+       "paid": 300000,
+       "net": -377370
+      }
+     ],
+     "entries": [
+      {
+       "id": 211,
+       "date": "2026-11-19",
+       "kind": "lot",
+       "type_key": "lot_purchase",
+       "lot": "LOT-261119-0055",
+       "note": "Lot purchase",
+       "method": null,
+       "debit": 893000,
+       "credit": 0,
+       "net": -893000,
+       "manual": false
+      },
+      {
+       "id": 218,
+       "date": "2026-11-19",
+       "kind": "dep",
+       "type_key": "payment",
+       "lot": "LOT-261119-0055",
+       "note": "নগদ · CASH-1911",
+       "method": "cash",
+       "debit": 0,
+       "credit": 120000,
+       "net": -773000,
+       "manual": true
+      },
+      {
+       "id": 223,
+       "date": "2026-11-22",
+       "kind": "dep",
+       "type_key": "payment",
+       "lot": "LOT-261119-0055",
+       "note": "নগদ · CASH-2211",
+       "method": "cash",
+       "debit": 0,
+       "credit": 50000,
+       "net": -723000,
+       "manual": true
+      },
+      {
+       "id": 230,
+       "date": "2026-11-25",
+       "kind": "lot",
+       "type_key": "lot_purchase",
+       "lot": "LOT-261125-0060",
+       "note": "Lot purchase",
+       "method": null,
+       "debit": 677370,
+       "credit": 0,
+       "net": -1400370,
+       "manual": false
+      },
+      {
+       "id": 236,
+       "date": "2026-11-25",
+       "kind": "dep",
+       "type_key": "payment",
+       "lot": "LOT-261125-0060",
+       "note": "ব্যাংক · DBBL TRX 98797",
+       "method": "bank",
+       "debit": 0,
+       "credit": 100000,
+       "net": -1300370,
+       "manual": true
+      },
+      {
+       "id": 246,
+       "date": "2026-11-28",
+       "kind": "dep",
+       "type_key": "payment",
+       "lot": "LOT-261125-0060",
+       "note": "ব্যাংক · DBBL TRX 93184",
+       "method": "bank",
+       "debit": 0,
+       "credit": 110000,
+       "net": -1190370,
+       "manual": true
+      }
+     ]
+    }
+   },
+   {
+    "id": 6,
+    "name": "Bosundhara Oil",
+    "purchases": 1006640,
+    "payments": 460000,
+    "balance": 544120,
+    "last_entry": "2026-12-02",
+    "book": {
+     "taken": 1006640,
+     "paid": 462520,
+     "net": -544120,
+     "lots": [
+      {
+       "id": 57,
+       "code": "LOT-261119-0057",
+       "date": "2026-11-19",
+       "price": 558944,
+       "paid": 162520,
+       "net": -396424
+      },
+      {
+       "id": 62,
+       "code": "LOT-261125-0062",
+       "date": "2026-11-25",
+       "price": 447696,
+       "paid": 300000,
+       "net": -147696
+      }
+     ],
+     "entries": [
+      {
+       "id": 213,
+       "date": "2026-11-19",
+       "kind": "lot",
+       "type_key": "lot_purchase",
+       "lot": "LOT-261119-0057",
+       "note": "Lot purchase",
+       "method": null,
+       "debit": 558944,
+       "credit": 0,
+       "net": -558944,
+       "manual": false
+      },
+      {
+       "id": 219,
+       "date": "2026-11-19",
+       "kind": "dep",
+       "type_key": "payment",
+       "lot": "LOT-261119-0057",
+       "note": "ব্যাংক · DBBL TRX 93970",
+       "method": "bank",
+       "debit": 0,
+       "credit": 90000,
+       "net": -468944,
+       "manual": true
+      },
+      {
+       "id": 224,
+       "date": "2026-11-22",
+       "kind": "dep",
+       "type_key": "payment",
+       "lot": "LOT-261119-0057",
+       "note": "ব্যাংক · DBBL TRX 89186",
+       "method": "bank",
+       "debit": 0,
+       "credit": 70000,
+       "net": -398944,
+       "manual": true
+      },
+      {
+       "id": 232,
+       "date": "2026-11-25",
+       "kind": "lot",
+       "type_key": "lot_purchase",
+       "lot": "LOT-261125-0062",
+       "note": "Lot purchase",
+       "method": null,
+       "debit": 447696,
+       "credit": 0,
+       "net": -846640,
+       "manual": false
+      },
+      {
+       "id": 237,
+       "date": "2026-11-25",
+       "kind": "dep",
+       "type_key": "payment",
+       "lot": "LOT-261125-0062",
+       "note": "বিকাশ · TRX 5AC640E4",
+       "method": "bkash",
+       "debit": 0,
+       "credit": 100000,
+       "net": -746640,
+       "manual": true
+      },
+      {
+       "id": 247,
+       "date": "2026-11-28",
+       "kind": "dep",
+       "type_key": "payment",
+       "lot": "LOT-261125-0062",
+       "note": "নগদ · CASH-2811",
+       "method": "cash",
+       "debit": 0,
+       "credit": 120000,
+       "net": -626640,
+       "manual": true
+      }
+     ]
+    }
+   },
+   {
+    "id": 5,
+    "name": "Merico",
+    "purchases": 1058712,
+    "payments": 290000,
+    "balance": 768148,
+    "last_entry": "2026-12-02",
+    "book": {
+     "taken": 1058712,
+     "paid": 290564,
+     "net": -768148,
+     "lots": [
+      {
+       "id": 59,
+       "code": "LOT-261119-0059",
+       "date": "2026-11-19",
+       "price": 614232,
+       "paid": 150564,
+       "net": -463668
+      },
+      {
+       "id": 64,
+       "code": "LOT-261125-0064",
+       "date": "2026-11-25",
+       "price": 444480,
+       "paid": 140000,
+       "net": -304480
+      }
+     ],
+     "entries": [
+      {
+       "id": 215,
+       "date": "2026-11-19",
+       "kind": "lot",
+       "type_key": "lot_purchase",
+       "lot": "LOT-261119-0059",
+       "note": "Lot purchase",
+       "method": null,
+       "debit": 614232,
+       "credit": 0,
+       "net": -614232,
+       "manual": false
+      },
+      {
+       "id": 220,
+       "date": "2026-11-19",
+       "kind": "dep",
+       "type_key": "payment",
+       "lot": "LOT-261119-0059",
+       "note": "বিকাশ · TRX B4CF1CCC",
+       "method": "bkash",
+       "debit": 0,
+       "credit": 70000,
+       "net": -544232,
+       "manual": true
+      },
+      {
+       "id": 225,
+       "date": "2026-11-22",
+       "kind": "dep",
+       "type_key": "payment",
+       "lot": "LOT-261119-0059",
+       "note": "ব্যাংক · DBBL TRX 94513",
+       "method": "bank",
+       "debit": 0,
+       "credit": 80000,
+       "net": -464232,
+       "manual": true
+      },
+      {
+       "id": 234,
+       "date": "2026-11-25",
+       "kind": "lot",
+       "type_key": "lot_purchase",
+       "lot": "LOT-261125-0064",
+       "note": "Lot purchase",
+       "method": null,
+       "debit": 444480,
+       "credit": 0,
+       "net": -908712,
+       "manual": false
+      },
+      {
+       "id": 238,
+       "date": "2026-11-25",
+       "kind": "dep",
+       "type_key": "payment",
+       "lot": "LOT-261125-0064",
+       "note": "বিকাশ · TRX 784633D7",
+       "method": "bkash",
+       "debit": 0,
+       "credit": 60000,
+       "net": -848712,
+       "manual": true
+      },
+      {
+       "id": 248,
+       "date": "2026-11-28",
+       "kind": "dep",
+       "type_key": "payment",
+       "lot": "LOT-261125-0064",
+       "note": "বিকাশ · TRX 5F9FEB28",
+       "method": "bkash",
+       "debit": 0,
+       "credit": 40000,
+       "net": -808712,
+       "manual": true
+      }
+     ]
+    }
+   },
+   {
+    "id": 2,
+    "name": "Pran",
+    "purchases": 4649408,
+    "payments": 310000,
+    "balance": 4339311,
+    "last_entry": "2026-12-08",
+    "book": {
+     "taken": 4649408,
+     "paid": 310097,
+     "net": -4339311,
+     "lots": [
+      {
+       "id": 56,
+       "code": "LOT-261119-0056",
+       "date": "2026-11-19",
+       "price": 277194,
+       "paid": 220097,
+       "net": -57097
+      },
+      {
+       "id": 61,
+       "code": "LOT-261125-0061",
+       "date": "2026-11-25",
+       "price": 207594,
+       "paid": 90000,
+       "net": -117594
+      },
+      {
+       "id": 65,
+       "code": "LOT-261202-0065",
+       "date": "2026-12-02",
+       "price": 139620,
+       "paid": 0,
+       "net": -139620
+      },
+      {
+       "id": 72,
+       "code": "LOT-261208-0072",
+       "date": "2026-12-08",
+       "price": 4025000,
+       "paid": 0,
+       "net": -4025000
+      }
+     ],
+     "entries": [
+      {
+       "id": 212,
+       "date": "2026-11-19",
+       "kind": "lot",
+       "type_key": "lot_purchase",
+       "lot": "LOT-261119-0056",
+       "note": "Lot purchase",
+       "method": null,
+       "debit": 277194,
+       "credit": 0,
+       "net": -277194,
+       "manual": false
+      },
+      {
+       "id": 221,
+       "date": "2026-11-21",
+       "kind": "dep",
+       "type_key": "payment",
+       "lot": "LOT-261119-0056",
+       "note": "ব্যাংক · DBBL TRX 90301",
+       "method": "bank",
+       "debit": 0,
+       "credit": 120000,
+       "net": -157194,
+       "manual": true
+      },
+      {
+       "id": 229,
+       "date": "2026-11-24",
+       "kind": "dep",
+       "type_key": "payment",
+       "lot": "LOT-261119-0056",
+       "note": "ব্যাংক · DBBL TRX 89244",
+       "method": "bank",
+       "debit": 0,
+       "credit": 100000,
+       "net": -57194,
+       "manual": true
+      },
+      {
+       "id": 231,
+       "date": "2026-11-25",
+       "kind": "lot",
+       "type_key": "lot_purchase",
+       "lot": "LOT-261125-0061",
+       "note": "Lot purchase",
+       "method": null,
+       "debit": 207594,
+       "credit": 0,
+       "net": -264788,
+       "manual": false
+      },
+      {
+       "id": 253,
+       "date": "2026-11-30",
+       "kind": "dep",
+       "type_key": "payment",
+       "lot": "LOT-261125-0061",
+       "note": "ব্যাংক · DBBL TRX 83691",
+       "method": "bank",
+       "debit": 0,
+       "credit": 90000,
+       "net": -174788,
+       "manual": true
+      },
+      {
+       "id": 240,
+       "date": "2026-12-02",
+       "kind": "dep",
+       "type_key": "damage_claim",
+       "lot": null,
+       "note": "Damage returns TRP-261126-0166",
+       "method": null,
+       "debit": 0,
+       "credit": 75,
+       "net": -174713,
+       "manual": false
+      }
+     ]
+    }
+   },
+   {
+    "id": 4,
+    "name": "Transcom",
+    "purchases": 256224,
+    "payments": 156000,
+    "balance": 99830,
+    "last_entry": "2026-12-02",
+    "book": {
+     "taken": 256224,
+     "paid": 156394,
+     "net": -99830,
+     "lots": [
+      {
+       "id": 58,
+       "code": "LOT-261119-0058",
+       "date": "2026-11-19",
+       "price": 145584,
+       "paid": 66394,
+       "net": -79190
+      },
+      {
+       "id": 63,
+       "code": "LOT-261125-0063",
+       "date": "2026-11-25",
+       "price": 110640,
+       "paid": 90000,
+       "net": -20640
+      }
+     ],
+     "entries": [
+      {
+       "id": 214,
+       "date": "2026-11-19",
+       "kind": "lot",
+       "type_key": "lot_purchase",
+       "lot": "LOT-261119-0058",
+       "note": "Lot purchase",
+       "method": null,
+       "debit": 145584,
+       "credit": 0,
+       "net": -145584,
+       "manual": false
+      },
+      {
+       "id": 228,
+       "date": "2026-11-23",
+       "kind": "dep",
+       "type_key": "payment",
+       "lot": "LOT-261119-0058",
+       "note": "বিকাশ · TRX 90314ABE",
+       "method": "bkash",
+       "debit": 0,
+       "credit": 66000,
+       "net": -79584,
+       "manual": true
+      },
+      {
+       "id": 233,
+       "date": "2026-11-25",
+       "kind": "lot",
+       "type_key": "lot_purchase",
+       "lot": "LOT-261125-0063",
+       "note": "Lot purchase",
+       "method": null,
+       "debit": 110640,
+       "credit": 0,
+       "net": -190224,
+       "manual": false
+      },
+      {
+       "id": 241,
+       "date": "2026-11-26",
+       "kind": "dep",
+       "type_key": "payment",
+       "lot": "LOT-261125-0063",
+       "note": "নগদ · CASH-2611",
+       "method": "cash",
+       "debit": 0,
+       "credit": 40000,
+       "net": -150224,
+       "manual": true
+      },
+      {
+       "id": 251,
+       "date": "2026-11-29",
+       "kind": "dep",
+       "type_key": "payment",
+       "lot": "LOT-261125-0063",
+       "note": "বিকাশ · TRX 4870439C",
+       "method": "bkash",
+       "debit": 0,
+       "credit": 50000,
+       "net": -100224,
+       "manual": true
+      },
+      {
+       "id": 217,
+       "date": "2026-12-02",
+       "kind": "dep",
+       "type_key": "damage_claim",
+       "lot": null,
+       "note": "Damage returns TRP-261119-0148",
+       "method": null,
+       "debit": 0,
+       "credit": 28,
+       "net": -100196,
+       "manual": false
+      }
+     ]
+    }
+   }
+  ]
+ },
+ "GET /partner/ready-sell": {
+  "ok": true,
+  "products": [
+   {
+    "id": 161,
+    "name": "৫০০ মিলি সরিষার তেল",
+    "company_id": 2,
+    "company": "Pran",
+    "unit_type": "Piece",
+    "qty_per_unit": 1,
+    "rate": 600,
+    "available": 7000,
+    "image": null,
+    "code": "৫ম",
+    "tint": "#fefce8"
+   }
+  ],
+  "shops": [
+   {
+    "id": 3102,
+    "name": "শাপলা স্টোর",
+    "owner": "আজিজুল হক",
+    "phone": "01861001814",
+    "address": "ইউসুফপুর",
+    "due": 1470
+   },
+   {
+    "id": 3098,
+    "name": "আরাফাত স্টোর",
+    "owner": "শাহীন আলম",
+    "phone": "01861001666",
+    "address": "মীরগঞ্জ",
+    "due": 717
+   },
+   {
+    "id": 3083,
+    "name": "ঢাকা স্টোর",
+    "owner": "মো. সালাম",
+    "phone": "01861001111",
+    "address": "মীরগঞ্জ",
+    "due": 0
+   },
+   {
+    "id": 3088,
+    "name": "জীবন স্টোর",
+    "owner": "শফিকুল আলম",
+    "phone": "01861001296",
+    "address": "মীরগঞ্জ",
+    "due": 3
+   },
+   {
+    "id": 3103,
+    "name": "বিক্রমপুর স্টোর",
+    "owner": "দেলোয়ার হোসেন",
+    "phone": "01861001851",
+    "address": "মীরগঞ্জ",
+    "due": 4495
+   },
+   {
+    "id": 3082,
+    "name": "নিউ মডার্ন স্টোর",
+    "owner": "জসিম উদ্দিন",
+    "phone": "01861001074",
+    "address": "ইউসুফপুর",
+    "due": 1
+   }
+  ],
+  "markets": [
+   "ইউসুফপুর",
+   "চারঘাট বাজার",
+   "নন্দনগাছী",
+   "মীরগঞ্জ",
+   "সরদহ"
+  ]
+ },
+ "GET /partner/dues": {
+  "ok": true,
+  "shops": [
+   {
+    "id": 3084,
+    "name": "মায়ের দোয়া স্টোর",
+    "phone": "01861001148",
+    "limit": 5000,
+    "due": 4230,
+    "payable": 4230,
+    "age": 26,
+    "open": [
+     {
+      "code": "ORD-261119-01429",
+      "age": 26,
+      "remaining": 1150
+     },
+     {
+      "code": "ORD-261122-01474",
+      "age": 23,
+      "remaining": 310
+     },
+     {
+      "code": "ORD-261128-01650",
+      "age": 17,
+      "remaining": 1150
+     },
+     {
+      "code": "ORD-261130-01706",
+      "age": 15,
+      "remaining": 1620
+     }
+    ],
+    "waiting": [],
+    "book": [
+     {
+      "date": "2026-11-30",
+      "text": "মেমো ORD-261130-01706",
+      "bill": 8990,
+      "pay": 7370,
+      "bal": 4230
+     },
+     {
+      "date": "2026-11-28",
+      "text": "আগের বাকি থেকে জমা · DM সোহেল রানা",
+      "bill": 0,
+      "pay": 440,
+      "bal": 2610
+     },
+     {
+      "date": "2026-11-28",
+      "text": "মেমো ORD-261128-01650",
+      "bill": 7740,
+      "pay": 6590,
+      "bal": 3050
+     },
+     {
+      "date": "2026-11-23",
+      "text": "আগের বাকি থেকে জমা · DM সোহেল রানা",
+      "bill": 0,
+      "pay": 750,
+      "bal": 1900
+     },
+     {
+      "date": "2026-11-22",
+      "text": "মেমো ORD-261122-01474",
+      "bill": 14480,
+      "pay": 14170,
+      "bal": 2650
+     },
+     {
+      "date": "2026-11-19",
+      "text": "মেমো ORD-261119-01429",
+      "bill": 4680,
+      "pay": 2340,
+      "bal": 2340
+     }
+    ]
+   },
+   {
+    "id": 3097,
+    "name": "মিতালী স্টোর",
+    "phone": "01861001629",
+    "limit": 5000,
+    "due": 4711,
+    "payable": 4191,
+    "age": 24,
+    "open": [
+     {
+      "code": "ORD-261121-01465",
+      "age": 24,
+      "remaining": 1
+     },
+     {
+      "code": "ORD-261130-01695",
+      "age": 15,
+      "remaining": 2470
+     },
+     {
+      "code": "ORD-261201-01720",
+      "age": 14,
+      "remaining": 1720
+     }
+    ],
+    "waiting": [],
+    "book": [
+     {
+      "date": "2026-12-02",
+      "text": "মেমো ORD-261202-01776",
+      "bill": 3072,
+      "pay": 2552,
+      "bal": 4711
+     },
+     {
+      "date": "2026-12-01",
+      "text": "মেমো ORD-261201-01720",
+      "bill": 9030,
+      "pay": 7310,
+      "bal": 4191
+     },
+     {
+      "date": "2026-11-30",
+      "text": "মেমো ORD-261130-01695",
+      "bill": 25040,
+      "pay": 22570,
+      "bal": 2471
+     },
+     {
+      "date": "2026-11-29",
+      "text": "আগের বাকি থেকে জমা · DM ????? ????",
+      "bill": 0,
+      "pay": 2,
+      "bal": 1
+     },
+     {
+      "date": "2026-11-26",
+      "text": "আগের বাকি থেকে জমা · DM সোহেল রানা",
+      "bill": 0,
+      "pay": 20,
+      "bal": 3
+     },
+     {
+      "date": "2026-11-24",
+      "text": "আগের বাকি থেকে জমা · DM ????? ????",
+      "bill": 0,
+      "pay": 207,
+      "bal": 23
+     }
+    ]
+   },
+   {
+    "id": 3100,
+    "name": "আল মদিনা ট্রেডার্স",
+    "phone": "01861001740",
+    "limit": 5000,
+    "due": 4396,
+    "payable": 4396,
+    "age": 24,
+    "open": [
+     {
+      "code": "ORD-261121-01457",
+      "age": 24,
+      "remaining": 334
+     },
+     {
+      "code": "ORD-261124-01557",
+      "age": 21,
+      "remaining": 1420
+     },
+     {
+      "code": "ORD-261129-01679",
+      "age": 16,
+      "remaining": 890
+     },
+     {
+      "code": "ORD-261130-01708",
+      "age": 15,
+      "remaining": 1752
+     }
+    ],
+    "waiting": [],
+    "book": [
+     {
+      "date": "2026-11-30",
+      "text": "মেমো ORD-261130-01708",
+      "bill": 1752,
+      "pay": 0,
+      "bal": 4711
+     },
+     {
+      "date": "2026-11-29",
+      "text": "মেমো ORD-261129-01679",
+      "bill": 11700,
+      "pay": 10495,
+      "bal": 2959
+     },
+     {
+      "date": "2026-11-24",
+      "text": "আগের বাকি থেকে জমা · DM সোহেল রানা",
+      "bill": 0,
+      "pay": 6,
+      "bal": 1754
+     },
+     {
+      "date": "2026-11-24",
+      "text": "মেমো ORD-261124-01557",
+      "bill": 18792,
+      "pay": 17372,
+      "bal": 1760
+     },
+     {
+      "date": "2026-11-23",
+      "text": "আগের বাকি থেকে জমা · DM সোহেল রানা",
+      "bill": 0,
+      "pay": 340,
+      "bal": 340
+     },
+     {
+      "date": "2026-11-21",
+      "text": "মেমো ORD-261121-01457",
+      "bill": 8220,
+      "pay": 7540,
+      "bal": 680
+     }
+    ]
+   },
+   {
+    "id": 3087,
+    "name": "সুমি জেনারেল",
+    "phone": "01861001259",
+    "limit": 5000,
+    "due": 2490,
+    "payable": 2490,
+    "age": 24,
+    "open": [
+     {
+      "code": "ORD-261121-01463",
+      "age": 24,
+      "remaining": 1090
+     },
+     {
+      "code": "ORD-261126-01591",
+      "age": 19,
+      "remaining": 1400
+     }
+    ],
+    "waiting": [],
+    "book": [
+     {
+      "date": "2026-12-01",
+      "text": "আগের বাকি থেকে জমা · DM জাহিদ হাসান",
+      "bill": 0,
+      "pay": 390,
+      "bal": 2490
+     },
+     {
+      "date": "2026-11-28",
+      "text": "আগের বাকি থেকে জমা · DM জাহিদ হাসান",
+      "bill": 0,
+      "pay": 790,
+      "bal": 2880
+     },
+     {
+      "date": "2026-11-26",
+      "text": "মেমো ORD-261126-01591",
+      "bill": 10880,
+      "pay": 9480,
+      "bal": 3670
+     },
+     {
+      "date": "2026-11-21",
+      "text": "মেমো ORD-261121-01463",
+      "bill": 13032,
+      "pay": 10762,
+      "bal": 2270
+     }
+    ]
+   },
+   {
+    "id": 3088,
+    "name": "জীবন স্টোর",
+    "phone": "01861001296",
+    "limit": 5000,
+    "due": 3,
+    "payable": 3,
+    "age": 23,
+    "open": [
+     {
+      "code": "ORD-261122-01470",
+      "age": 23,
+      "remaining": 3
+     }
+    ],
+    "waiting": [],
+    "book": [
+     {
+      "date": "2026-11-30",
+      "text": "আগের বাকি থেকে জমা · DM ????? ????",
+      "bill": 0,
+      "pay": 21,
+      "bal": 3
+     },
+     {
+      "date": "2026-11-26",
+      "text": "আগের বাকি থেকে জমা · DM সোহেল রানা",
+      "bill": 0,
+      "pay": 216,
+      "bal": 24
+     },
+     {
+      "date": "2026-11-24",
+      "text": "আগের বাকি থেকে জমা · DM জাহিদ হাসান",
+      "bill": 0,
+      "pay": 850,
+      "bal": 240
+     },
+     {
+      "date": "2026-11-22",
+      "text": "মেমো ORD-261122-01470",
+      "bill": 31617,
+      "pay": 30527,
+      "bal": 1090
+     }
+    ]
+   },
+   {
+    "id": 3103,
+    "name": "বিক্রমপুর স্টোর",
+    "phone": "01861001851",
+    "limit": 5000,
+    "due": 4495,
+    "payable": 4495,
+    "age": 22,
+    "open": [
+     {
+      "code": "ORD-261123-01523",
+      "age": 22,
+      "remaining": 42
+     },
+     {
+      "code": "ORD-261126-01598",
+      "age": 19,
+      "remaining": 593
+     },
+     {
+      "code": "ORD-261130-01699",
+      "age": 15,
+      "remaining": 2070
+     },
+     {
+      "code": "ORD-261201-01724",
+      "age": 14,
+      "remaining": 1790
+     }
+    ],
+    "waiting": [],
+    "book": [
+     {
+      "date": "2026-12-01",
+      "text": "মেমো ORD-261201-01724",
+      "bill": 10130,
+      "pay": 8340,
+      "bal": 4495
+     },
+     {
+      "date": "2026-11-30",
+      "text": "মেমো ORD-261130-01699",
+      "bill": 4140,
+      "pay": 2070,
+      "bal": 2705
+     },
+     {
+      "date": "2026-11-26",
+      "text": "মেমো ORD-261126-01598",
+      "bill": 13640,
+      "pay": 13047,
+      "bal": 635
+     },
+     {
+      "date": "2026-11-25",
+      "text": "আগের বাকি থেকে জমা · DM ????? ????",
+      "bill": 0,
+      "pay": 378,
+      "bal": 42
+     },
+     {
+      "date": "2026-11-23",
+      "text": "মেমো ORD-261123-01523",
+      "bill": 2508,
+      "pay": 2088,
+      "bal": 420
+     }
+    ]
+   }
+  ],
+  "settings": {
+   "limit": 5000,
+   "days": 15
+  },
+  "today": {
+   "amount": 0,
+   "shops": 0
+  },
+  "requests": []
+ },
+ "GET /partner/delivery-men": {
+  "ok": true,
+  "month": "2026-12",
+  "rows": [
+   {
+    "id": 19,
+    "name": "????? ????",
+    "phone": "01799110302",
+    "photo": null,
+    "active": true,
+    "zone": "ভ্যান ২ · সরদহ",
+    "vehicle": "রাজ ম-১৪-৫৬৭৮",
+    "joined": "2026-10-29",
+    "salary": 0,
+    "daily_wage": 600,
+    "days": [
+     {
+      "date": "2026-12-01",
+      "day": 1,
+      "weekday": 2,
+      "status": "present",
+      "value": 1,
+      "manual": false,
+      "time": "2026-12-01 08:45:00",
+      "late_min": 0,
+      "distance": 24
+     },
+     {
+      "date": "2026-12-02",
+      "day": 2,
+      "weekday": 3,
+      "status": "present",
+      "value": 1,
+      "manual": false,
+      "time": "2026-12-02 08:49:00",
+      "late_min": 0,
+      "distance": 57
+     },
+     {
+      "date": "2026-12-03",
+      "day": 3,
+      "weekday": 4,
+      "status": "absent",
+      "value": 0,
+      "manual": false,
+      "time": null,
+      "late_min": 0,
+      "distance": null
+     },
+     {
+      "date": "2026-12-04",
+      "day": 4,
+      "weekday": 5,
+      "status": "holiday",
+      "value": 0,
+      "manual": false,
+      "time": null,
+      "late_min": 0,
+      "distance": null
+     },
+     {
+      "date": "2026-12-05",
+      "day": 5,
+      "weekday": 6,
+      "status": "absent",
+      "value": 0,
+      "manual": false,
+      "time": null,
+      "late_min": 0,
+      "distance": null
+     },
+     {
+      "date": "2026-12-06",
+      "day": 6,
+      "weekday": 0,
+      "status": "absent",
+      "value": 0,
+      "manual": false,
+      "time": null,
+      "late_min": 0,
+      "distance": null
+     },
+     {
+      "date": "2026-12-07",
+      "day": 7,
+      "weekday": 1,
+      "status": "absent",
+      "value": 0,
+      "manual": false,
+      "time": null,
+      "late_min": 0,
+      "distance": null
+     },
+     {
+      "date": "2026-12-08",
+      "day": 8,
+      "weekday": 2,
+      "status": "absent",
+      "value": 0,
+      "manual": false,
+      "time": null,
+      "late_min": 0,
+      "distance": null
+     },
+     {
+      "date": "2026-12-09",
+      "day": 9,
+      "weekday": 3,
+      "status": "absent",
+      "value": 0,
+      "manual": false,
+      "time": null,
+      "late_min": 0,
+      "distance": null
+     },
+     {
+      "date": "2026-12-10",
+      "day": 10,
+      "weekday": 4,
+      "status": "absent",
+      "value": 0,
+      "manual": false,
+      "time": null,
+      "late_min": 0,
+      "distance": null
+     },
+     {
+      "date": "2026-12-11",
+      "day": 11,
+      "weekday": 5,
+      "status": "holiday",
+      "value": 0,
+      "manual": false,
+      "time": null,
+      "late_min": 0,
+      "distance": null
+     },
+     {
+      "date": "2026-12-12",
+      "day": 12,
+      "weekday": 6,
+      "status": "absent",
+      "value": 0,
+      "manual": false,
+      "time": null,
+      "late_min": 0,
+      "distance": null
+     },
+     {
+      "date": "2026-12-13",
+      "day": 13,
+      "weekday": 0,
+      "status": "absent",
+      "value": 0,
+      "manual": false,
+      "time": null,
+      "late_min": 0,
+      "distance": null
+     },
+     {
+      "date": "2026-12-14",
+      "day": 14,
+      "weekday": 1,
+      "status": "absent",
+      "value": 0,
+      "manual": false,
+      "time": null,
+      "late_min": 0,
+      "distance": null
+     },
+     {
+      "date": "2026-12-15",
+      "day": 15,
+      "weekday": 2,
+      "status": "pending",
+      "value": 0,
+      "manual": false,
+      "time": null,
+      "late_min": 0,
+      "distance": null
+     },
+     {
+      "date": "2026-12-16",
+      "day": 16,
+      "weekday": 3,
+      "status": "future",
+      "value": 0,
+      "manual": false,
+      "time": null,
+      "late_min": 0,
+      "distance": null
+     },
+     {
+      "date": "2026-12-17",
+      "day": 17,
+      "weekday": 4,
+      "status": "future",
+      "value": 0,
+      "manual": false,
+      "time": null,
+      "late_min": 0,
+      "distance": null
+     },
+     {
+      "date": "2026-12-18",
+      "day": 18,
+      "weekday": 5,
+      "status": "future",
+      "value": 0,
+      "manual": false,
+      "time": null,
+      "late_min": 0,
+      "distance": null
+     },
+     {
+      "date": "2026-12-19",
+      "day": 19,
+      "weekday": 6,
+      "status": "future",
+      "value": 0,
+      "manual": false,
+      "time": null,
+      "late_min": 0,
+      "distance": null
+     },
+     {
+      "date": "2026-12-20",
+      "day": 20,
+      "weekday": 0,
+      "status": "future",
+      "value": 0,
+      "manual": false,
+      "time": null,
+      "late_min": 0,
+      "distance": null
+     },
+     {
+      "date": "2026-12-21",
+      "day": 21,
+      "weekday": 1,
+      "status": "future",
+      "value": 0,
+      "manual": false,
+      "time": null,
+      "late_min": 0,
+      "distance": null
+     },
+     {
+      "date": "2026-12-22",
+      "day": 22,
+      "weekday": 2,
+      "status": "future",
+      "value": 0,
+      "manual": false,
+      "time": null,
+      "late_min": 0,
+      "distance": null
+     },
+     {
+      "date": "2026-12-23",
+      "day": 23,
+      "weekday": 3,
+      "status": "future",
+      "value": 0,
+      "manual": false,
+      "time": null,
+      "late_min": 0,
+      "distance": null
+     },
+     {
+      "date": "2026-12-24",
+      "day": 24,
+      "weekday": 4,
+      "status": "future",
+      "value": 0,
+      "manual": false,
+      "time": null,
+      "late_min": 0,
+      "distance": null
+     },
+     {
+      "date": "2026-12-25",
+      "day": 25,
+      "weekday": 5,
+      "status": "future",
+      "value": 0,
+      "manual": false,
+      "time": null,
+      "late_min": 0,
+      "distance": null
+     },
+     {
+      "date": "2026-12-26",
+      "day": 26,
+      "weekday": 6,
+      "status": "future",
+      "value": 0,
+      "manual": false,
+      "time": null,
+      "late_min": 0,
+      "distance": null
+     },
+     {
+      "date": "2026-12-27",
+      "day": 27,
+      "weekday": 0,
+      "status": "future",
+      "value": 0,
+      "manual": false,
+      "time": null,
+      "late_min": 0,
+      "distance": null
+     },
+     {
+      "date": "2026-12-28",
+      "day": 28,
+      "weekday": 1,
+      "status": "future",
+      "value": 0,
+      "manual": false,
+      "time": null,
+      "late_min": 0,
+      "distance": null
+     },
+     {
+      "date": "2026-12-29",
+      "day": 29,
+      "weekday": 2,
+      "status": "future",
+      "value": 0,
+      "manual": false,
+      "time": null,
+      "late_min": 0,
+      "distance": null
+     },
+     {
+      "date": "2026-12-30",
+      "day": 30,
+      "weekday": 3,
+      "status": "future",
+      "value": 0,
+      "manual": false,
+      "time": null,
+      "late_min": 0,
+      "distance": null
+     },
+     {
+      "date": "2026-12-31",
+      "day": 31,
+      "weekday": 4,
+      "status": "future",
+      "value": 0,
+      "manual": false,
+      "time": null,
+      "late_min": 0,
+      "distance": null
+     }
+    ],
+    "totals": {
+     "present": 2,
+     "half": 0,
+     "absent": 10,
+     "holiday": 2,
+     "worked": 2,
+     "workdays": 12,
+     "elapsed": 15
+    },
+    "wage": 1200,
+    "over": 0,
+    "advance": 0,
+    "short": 0,
+    "paid": 0,
+    "net": 1200,
+    "in_today": false
+   },
+   {
+    "id": 20,
+    "name": "জাহিদ হাসান",
+    "phone": "01799110303",
+    "photo": null,
+    "active": true,
+    "zone": "ভ্যান ৩ · ইউসুফপুর",
+    "vehicle": "রাজ ম-১৫-৯০১২",
+    "joined": "2026-10-29",
+    "salary": 0,
+    "daily_wage": 600,
+    "days": [
+     {
+      "date": "2026-12-01",
+      "day": 1,
+      "weekday": 2,
+      "status": "present",
+      "value": 1,
+      "manual": false,
+      "time": "2026-12-01 08:53:00",
+      "late_min": 0,
+      "distance": 32
+     },
+     {
+      "date": "2026-12-02",
+      "day": 2,
+      "weekday": 3,
+      "status": "present",
+      "value": 1,
+      "manual": false,
+      "time": "2026-12-02 08:51:00",
+      "late_min": 5,
+      "distance": 58
+     },
+     {
+      "date": "2026-12-03",
+      "day": 3,
+      "weekday": 4,
+      "status": "absent",
+      "value": 0,
+      "manual": false,
+      "time": null,
+      "late_min": 0,
+      "distance": null
+     },
+     {
+      "date": "2026-12-04",
+      "day": 4,
+      "weekday": 5,
+      "status": "holiday",
+      "value": 0,
+      "manual": false,
+      "time": null,
+      "late_min": 0,
+      "distance": null
+     },
+     {
+      "date": "2026-12-05",
+      "day": 5,
+      "weekday": 6,
+      "status": "absent",
+      "value": 0,
+      "manual": false,
+      "time": null,
+      "late_min": 0,
+      "distance": null
+     },
+     {
+      "date": "2026-12-06",
+      "day": 6,
+      "weekday": 0,
+      "status": "absent",
+      "value": 0,
+      "manual": false,
+      "time": null,
+      "late_min": 0,
+      "distance": null
+     },
+     {
+      "date": "2026-12-07",
+      "day": 7,
+      "weekday": 1,
+      "status": "absent",
+      "value": 0,
+      "manual": false,
+      "time": null,
+      "late_min": 0,
+      "distance": null
+     },
+     {
+      "date": "2026-12-08",
+      "day": 8,
+      "weekday": 2,
+      "status": "absent",
+      "value": 0,
+      "manual": false,
+      "time": null,
+      "late_min": 0,
+      "distance": null
+     },
+     {
+      "date": "2026-12-09",
+      "day": 9,
+      "weekday": 3,
+      "status": "absent",
+      "value": 0,
+      "manual": false,
+      "time": null,
+      "late_min": 0,
+      "distance": null
+     },
+     {
+      "date": "2026-12-10",
+      "day": 10,
+      "weekday": 4,
+      "status": "absent",
+      "value": 0,
+      "manual": false,
+      "time": null,
+      "late_min": 0,
+      "distance": null
+     },
+     {
+      "date": "2026-12-11",
+      "day": 11,
+      "weekday": 5,
+      "status": "holiday",
+      "value": 0,
+      "manual": false,
+      "time": null,
+      "late_min": 0,
+      "distance": null
+     },
+     {
+      "date": "2026-12-12",
+      "day": 12,
+      "weekday": 6,
+      "status": "absent",
+      "value": 0,
+      "manual": false,
+      "time": null,
+      "late_min": 0,
+      "distance": null
+     },
+     {
+      "date": "2026-12-13",
+      "day": 13,
+      "weekday": 0,
+      "status": "absent",
+      "value": 0,
+      "manual": false,
+      "time": null,
+      "late_min": 0,
+      "distance": null
+     },
+     {
+      "date": "2026-12-14",
+      "day": 14,
+      "weekday": 1,
+      "status": "absent",
+      "value": 0,
+      "manual": false,
+      "time": null,
+      "late_min": 0,
+      "distance": null
+     },
+     {
+      "date": "2026-12-15",
+      "day": 15,
+      "weekday": 2,
+      "status": "pending",
+      "value": 0,
+      "manual": false,
+      "time": null,
+      "late_min": 0,
+      "distance": null
+     },
+     {
+      "date": "2026-12-16",
+      "day": 16,
+      "weekday": 3,
+      "status": "future",
+      "value": 0,
+      "manual": false,
+      "time": null,
+      "late_min": 0,
+      "distance": null
+     },
+     {
+      "date": "2026-12-17",
+      "day": 17,
+      "weekday": 4,
+      "status": "future",
+      "value": 0,
+      "manual": false,
+      "time": null,
+      "late_min": 0,
+      "distance": null
+     },
+     {
+      "date": "2026-12-18",
+      "day": 18,
+      "weekday": 5,
+      "status": "future",
+      "value": 0,
+      "manual": false,
+      "time": null,
+      "late_min": 0,
+      "distance": null
+     },
+     {
+      "date": "2026-12-19",
+      "day": 19,
+      "weekday": 6,
+      "status": "future",
+      "value": 0,
+      "manual": false,
+      "time": null,
+      "late_min": 0,
+      "distance": null
+     },
+     {
+      "date": "2026-12-20",
+      "day": 20,
+      "weekday": 0,
+      "status": "future",
+      "value": 0,
+      "manual": false,
+      "time": null,
+      "late_min": 0,
+      "distance": null
+     },
+     {
+      "date": "2026-12-21",
+      "day": 21,
+      "weekday": 1,
+      "status": "future",
+      "value": 0,
+      "manual": false,
+      "time": null,
+      "late_min": 0,
+      "distance": null
+     },
+     {
+      "date": "2026-12-22",
+      "day": 22,
+      "weekday": 2,
+      "status": "future",
+      "value": 0,
+      "manual": false,
+      "time": null,
+      "late_min": 0,
+      "distance": null
+     },
+     {
+      "date": "2026-12-23",
+      "day": 23,
+      "weekday": 3,
+      "status": "future",
+      "value": 0,
+      "manual": false,
+      "time": null,
+      "late_min": 0,
+      "distance": null
+     },
+     {
+      "date": "2026-12-24",
+      "day": 24,
+      "weekday": 4,
+      "status": "future",
+      "value": 0,
+      "manual": false,
+      "time": null,
+      "late_min": 0,
+      "distance": null
+     },
+     {
+      "date": "2026-12-25",
+      "day": 25,
+      "weekday": 5,
+      "status": "future",
+      "value": 0,
+      "manual": false,
+      "time": null,
+      "late_min": 0,
+      "distance": null
+     },
+     {
+      "date": "2026-12-26",
+      "day": 26,
+      "weekday": 6,
+      "status": "future",
+      "value": 0,
+      "manual": false,
+      "time": null,
+      "late_min": 0,
+      "distance": null
+     },
+     {
+      "date": "2026-12-27",
+      "day": 27,
+      "weekday": 0,
+      "status": "future",
+      "value": 0,
+      "manual": false,
+      "time": null,
+      "late_min": 0,
+      "distance": null
+     },
+     {
+      "date": "2026-12-28",
+      "day": 28,
+      "weekday": 1,
+      "status": "future",
+      "value": 0,
+      "manual": false,
+      "time": null,
+      "late_min": 0,
+      "distance": null
+     },
+     {
+      "date": "2026-12-29",
+      "day": 29,
+      "weekday": 2,
+      "status": "future",
+      "value": 0,
+      "manual": false,
+      "time": null,
+      "late_min": 0,
+      "distance": null
+     },
+     {
+      "date": "2026-12-30",
+      "day": 30,
+      "weekday": 3,
+      "status": "future",
+      "value": 0,
+      "manual": false,
+      "time": null,
+      "late_min": 0,
+      "distance": null
+     },
+     {
+      "date": "2026-12-31",
+      "day": 31,
+      "weekday": 4,
+      "status": "future",
+      "value": 0,
+      "manual": false,
+      "time": null,
+      "late_min": 0,
+      "distance": null
+     }
+    ],
+    "totals": {
+     "present": 2,
+     "half": 0,
+     "absent": 10,
+     "holiday": 2,
+     "worked": 2,
+     "workdays": 12,
+     "elapsed": 15
+    },
+    "wage": 1200,
+    "over": 0,
+    "advance": 0,
+    "short": 0,
+    "paid": 0,
+    "net": 1200,
+    "in_today": false
+   },
+   {
+    "id": 18,
+    "name": "সোহেল রানা",
+    "phone": "01799110301",
+    "photo": null,
+    "active": true,
+    "zone": "ভ্যান ১ · চারঘাট",
+    "vehicle": "রাজ ম-১১-২২৩৪",
+    "joined": "2026-10-29",
+    "salary": 0,
+    "daily_wage": 600,
+    "days": [
+     {
+      "date": "2026-12-01",
+      "day": 1,
+      "weekday": 2,
+      "status": "present",
+      "value": 1,
+      "manual": false,
+      "time": "2026-12-01 08:48:00",
+      "late_min": 0,
+      "distance": 32
+     },
+     {
+      "date": "2026-12-02",
+      "day": 2,
+      "weekday": 3,
+      "status": "present",
+      "value": 1,
+      "manual": false,
+      "time": "2026-12-02 08:45:00",
+      "late_min": 0,
+      "distance": 52
+     },
+     {
+      "date": "2026-12-03",
+      "day": 3,
+      "weekday": 4,
+      "status": "absent",
+      "value": 0,
+      "manual": false,
+      "time": null,
+      "late_min": 0,
+      "distance": null
+     },
+     {
+      "date": "2026-12-04",
+      "day": 4,
+      "weekday": 5,
+      "status": "holiday",
+      "value": 0,
+      "manual": false,
+      "time": null,
+      "late_min": 0,
+      "distance": null
+     },
+     {
+      "date": "2026-12-05",
+      "day": 5,
+      "weekday": 6,
+      "status": "absent",
+      "value": 0,
+      "manual": false,
+      "time": null,
+      "late_min": 0,
+      "distance": null
+     },
+     {
+      "date": "2026-12-06",
+      "day": 6,
+      "weekday": 0,
+      "status": "absent",
+      "value": 0,
+      "manual": false,
+      "time": null,
+      "late_min": 0,
+      "distance": null
+     },
+     {
+      "date": "2026-12-07",
+      "day": 7,
+      "weekday": 1,
+      "status": "absent",
+      "value": 0,
+      "manual": false,
+      "time": null,
+      "late_min": 0,
+      "distance": null
+     },
+     {
+      "date": "2026-12-08",
+      "day": 8,
+      "weekday": 2,
+      "status": "absent",
+      "value": 0,
+      "manual": false,
+      "time": null,
+      "late_min": 0,
+      "distance": null
+     },
+     {
+      "date": "2026-12-09",
+      "day": 9,
+      "weekday": 3,
+      "status": "absent",
+      "value": 0,
+      "manual": false,
+      "time": null,
+      "late_min": 0,
+      "distance": null
+     },
+     {
+      "date": "2026-12-10",
+      "day": 10,
+      "weekday": 4,
+      "status": "absent",
+      "value": 0,
+      "manual": false,
+      "time": null,
+      "late_min": 0,
+      "distance": null
+     },
+     {
+      "date": "2026-12-11",
+      "day": 11,
+      "weekday": 5,
+      "status": "holiday",
+      "value": 0,
+      "manual": false,
+      "time": null,
+      "late_min": 0,
+      "distance": null
+     },
+     {
+      "date": "2026-12-12",
+      "day": 12,
+      "weekday": 6,
+      "status": "absent",
+      "value": 0,
+      "manual": false,
+      "time": null,
+      "late_min": 0,
+      "distance": null
+     },
+     {
+      "date": "2026-12-13",
+      "day": 13,
+      "weekday": 0,
+      "status": "absent",
+      "value": 0,
+      "manual": false,
+      "time": null,
+      "late_min": 0,
+      "distance": null
+     },
+     {
+      "date": "2026-12-14",
+      "day": 14,
+      "weekday": 1,
+      "status": "absent",
+      "value": 0,
+      "manual": false,
+      "time": null,
+      "late_min": 0,
+      "distance": null
+     },
+     {
+      "date": "2026-12-15",
+      "day": 15,
+      "weekday": 2,
+      "status": "pending",
+      "value": 0,
+      "manual": false,
+      "time": null,
+      "late_min": 0,
+      "distance": null
+     },
+     {
+      "date": "2026-12-16",
+      "day": 16,
+      "weekday": 3,
+      "status": "future",
+      "value": 0,
+      "manual": false,
+      "time": null,
+      "late_min": 0,
+      "distance": null
+     },
+     {
+      "date": "2026-12-17",
+      "day": 17,
+      "weekday": 4,
+      "status": "future",
+      "value": 0,
+      "manual": false,
+      "time": null,
+      "late_min": 0,
+      "distance": null
+     },
+     {
+      "date": "2026-12-18",
+      "day": 18,
+      "weekday": 5,
+      "status": "future",
+      "value": 0,
+      "manual": false,
+      "time": null,
+      "late_min": 0,
+      "distance": null
+     },
+     {
+      "date": "2026-12-19",
+      "day": 19,
+      "weekday": 6,
+      "status": "future",
+      "value": 0,
+      "manual": false,
+      "time": null,
+      "late_min": 0,
+      "distance": null
+     },
+     {
+      "date": "2026-12-20",
+      "day": 20,
+      "weekday": 0,
+      "status": "future",
+      "value": 0,
+      "manual": false,
+      "time": null,
+      "late_min": 0,
+      "distance": null
+     },
+     {
+      "date": "2026-12-21",
+      "day": 21,
+      "weekday": 1,
+      "status": "future",
+      "value": 0,
+      "manual": false,
+      "time": null,
+      "late_min": 0,
+      "distance": null
+     },
+     {
+      "date": "2026-12-22",
+      "day": 22,
+      "weekday": 2,
+      "status": "future",
+      "value": 0,
+      "manual": false,
+      "time": null,
+      "late_min": 0,
+      "distance": null
+     },
+     {
+      "date": "2026-12-23",
+      "day": 23,
+      "weekday": 3,
+      "status": "future",
+      "value": 0,
+      "manual": false,
+      "time": null,
+      "late_min": 0,
+      "distance": null
+     },
+     {
+      "date": "2026-12-24",
+      "day": 24,
+      "weekday": 4,
+      "status": "future",
+      "value": 0,
+      "manual": false,
+      "time": null,
+      "late_min": 0,
+      "distance": null
+     },
+     {
+      "date": "2026-12-25",
+      "day": 25,
+      "weekday": 5,
+      "status": "future",
+      "value": 0,
+      "manual": false,
+      "time": null,
+      "late_min": 0,
+      "distance": null
+     },
+     {
+      "date": "2026-12-26",
+      "day": 26,
+      "weekday": 6,
+      "status": "future",
+      "value": 0,
+      "manual": false,
+      "time": null,
+      "late_min": 0,
+      "distance": null
+     },
+     {
+      "date": "2026-12-27",
+      "day": 27,
+      "weekday": 0,
+      "status": "future",
+      "value": 0,
+      "manual": false,
+      "time": null,
+      "late_min": 0,
+      "distance": null
+     },
+     {
+      "date": "2026-12-28",
+      "day": 28,
+      "weekday": 1,
+      "status": "future",
+      "value": 0,
+      "manual": false,
+      "time": null,
+      "late_min": 0,
+      "distance": null
+     },
+     {
+      "date": "2026-12-29",
+      "day": 29,
+      "weekday": 2,
+      "status": "future",
+      "value": 0,
+      "manual": false,
+      "time": null,
+      "late_min": 0,
+      "distance": null
+     },
+     {
+      "date": "2026-12-30",
+      "day": 30,
+      "weekday": 3,
+      "status": "future",
+      "value": 0,
+      "manual": false,
+      "time": null,
+      "late_min": 0,
+      "distance": null
+     },
+     {
+      "date": "2026-12-31",
+      "day": 31,
+      "weekday": 4,
+      "status": "future",
+      "value": 0,
+      "manual": false,
+      "time": null,
+      "late_min": 0,
+      "distance": null
+     }
+    ],
+    "totals": {
+     "present": 2,
+     "half": 0,
+     "absent": 10,
+     "holiday": 2,
+     "worked": 2,
+     "workdays": 12,
+     "elapsed": 15
+    },
+    "wage": 1200,
+    "over": 0,
+    "advance": 0,
+    "short": 0,
+    "paid": 0,
+    "net": 1200,
+    "in_today": false
+   }
+  ]
+ },
+ "GET /partner/settings": {
+  "ok": true,
+  "partner": {
+   "name": "চারঘাট ডিস্ট্রিবিউশন",
+   "owner_name": "মো. রফিকুল ইসলাম",
+   "phone": "01799100001",
+   "trade_license": "TL-RAJ-2024-0912",
+   "address": "চারঘাট বাজার, রাজশাহী",
+   "logo": null
+  },
+  "companies": [
+   {
+    "id": 1,
+    "name": "ACI Limited",
+    "on": true
+   },
+   {
+    "id": 6,
+    "name": "Bosundhara Oil",
+    "on": true
+   },
+   {
+    "id": 5,
+    "name": "Merico",
+    "on": true
+   },
+   {
+    "id": 2,
+    "name": "Pran",
+    "on": true
+   },
+   {
+    "id": 4,
+    "name": "Transcom",
+    "on": true
+   }
+  ],
+  "srs": [
+   "করিম উদ্দিন",
+   "জামাল হোসেন",
+   "তানভীর আহমেদ",
+   "নাঈম ইসলাম",
+   "রাশেদ মিয়া",
+   "সুমন হোসেন"
+  ],
+  "dm_count": 3,
+  "due": {
+   "limit": 5000,
+   "days": 15
+  }
+ },
+ "GET /partner/products/161/stock": {
+  "ok": true,
+  "rows": [
+   {
+    "at": "2026-12-08 11:43:09",
+    "date": "2026-12-08",
+    "text": "লট এলো · LOT-261208-0072 · কোম্পানি থেকে",
+    "in": 7000,
+    "out": 0,
+    "ret": 0,
+    "dmg": 0,
+    "rs": 0,
+    "bal": 7000
+   }
+  ],
+  "opening": 0,
+  "totals": {
+   "in": 7000,
+   "out": 0,
+   "rs": 0,
+   "ret": 0,
+   "dmg": 0
+  }
+ },
+ "GET /partner/delivery-men/19/ledger": {
+  "ok": true,
+  "row": {
+   "id": 19,
+   "name": "????? ????",
+   "phone": "01799110302",
+   "photo": null,
+   "active": true,
+   "zone": "ভ্যান ২ · সরদহ",
+   "vehicle": "রাজ ম-১৪-৫৬৭৮",
+   "joined": "2026-10-29",
+   "salary": 0,
+   "daily_wage": 600,
+   "days": [
+    {
+     "date": "2026-12-01",
+     "day": 1,
+     "weekday": 2,
+     "status": "present",
+     "value": 1,
+     "manual": false,
+     "time": "2026-12-01 08:45:00",
+     "late_min": 0,
+     "distance": 24
+    },
+    {
+     "date": "2026-12-02",
+     "day": 2,
+     "weekday": 3,
+     "status": "present",
+     "value": 1,
+     "manual": false,
+     "time": "2026-12-02 08:49:00",
+     "late_min": 0,
+     "distance": 57
+    },
+    {
+     "date": "2026-12-03",
+     "day": 3,
+     "weekday": 4,
+     "status": "absent",
+     "value": 0,
+     "manual": false,
+     "time": null,
+     "late_min": 0,
+     "distance": null
+    },
+    {
+     "date": "2026-12-04",
+     "day": 4,
+     "weekday": 5,
+     "status": "holiday",
+     "value": 0,
+     "manual": false,
+     "time": null,
+     "late_min": 0,
+     "distance": null
+    },
+    {
+     "date": "2026-12-05",
+     "day": 5,
+     "weekday": 6,
+     "status": "absent",
+     "value": 0,
+     "manual": false,
+     "time": null,
+     "late_min": 0,
+     "distance": null
+    },
+    {
+     "date": "2026-12-06",
+     "day": 6,
+     "weekday": 0,
+     "status": "absent",
+     "value": 0,
+     "manual": false,
+     "time": null,
+     "late_min": 0,
+     "distance": null
+    },
+    {
+     "date": "2026-12-07",
+     "day": 7,
+     "weekday": 1,
+     "status": "absent",
+     "value": 0,
+     "manual": false,
+     "time": null,
+     "late_min": 0,
+     "distance": null
+    },
+    {
+     "date": "2026-12-08",
+     "day": 8,
+     "weekday": 2,
+     "status": "absent",
+     "value": 0,
+     "manual": false,
+     "time": null,
+     "late_min": 0,
+     "distance": null
+    },
+    {
+     "date": "2026-12-09",
+     "day": 9,
+     "weekday": 3,
+     "status": "absent",
+     "value": 0,
+     "manual": false,
+     "time": null,
+     "late_min": 0,
+     "distance": null
+    },
+    {
+     "date": "2026-12-10",
+     "day": 10,
+     "weekday": 4,
+     "status": "absent",
+     "value": 0,
+     "manual": false,
+     "time": null,
+     "late_min": 0,
+     "distance": null
+    },
+    {
+     "date": "2026-12-11",
+     "day": 11,
+     "weekday": 5,
+     "status": "holiday",
+     "value": 0,
+     "manual": false,
+     "time": null,
+     "late_min": 0,
+     "distance": null
+    },
+    {
+     "date": "2026-12-12",
+     "day": 12,
+     "weekday": 6,
+     "status": "absent",
+     "value": 0,
+     "manual": false,
+     "time": null,
+     "late_min": 0,
+     "distance": null
+    },
+    {
+     "date": "2026-12-13",
+     "day": 13,
+     "weekday": 0,
+     "status": "absent",
+     "value": 0,
+     "manual": false,
+     "time": null,
+     "late_min": 0,
+     "distance": null
+    },
+    {
+     "date": "2026-12-14",
+     "day": 14,
+     "weekday": 1,
+     "status": "absent",
+     "value": 0,
+     "manual": false,
+     "time": null,
+     "late_min": 0,
+     "distance": null
+    },
+    {
+     "date": "2026-12-15",
+     "day": 15,
+     "weekday": 2,
+     "status": "pending",
+     "value": 0,
+     "manual": false,
+     "time": null,
+     "late_min": 0,
+     "distance": null
+    },
+    {
+     "date": "2026-12-16",
+     "day": 16,
+     "weekday": 3,
+     "status": "future",
+     "value": 0,
+     "manual": false,
+     "time": null,
+     "late_min": 0,
+     "distance": null
+    },
+    {
+     "date": "2026-12-17",
+     "day": 17,
+     "weekday": 4,
+     "status": "future",
+     "value": 0,
+     "manual": false,
+     "time": null,
+     "late_min": 0,
+     "distance": null
+    },
+    {
+     "date": "2026-12-18",
+     "day": 18,
+     "weekday": 5,
+     "status": "future",
+     "value": 0,
+     "manual": false,
+     "time": null,
+     "late_min": 0,
+     "distance": null
+    },
+    {
+     "date": "2026-12-19",
+     "day": 19,
+     "weekday": 6,
+     "status": "future",
+     "value": 0,
+     "manual": false,
+     "time": null,
+     "late_min": 0,
+     "distance": null
+    },
+    {
+     "date": "2026-12-20",
+     "day": 20,
+     "weekday": 0,
+     "status": "future",
+     "value": 0,
+     "manual": false,
+     "time": null,
+     "late_min": 0,
+     "distance": null
+    },
+    {
+     "date": "2026-12-21",
+     "day": 21,
+     "weekday": 1,
+     "status": "future",
+     "value": 0,
+     "manual": false,
+     "time": null,
+     "late_min": 0,
+     "distance": null
+    },
+    {
+     "date": "2026-12-22",
+     "day": 22,
+     "weekday": 2,
+     "status": "future",
+     "value": 0,
+     "manual": false,
+     "time": null,
+     "late_min": 0,
+     "distance": null
+    },
+    {
+     "date": "2026-12-23",
+     "day": 23,
+     "weekday": 3,
+     "status": "future",
+     "value": 0,
+     "manual": false,
+     "time": null,
+     "late_min": 0,
+     "distance": null
+    },
+    {
+     "date": "2026-12-24",
+     "day": 24,
+     "weekday": 4,
+     "status": "future",
+     "value": 0,
+     "manual": false,
+     "time": null,
+     "late_min": 0,
+     "distance": null
+    },
+    {
+     "date": "2026-12-25",
+     "day": 25,
+     "weekday": 5,
+     "status": "future",
+     "value": 0,
+     "manual": false,
+     "time": null,
+     "late_min": 0,
+     "distance": null
+    },
+    {
+     "date": "2026-12-26",
+     "day": 26,
+     "weekday": 6,
+     "status": "future",
+     "value": 0,
+     "manual": false,
+     "time": null,
+     "late_min": 0,
+     "distance": null
+    },
+    {
+     "date": "2026-12-27",
+     "day": 27,
+     "weekday": 0,
+     "status": "future",
+     "value": 0,
+     "manual": false,
+     "time": null,
+     "late_min": 0,
+     "distance": null
+    },
+    {
+     "date": "2026-12-28",
+     "day": 28,
+     "weekday": 1,
+     "status": "future",
+     "value": 0,
+     "manual": false,
+     "time": null,
+     "late_min": 0,
+     "distance": null
+    },
+    {
+     "date": "2026-12-29",
+     "day": 29,
+     "weekday": 2,
+     "status": "future",
+     "value": 0,
+     "manual": false,
+     "time": null,
+     "late_min": 0,
+     "distance": null
+    },
+    {
+     "date": "2026-12-30",
+     "day": 30,
+     "weekday": 3,
+     "status": "future",
+     "value": 0,
+     "manual": false,
+     "time": null,
+     "late_min": 0,
+     "distance": null
+    },
+    {
+     "date": "2026-12-31",
+     "day": 31,
+     "weekday": 4,
+     "status": "future",
+     "value": 0,
+     "manual": false,
+     "time": null,
+     "late_min": 0,
+     "distance": null
+    }
+   ],
+   "totals": {
+    "present": 2,
+    "half": 0,
+    "absent": 10,
+    "holiday": 2,
+    "worked": 2,
+    "workdays": 12,
+    "elapsed": 15
+   },
+   "wage": 1200,
+   "over": 0,
+   "advance": 0,
+   "short": 0,
+   "paid": 0,
+   "net": 1200,
+   "in_today": false
+  },
+  "ledger": [
+   {
+    "type": "wage",
+    "from": "2026-12-01",
+    "to": "2026-12-15",
+    "worked": 2,
+    "amount": 1200,
+    "balance": 1200,
+    "id": null,
+    "kind": null,
+    "note": null
+   }
+  ]
+ },
+ "GET /partner/bank/statement": {
+  "ok": true,
+  "from": "2026-11-01",
+  "to": "2026-12-15",
+  "statement": {
+   "opening": 0,
+   "closing": 1099210,
+   "debit": 1570370,
+   "credit": 471160,
+   "entries": [
+    {
+     "id": 252,
+     "date": "2026-12-02",
+     "type": "Damage Claim",
+     "type_key": "damage_claim",
+     "ref": null,
+     "note": "Damage returns TRP-261130-0174",
+     "debit": 0,
+     "credit": 408,
+     "balance": 1099210,
+     "manual": false
+    },
+    {
+     "id": 242,
+     "date": "2026-12-02",
+     "type": "Damage Claim",
+     "type_key": "damage_claim",
+     "ref": null,
+     "note": "Damage returns TRP-261128-0168",
+     "debit": 0,
+     "credit": 186,
+     "balance": 1099618,
+     "manual": false
+    },
+    {
+     "id": 239,
+     "date": "2026-12-02",
+     "type": "Damage Claim",
+     "type_key": "damage_claim",
+     "ref": null,
+     "note": "Damage returns TRP-261126-0165",
+     "debit": 0,
+     "credit": 236,
+     "balance": 1099804,
+     "manual": false
+    },
+    {
+     "id": 226,
+     "date": "2026-12-02",
+     "type": "Damage Claim",
+     "type_key": "damage_claim",
+     "ref": null,
+     "note": "Damage returns TRP-261123-0156",
+     "debit": 0,
+     "credit": 114,
+     "balance": 1100040,
+     "manual": false
+    },
+    {
+     "id": 216,
+     "date": "2026-12-02",
+     "type": "Damage Claim",
+     "type_key": "damage_claim",
+     "ref": null,
+     "note": "Damage returns TRP-261119-0147",
+     "debit": 0,
+     "credit": 216,
+     "balance": 1100154,
+     "manual": false
+    },
+    {
+     "id": 256,
+     "date": "2026-12-01",
+     "type": "Payment",
+     "type_key": "payment",
+     "ref": null,
+     "note": "নগদ · CASH-0112",
+     "debit": 0,
+     "credit": 90000,
+     "balance": 1100370,
+     "manual": true
+    }
+   ]
+  }
+ },
+ "GET /partner/shops/3087/orders": {
+  "ok": true,
+  "orders": [
+   {
+    "id": 1750,
+    "code": "ORD-261201-01750",
+    "date": "2026-12-01",
+    "time": "11:44 AM",
+    "sr_id": 39,
+    "sr": "তানভীর আহমেদ",
+    "company_id": 5,
+    "company": "Merico",
+    "retailer_id": 3087,
+    "retailer": "সুমি জেনারেল",
+    "retailer_address": "ইউসুফপুর",
+    "retailer_phone": "+880 1861-001259",
+    "lat": 24.27383,
+    "lng": 88.79463,
+    "trip": "TRP-261201-0179",
+    "trip_date": "2026-12-01",
+    "dsr": "জাহিদ হাসান",
+    "base_total": 17472,
+    "sr_total": 17472,
+    "oc": 0,
+    "delivered_total": 17472,
+    "paid": 17472,
+    "due": 0,
+    "damage": 0,
+    "notes": null,
+    "cancel_reason": null,
+    "status": "Delivered",
+    "status_key": "delivered",
+    "editable": false,
+    "is_ready_sale": false,
+    "trip_status": "settled",
+    "items": [
+     {
+      "product_id": 112,
+      "name": "লিভন সিল্কি পোশন 50 মিলি",
+      "unit_type": "Box",
+      "qty_per_unit": 24,
+      "pcs": 72,
+      "qty": "3 Box 0 pcs",
+      "delivered_pcs": 72,
+      "base_rate_pc": 145,
+      "sr_rate_pc": 145,
+      "total": 10440,
+      "oc": 0,
+      "image": null,
+      "code": "লস",
+      "tint": "#eff6ff"
+     },
+     {
+      "product_id": 110,
+      "name": "প্যারাসুট নারকেল তেল 100 মিলি",
+      "unit_type": "Carton",
+      "qty_per_unit": 48,
+      "pcs": 96,
+      "qty": "2 Carton 0 pcs",
+      "delivered_pcs": 96,
+      "base_rate_pc": 56,
+      "sr_rate_pc": 56,
+      "total": 5376,
+      "oc": 0,
+      "image": null,
+      "code": "পন",
+      "tint": "#ecfdf5"
+     },
+     {
+      "product_id": 113,
+      "name": "হেয়ার কোড হেয়ার কালার",
+      "unit_type": "Box",
+      "qty_per_unit": 36,
+      "pcs": 36,
+      "qty": "1 Box 0 pcs",
+      "delivered_pcs": 36,
+      "base_rate_pc": 46,
+      "sr_rate_pc": 46,
+      "total": 1656,
+      "oc": 0,
+      "image": null,
+      "code": "হক",
+      "tint": "#fefce8"
+     }
+    ]
+   },
+   {
+    "id": 1718,
+    "code": "ORD-261201-01718",
+    "date": "2026-12-01",
+    "time": "09:07 AM",
+    "sr_id": 34,
+    "sr": "করিম উদ্দিন",
+    "company_id": 1,
+    "company": "ACI Limited",
+    "retailer_id": 3087,
+    "retailer": "সুমি জেনারেল",
+    "retailer_address": "ইউসুফপুর",
+    "retailer_phone": "+880 1861-001259",
+    "lat": 24.27383,
+    "lng": 88.79463,
+    "trip": "TRP-261201-0177",
+    "trip_date": "2026-12-01",
+    "dsr": "সোহেল রানা",
+    "base_total": 6344,
+    "sr_total": 6344,
+    "oc": 0,
+    "delivered_total": 6344,
+    "paid": 6344,
+    "due": 0,
+    "damage": 0,
+    "notes": null,
+    "cancel_reason": null,
+    "status": "Delivered",
+    "status_key": "delivered",
+    "editable": false,
+    "is_ready_sale": false,
+    "trip_status": "settled",
+    "items": [
+     {
+      "product_id": 95,
+      "name": "ACI হলুদ গুঁড়া 200 গ্রাম",
+      "unit_type": "Carton",
+      "qty_per_unit": 40,
+      "pcs": 80,
+      "qty": "2 Carton 0 pcs",
+      "delivered_pcs": 80,
+      "base_rate_pc": 70,
+      "sr_rate_pc": 70,
+      "total": 5600,
+      "oc": 0,
+      "image": null,
+      "code": "Aহ",
+      "tint": "#fff7ed"
+     },
+     {
+      "product_id": 93,
+      "name": "ACI আটা 2 কেজি",
+      "unit_type": "Bag",
+      "qty_per_unit": 10,
+      "pcs": 6,
+      "qty": "0 Bag 6 pcs",
+      "delivered_pcs": 6,
+      "base_rate_pc": 124,
+      "sr_rate_pc": 124,
+      "total": 744,
+      "oc": 0,
+      "image": null,
+      "code": "Aআ",
+      "tint": "#ecfeff"
+     }
+    ]
+   },
+   {
+    "id": 1637,
+    "code": "ORD-261128-01637",
+    "date": "2026-11-28",
+    "time": "09:41 AM",
+    "sr_id": 37,
+    "sr": "জামাল হোসেন",
+    "company_id": 6,
+    "company": "Bosundhara Oil",
+    "retailer_id": 3087,
+    "retailer": "সুমি জেনারেল",
+    "retailer_address": "ইউসুফপুর",
+    "retailer_phone": "+880 1861-001259",
+    "lat": 24.27383,
+    "lng": 88.79463,
+    "trip": "TRP-261128-0170",
+    "trip_date": "2026-11-28",
+    "dsr": "জাহিদ হাসান",
+    "base_total": 11290,
+    "sr_total": 11218,
+    "oc": -72,
+    "delivered_total": 10864,
+    "paid": 10864,
+    "due": 0,
+    "damage": 0,
+    "notes": null,
+    "cancel_reason": null,
+    "status": "Delivered",
+    "status_key": "delivered",
+    "editable": false,
+    "is_ready_sale": false,
+    "trip_status": "settled",
+    "items": [
+     {
+      "product_id": 104,
+      "name": "বসুন্ধরা সয়াবিন তেল 5 লি.",
+      "unit_type": "Carton",
+      "qty_per_unit": 4,
+      "pcs": 4,
+      "qty": "1 Carton 0 pcs",
+      "delivered_pcs": 4,
+      "base_rate_pc": 885,
+      "sr_rate_pc": 867,
+      "total": 3468,
+      "oc": -72,
+      "image": null,
+      "code": "বস",
+      "tint": "#eff6ff"
+     },
+     {
+      "product_id": 105,
+      "name": "বসুন্ধরা আটা 2 কেজি",
+      "unit_type": "Bag",
+      "qty_per_unit": 10,
+      "pcs": 10,
+      "qty": "1 Bag 0 pcs",
+      "delivered_pcs": 7,
+      "base_rate_pc": 118,
+      "sr_rate_pc": 118,
+      "total": 1180,
+      "oc": 0,
+      "image": null,
+      "code": "বআ",
+      "tint": "#fefce8"
+     },
+     {
+      "product_id": 103,
+      "name": "বসুন্ধরা সয়াবিন তেল 2 লি.",
+      "unit_type": "Carton",
+      "qty_per_unit": 6,
+      "pcs": 18,
+      "qty": "3 Carton 0 pcs",
+      "delivered_pcs": 18,
+      "base_rate_pc": 365,
+      "sr_rate_pc": 365,
+      "total": 6570,
+      "oc": 0,
+      "image": null,
+      "code": "বস",
+      "tint": "#fff7ed"
+     }
+    ]
+   },
+   {
+    "id": 1591,
+    "code": "ORD-261126-01591",
+    "date": "2026-11-26",
+    "time": "09:36 AM",
+    "sr_id": 34,
+    "sr": "করিম উদ্দিন",
+    "company_id": 1,
+    "company": "ACI Limited",
+    "retailer_id": 3087,
+    "retailer": "সুমি জেনারেল",
+    "retailer_address": "ইউসুফপুর",
+    "retailer_phone": "+880 1861-001259",
+    "lat": 24.27383,
+    "lng": 88.79463,
+    "trip": "TRP-261126-0165",
+    "trip_date": "2026-11-26",
+    "dsr": "সোহেল রানা",
+    "base_total": 10880,
+    "sr_total": 10880,
+    "oc": 0,
+    "delivered_total": 10880,
+    "paid": 9480,
+    "due": 1400,
+    "damage": 0,
+    "notes": null,
+    "cancel_reason": null,
+    "status": "Partial",
+    "status_key": "partial",
+    "editable": false,
+    "is_ready_sale": false,
+    "trip_status": "settled",
+    "items": [
+     {
+      "product_id": 96,
+      "name": "ACI এরোসল 475 মিলি",
+      "unit_type": "Carton",
+      "qty_per_unit": 24,
+      "pcs": 12,
+      "qty": "0 Carton 12 pcs",
+      "delivered_pcs": 12,
+      "base_rate_pc": 270,
+      "sr_rate_pc": 270,
+      "total": 3240,
+      "oc": 0,
+      "image": null,
+      "code": "Aএ",
+      "tint": "#eff6ff"
+     },
+     {
+      "product_id": 95,
+      "name": "ACI হলুদ গুঁড়া 200 গ্রাম",
+      "unit_type": "Carton",
+      "qty_per_unit": 40,
+      "pcs": 20,
+      "qty": "0 Carton 20 pcs",
+      "delivered_pcs": 20,
+      "base_rate_pc": 70,
+      "sr_rate_pc": 70,
+      "total": 1400,
+      "oc": 0,
+      "image": null,
+      "code": "Aহ",
+      "tint": "#fff7ed"
+     },
+     {
+      "product_id": 94,
+      "name": "ACI মরিচ গুঁড়া 200 গ্রাম",
+      "unit_type": "Carton",
+      "qty_per_unit": 40,
+      "pcs": 80,
+      "qty": "2 Carton 0 pcs",
+      "delivered_pcs": 80,
+      "base_rate_pc": 78,
+      "sr_rate_pc": 78,
+      "total": 6240,
+      "oc": 0,
+      "image": null,
+      "code": "Aম",
+      "tint": "#ecfdf5"
+     }
+    ]
+   },
+   {
+    "id": 1566,
+    "code": "ORD-261125-01566",
+    "date": "2026-11-25",
+    "time": "09:42 AM",
+    "sr_id": 35,
+    "sr": "রাশেদ মিয়া",
+    "company_id": 1,
+    "company": "ACI Limited",
+    "retailer_id": 3087,
+    "retailer": "সুমি জেনারেল",
+    "retailer_address": "ইউসুফপুর",
+    "retailer_phone": "+880 1861-001259",
+    "lat": 24.27383,
+    "lng": 88.79463,
+    "trip": "TRP-261125-0162",
+    "trip_date": "2026-11-25",
+    "dsr": "সোহেল রানা",
+    "base_total": 1769,
+    "sr_total": 1769,
+    "oc": 0,
+    "delivered_total": 1193,
+    "paid": 1193,
+    "due": 0,
+    "damage": 0,
+    "notes": null,
+    "cancel_reason": null,
+    "status": "Delivered",
+    "status_key": "delivered",
+    "editable": false,
+    "is_ready_sale": false,
+    "trip_status": "settled",
+    "items": [
+     {
+      "product_id": 93,
+      "name": "ACI আটা 2 কেজি",
+      "unit_type": "Bag",
+      "qty_per_unit": 10,
+      "pcs": 6,
+      "qty": "0 Bag 6 pcs",
+      "delivered_pcs": 4,
+      "base_rate_pc": 124,
+      "sr_rate_pc": 124,
+      "total": 744,
+      "oc": 0,
+      "image": null,
+      "code": "Aআ",
+      "tint": "#ecfeff"
+     },
+     {
+      "product_id": 92,
+      "name": "ACI পিওর লবণ 1 কেজি",
+      "unit_type": "Bag",
+      "qty_per_unit": 25,
+      "pcs": 25,
+      "qty": "1 Bag 0 pcs",
+      "delivered_pcs": 17,
+      "base_rate_pc": 41,
+      "sr_rate_pc": 41,
+      "total": 1025,
+      "oc": 0,
+      "image": null,
+      "code": "Aপ",
+      "tint": "#f5f3ff"
+     }
+    ]
+   },
+   {
+    "id": 1542,
+    "code": "ORD-261124-01542",
+    "date": "2026-11-24",
+    "time": "11:01 AM",
+    "sr_id": 36,
+    "sr": "সুমন হোসেন",
+    "company_id": 2,
+    "company": "Pran",
+    "retailer_id": 3087,
+    "retailer": "সুমি জেনারেল",
+    "retailer_address": "ইউসুফপুর",
+    "retailer_phone": "+880 1861-001259",
+    "lat": 24.27383,
+    "lng": 88.79463,
+    "trip": "TRP-261124-0160",
+    "trip_date": "2026-11-24",
+    "dsr": "????? ????",
+    "base_total": 2880,
+    "sr_total": 2880,
+    "oc": 0,
+    "delivered_total": 2496,
+    "paid": 2496,
+    "due": 0,
+    "damage": 0,
+    "notes": null,
+    "cancel_reason": null,
+    "status": "Delivered",
+    "status_key": "delivered",
+    "editable": false,
+    "is_ready_sale": false,
+    "trip_status": "settled",
+    "items": [
+     {
+      "product_id": 97,
+      "name": "প্রাণ ম্যাংগো জুস 250 মিলি",
+      "unit_type": "Carton",
+      "qty_per_unit": 24,
+      "pcs": 48,
+      "qty": "2 Carton 0 pcs",
+      "delivered_pcs": 32,
+      "base_rate_pc": 24,
+      "sr_rate_pc": 24,
+      "total": 1152,
+      "oc": 0,
+      "image": null,
+      "code": "পম",
+      "tint": "#fefce8"
+     },
+     {
+      "product_id": 98,
+      "name": "প্রাণ লিচি ড্রিংক 250 মিলি",
+      "unit_type": "Carton",
+      "qty_per_unit": 24,
+      "pcs": 72,
+      "qty": "3 Carton 0 pcs",
+      "delivered_pcs": 72,
+      "base_rate_pc": 24,
+      "sr_rate_pc": 24,
+      "total": 1728,
+      "oc": 0,
+      "image": null,
+      "code": "পল",
+      "tint": "#f0fdf4"
+     }
+    ]
+   }
+  ]
+ }
+}

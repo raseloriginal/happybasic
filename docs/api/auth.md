@@ -11,6 +11,7 @@ Request
 { "phone": "01711889012", "password": "secret123" }
 ```
 * SR / DSR: password is the one set by the partner/admin.
+* Partner: the web panel password (the shared app PIN is refused).
 * Retailer: type the **shop's phone number** in the password field too (any format: `01712-345678`, `+8801712345678`). The retailer account is created automatically on the first sign-in if an active shop has that phone.
 
 Response
@@ -30,6 +31,7 @@ Profile by role
 |---|---|
 | `sr` | `sr_id, code, area, company, partner, photo, daily_target` |
 | `dsr` | `dsr_id, code, partner, photo` |
+| `partner` | `partner_id, partner, owner, address, photo` |
 | `retailer` | `shops: [{id, name, address}]` |
 
 Errors: 422 wrong phone/password · 403 account inactive · 429 locked (5 failed tries / 15 min / IP).

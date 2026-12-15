@@ -1,12 +1,13 @@
 # Mobile app — how it works
 
-One Android app for **SR, DSR and Retailer**. The user types phone + password on a single login screen; the account's role opens the matching panel. Code: `mobile-app/` (Flutter). Server: `services/php` (`/api/v1`, see [api/README.md](api/README.md)).
+One Android app for **SR, DSR, Partner and Retailer**. The user types phone + password on a single login screen; the account's role opens the matching panel. Code: `mobile-app/` (Flutter). Server: `services/php` (`/api/v1`, see [api/README.md](api/README.md)).
 
 ```
 Login ──► POST /auth/login ──► { token, role, profile }
               │
               ├─ role = sr        ──► SrHome       (অর্ডার · ড্যাশবোর্ড · ইতিহাস · আমি)
               ├─ role = dsr       ──► DsrHome      (হোম · ডেলিভারি · ভ্যান · খরচ · সেটেলমেন্ট)  + GPS tracking
+              ├─ role = partner   ──► PartnerHome  (আজ · মেমো · বাকি · আরও)
               └─ role = retailer  ──► RetailerHome (আজ · হিস্ট্রি · নোটিফিকেশন · আমি)
 ```
 The role comes from the account (set in Admin / Partner panels), never from the app. A token only works for its own role's endpoints.
@@ -23,7 +24,7 @@ The role comes from the account (set in Admin / Partner panels), never from the 
 | `core/printer.dart` | Bluetooth thermal printing |
 | `core/store.dart`, `format.dart`, `config.dart` | local cache, Bangla numbers/dates/money, server URL |
 | `ui/` | theme, shared widgets, account page, printer page, update screens |
-| `auth/` `sr/` `dsr/` `retailer/` | the screens of each panel |
+| `auth/` `sr/` `dsr/` `partner/` `retailer/` | the screens of each panel |
 
 ## SR (salesman)
 
@@ -44,6 +45,15 @@ The role comes from the account (set in Admin / Partner panels), never from the 
 * **Ready sale**: sell van stock at the loaded price to an existing shop (search the full directory) or a new shop pinned at the DSR's GPS. A receipt can be printed.
 * **Van stock**, **Expenses** (add/delete), **Settlement**: shows the net amount to hand over, goods to return to the godown, due shops; the DSR counts notes (৳1000 … ৳1), sees the difference, submits. The partner approves or sends it back with a note (the DSR sees it on Home / Settlement and fixes it).
 * **Offline** (queued): save stop, damages, ready sale (existing shop), add expense. A stop with a queued save shows "সিঙ্ক বাকি". Online only: attendance, new-shop ready sale, reset stop, delete expense, settlement submit.
+
+## Partner
+Signs in with the web panel password. Home shows the day's three steps; every other page is in the list below them. Endpoints: [api/partner.md](api/partner.md).
+1. **আউট ফর ডেলিভারি**: make a market (SR memos + a delivery man) → tick the goods while loading → dispatch.
+2. **ভ্যানের হিসাব**: returned goods → damage → SR over/commission → cash, then finish; or send it back to the DM with a note.
+3. **ডে-ক্লোজিং**: the day's money from top to bottom, then close the day. Every van must be settled first.
+
+Also: memos, ready sale, dues (approve a DSR's due request, collect), stock, lots, products & prices, damage, bank deposits & ledger, expenses, delivery men (attendance, wage), settings.
+Needs internet: pages show the last loaded data when offline, but nothing can be saved.
 
 ## Retailer (shop)
 

@@ -71,7 +71,7 @@ final class AuthController extends Controller
         });
     }
 
-    /** Change own password (SR / DSR). Other devices are signed out. */
+    /** Change own password (SR / DSR / partner). Other devices are signed out. */
     public function password(Request $request): Response
     {
         return $this->action(function () use ($request): array {
@@ -107,7 +107,18 @@ final class AuthController extends Controller
     /** Realtime channels this token may listen to (asked by the Node realtime service, see services/node). */
     public function channels(): Response
     {
-        return $this->action(fn(): array => ['channels' => ['user:' . ApiAuthMiddleware::user()['id']]]);
+        return $this->action(function (): array {
+            $user = ApiAuthMiddleware::user();
+            $channels = ['user:' . $user['id']];
+            if ($user['role'] === 'partner') {
+                $p = Database::getInstance()->fetch("SELECT id FROM partners WHERE user_id = ? AND status = 'active' AND deleted_at IS NULL", [$user['id']]);
+                if ($p !== null) {
+                    $channels[] = 'partner:' . $p['id'];
+                }
+            }
+
+            return ['channels' => $channels];
+        });
     }
 
     /** Saves the phone's FCM token so the server can push to it. Idempotent. */
@@ -159,6 +170,14 @@ final class AuthController extends Controller
 
             return $base + ($r === null ? [] : [
                 'dsr_id' => (int) $r['id'], 'code' => $r['code'], 'partner' => $r['partner'], 'photo' => ApiUrl::abs($r['photo_path']),
+            ]);
+        }
+
+        if ($user['role'] === 'partner') {
+            $r = $db->fetch('SELECT id, name, owner_name, address, logo_path FROM partners WHERE user_id = ? AND deleted_at IS NULL', [$user['id']]);
+
+            return $base + ($r === null ? [] : [
+                'partner_id' => (int) $r['id'], 'partner' => $r['name'], 'owner' => $r['owner_name'], 'address' => $r['address'], 'photo' => ApiUrl::abs($r['logo_path']),
             ]);
         }
 

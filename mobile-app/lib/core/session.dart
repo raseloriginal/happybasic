@@ -4,10 +4,11 @@ import 'api.dart';
 import 'offline.dart';
 import 'push.dart';
 import 'realtime.dart';
+import 'voice.dart';
 import 'store.dart';
 import 'tracker.dart';
 
-/// Who is signed in. The role ('sr' | 'dsr' | 'retailer') decides which panel the app shows.
+/// Who is signed in. The role ('sr' | 'dsr' | 'retailer' | 'partner') decides which panel the app shows.
 class AuthState extends ChangeNotifier {
   String? role;
   Map<String, dynamic> profile = {};
@@ -75,6 +76,7 @@ class AuthState extends ChangeNotifier {
 
   Future<void> signOutLocal() async {
     Realtime.instance.stop();
+    Voice.instance.hangUp();
     Tracker.instance.stop();
     await PushService.instance.stop();
     await ApiClient.setToken(null);

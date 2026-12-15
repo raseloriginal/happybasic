@@ -7,6 +7,7 @@ use App\Controllers\Admin\AppController;
 use App\Controllers\Admin\CompanyController;
 use App\Controllers\Admin\DashboardController;
 use App\Controllers\Admin\DealerController;
+use App\Controllers\Admin\InstantTalkController;
 use App\Controllers\Admin\PartnerController;
 use App\Controllers\Admin\PlatformFeeController;
 use App\Controllers\Admin\SalesmanController;
@@ -26,6 +27,11 @@ $router->group(['prefix' => 'admin', 'middleware' => [CsrfMiddleware::class]], s
         $router->get('/', [DashboardController::class, 'index'])->name('admin.index');
         $router->get('/dashboard', [DashboardController::class, 'index'])->name('admin.dashboard');
         $router->get('/health', [DashboardController::class, 'health'])->name('admin.health');
+
+        // Instant Talk (live voice to a partner / SR / DSR). /live/channels is called by the Node realtime service.
+        $router->get('/instant-talk', [InstantTalkController::class, 'index'])->name('admin.instant-talk');
+        $router->get('/live/channels', [InstantTalkController::class, 'channels']);
+        $router->post('/instant-talk/signal', [InstantTalkController::class, 'signal']);
 
         $resources = [
             'partners' => PartnerController::class,

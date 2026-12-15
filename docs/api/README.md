@@ -1,6 +1,6 @@
 # Mobile App API — `/api/v1`
 
-The Android app (one app for **SR, DSR and Retailer**) talks to this API. Everything is JSON over HTTPS.
+The Android app (one app for **SR, DSR, Partner and Retailer**) talks to this API. Everything is JSON over HTTPS.
 
 | Doc | Content |
 |---|---|
@@ -8,6 +8,7 @@ The Android app (one app for **SR, DSR and Retailer**) talks to this API. Everyt
 | [auth.md](auth.md) | login, profile, password, push device, app version / download |
 | [sr.md](sr.md) | SR endpoints |
 | [dsr.md](dsr.md) | DSR endpoints |
+| [partner.md](partner.md) | Partner endpoints |
 | [retailer.md](retailer.md) | Retailer endpoints |
 | [../MOBILE_APP_FLOW.md](../MOBILE_APP_FLOW.md) | how the app works end to end (screens, offline, GPS, push, printing) |
 
@@ -26,8 +27,8 @@ The app's server address is compiled in (`--dart-define=API_BASE=...`) and can b
 3. The token is a normal tracked login session (`user_sessions`, 30 days, sliding). It appears in **Admin → Settings → Login Sessions** as `অ্যাপ · <phone model>` and can be revoked there. Changing the password signs out the user's other devices.
 4. **401** on any call = session over → the app clears its data and shows the login screen.
 
-Roles: `sr`, `dsr`, `retailer`. A role can only call its own prefix (`/sr/*`, `/dsr/*`, `/retailer/*`); another role's token gets **401**.
-Partners and admins use the web panels, not the app.
+Roles: `sr`, `dsr`, `partner`, `retailer`. A role can only call its own prefix (`/sr/*`, `/dsr/*`, `/partner/*`, `/retailer/*`); another role's token gets **401**.
+Partners can use both the app and the web panel. Admins use the web panel only.
 
 ## Required / useful headers
 
@@ -65,10 +66,10 @@ Error: HTTP 4xx and
 Every write (POST / PUT / DELETE) may carry `X-Op-Id`. The server runs that op **at most once per user** and stores the result;
 a repeat of the same id (lost response, offline-queue retry, double tap) gets the stored response back with header `X-Op-Replayed: 1` and changes nothing.
 Rules for the app: generate the id **once per user action**, reuse it for every retry of that action, never reuse it for a different action.
-Applies to `/sr/*` and `/dsr/*` writes. (`/auth/*`, `/device` and `/retailer/*` are naturally repeatable.)
+Applies to `/sr/*`, `/dsr/*` and `/partner/*` writes. (`/auth/*`, `/device` and `/retailer/*` are naturally repeatable.)
 
 Offline-capable writes (the app queues them when there is no network): SR create order, SR complete day, DSR save stop, ready sale (existing shop), damages, expense add.
-Online-only writes: login, SR add shop, DSR attendance, settlement submit, anything that edits/deletes an existing server record.
+Online-only writes: login, everything under `/partner/*`, SR add shop, DSR attendance, settlement submit, anything that edits/deletes an existing server record.
 
 ## Dates, money, ids
 

@@ -312,7 +312,7 @@ final class Order
     // ---------------------------------------------------------------------
 
     /**
-     * @param array{from?:string, to?:string, sr_id?:int|null, company_id?:int|null, status?:string|null, q?:string|null} $f
+     * @param array{from?:string, to?:string, sr_id?:int|null, company_id?:int|null, retailer_id?:int|null, status?:string|null, q?:string|null} $f
      * @return list<array<string, mixed>>
      */
     public static function forPartner(int $partnerId, array $f): array
@@ -326,6 +326,10 @@ final class Order
         if (!empty($f['company_id'])) {
             $where[] = 'o.company_id = ?';
             $params[] = $f['company_id'];
+        }
+        if (!empty($f['retailer_id'])) {
+            $where[] = 'o.retailer_id = ?';
+            $params[] = $f['retailer_id'];
         }
         if (!empty($f['status'])) {
             $where[] = 'o.status = ?';

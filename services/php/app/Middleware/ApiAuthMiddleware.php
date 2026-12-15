@@ -21,7 +21,7 @@ final class ApiAuthMiddleware
         $token = PanelAuth::bearer();
         $row = $token === null ? null : UserSession::findValid($token);
         $user = $row === null ? null : Database::getInstance()->fetch(
-            "SELECT id, name, phone, role, status FROM users WHERE id = ? AND role IN ('sr', 'dsr', 'retailer') AND status = 'active' AND deleted_at IS NULL",
+            "SELECT id, name, phone, role, status FROM users WHERE id = ? AND role IN ('sr', 'dsr', 'retailer', 'partner') AND status = 'active' AND deleted_at IS NULL",
             [$row['user_id']]
         );
         if ($user === null) {

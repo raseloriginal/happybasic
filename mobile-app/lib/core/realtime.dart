@@ -7,6 +7,7 @@ import 'package:http/http.dart' as http;
 import 'api.dart';
 import 'offline.dart';
 import 'push.dart';
+import 'voice.dart';
 
 /// Live connection to the Node realtime service (Server-Sent Events, `/rt/app`).
 /// While the app is open the server pushes events the moment they happen:
@@ -115,6 +116,10 @@ class Realtime {
       final j = jsonDecode(raw);
       if (j is Map<String, dynamic>) d = j;
     } catch (_) {}
+    if (event == 'rtc') {
+      Voice.instance.onSignal(d); // Instant Talk signaling (admin live voice)
+      return;
+    }
     if (event == 'notify') {
       Notifier.show('${d['title'] ?? 'Happy'}', '${d['body'] ?? ''}', nid: d['nid']?.toString());
     }

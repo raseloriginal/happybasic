@@ -5,19 +5,34 @@ declare(strict_types=1);
 use App\Controllers\Api\AppReleaseController;
 use App\Controllers\Api\AuthController;
 use App\Controllers\Api\DsrApiController;
+use App\Controllers\Api\PartnerApiController;
 use App\Controllers\Api\RetailerApiController;
+use App\Controllers\Api\RtcController;
 use App\Controllers\Api\SrController;
 use App\Controllers\Dsr\AttendanceController as DsrAttendance;
 use App\Controllers\Dsr\DeliveryController as DsrDelivery;
 use App\Controllers\Dsr\ExpenseController as DsrExpense;
 use App\Controllers\Dsr\SettlementController as DsrSettlement;
 use App\Controllers\Dsr\TrackController as DsrTrack;
+use App\Controllers\Partner\CompanyLedgerController as PartnerLedger;
+use App\Controllers\Partner\DayClosingController as PartnerClosing;
+use App\Controllers\Partner\DeliveryManController as PartnerDm;
+use App\Controllers\Partner\DsrMonitorController as PartnerDmMonth;
+use App\Controllers\Partner\DueController as PartnerDue;
+use App\Controllers\Partner\LotController as PartnerLot;
+use App\Controllers\Partner\OrderController as PartnerOrder;
+use App\Controllers\Partner\ProductController as PartnerProduct;
+use App\Controllers\Partner\ReadySellController as PartnerReady;
+use App\Controllers\Partner\SettingsController as PartnerSettings;
+use App\Controllers\Partner\SettlementController as PartnerSettlement;
+use App\Controllers\Partner\TripController as PartnerTrip;
 use App\Controllers\Sr\OrderController as SrOrder;
 use App\Controllers\Sr\ProfileController as SrProfile;
 use App\Middleware\ApiAuthMiddleware;
 use App\Middleware\ApiMiddleware;
 use App\Middleware\DsrAuthMiddleware;
 use App\Middleware\IdempotencyMiddleware;
+use App\Middleware\PartnerAuthMiddleware;
 use App\Middleware\RetailerAuthMiddleware;
 use App\Middleware\SrAuthMiddleware;
 use Core\Router;
@@ -43,6 +58,10 @@ $router->group(['prefix' => 'api/v1', 'middleware' => [ApiMiddleware::class]], s
         $router->post('/auth/password', [AuthController::class, 'password']);
         $router->post('/device', [AuthController::class, 'device']);
         $router->get('/auth/channels', [AuthController::class, 'channels']);
+
+        // Instant Talk: the app answers an admin's live-voice call (any role).
+        $router->get('/rtc/config', [RtcController::class, 'config']);
+        $router->post('/rtc/signal', [RtcController::class, 'signal']);
     });
 
     // SR
@@ -91,6 +110,75 @@ $router->group(['prefix' => 'api/v1', 'middleware' => [ApiMiddleware::class]], s
         $router->post('/expenses', [DsrExpense::class, 'store']);
         $router->delete('/expenses/{id:\d+}', [DsrExpense::class, 'destroy']);
         $router->post('/settlement', [DsrSettlement::class, 'submit']);
+    });
+
+    // Partner: reads are PartnerApiController, writes are the web panel's own actions
+    $router->group(['prefix' => 'partner', 'middleware' => [PartnerAuthMiddleware::class, IdempotencyMiddleware::class]], static function (Router $router): void {
+        $router->get('/home', [PartnerApiController::class, 'home']);
+
+        $router->get('/trips', [PartnerApiController::class, 'trips']);
+        $router->get('/trips/planner', [PartnerTrip::class, 'planner']);
+        $router->post('/trips', [PartnerTrip::class, 'store']);
+        $router->get('/trips/{id:\d+}', [PartnerTrip::class, 'show']);
+        $router->post('/trips/{id:\d+}/check-all', [PartnerApiController::class, 'checkAll']);
+        $router->post('/trips/{id:\d+}/items', [PartnerTrip::class, 'addItem']);
+        $router->put('/trips/{id:\d+}/items/{product:\d+}', [PartnerTrip::class, 'updateItem']);
+        $router->delete('/trips/{id:\d+}/items/{product:\d+}', [PartnerTrip::class, 'removeItem']);
+        $router->delete('/trips/{id:\d+}/srs/{sr:\d+}', [PartnerTrip::class, 'removeSr']);
+        $router->delete('/trips/{id:\d+}', [PartnerTrip::class, 'destroy']);
+        $router->post('/trips/{id:\d+}/dispatch', [PartnerTrip::class, 'dispatch']);
+
+        $router->get('/settlements', [PartnerApiController::class, 'settlements']);
+        $router->post('/settlements/{id:\d+}/approve', [PartnerSettlement::class, 'approve']);
+        $router->post('/settlements/{id:\d+}/send-back', [PartnerSettlement::class, 'sendBack']);
+        $router->post('/settlements/{id:\d+}/expenses', [PartnerSettlement::class, 'addExpense']);
+        $router->delete('/settlements/{id:\d+}/expenses/{expense:\d+}', [PartnerSettlement::class, 'deleteExpense']);
+
+        $router->get('/day-closing', [PartnerApiController::class, 'dayClosing']);
+        $router->post('/day-closing/close', [PartnerClosing::class, 'close']);
+        $router->post('/day-closing/reopen', [PartnerClosing::class, 'reopen']);
+
+        $router->get('/orders', [PartnerApiController::class, 'orders']);
+        $router->get('/shops/{retailer:\d+}/orders', [PartnerApiController::class, 'shopOrders']);
+        $router->post('/orders/{id:\d+}/cancel', [PartnerOrder::class, 'cancel']);
+        $router->post('/orders/{id:\d+}/restore', [PartnerOrder::class, 'restore']);
+
+        $router->get('/products', [PartnerApiController::class, 'products']);
+        $router->post('/products', [PartnerProduct::class, 'store']);
+        $router->post('/products/{id:\d+}', [PartnerProduct::class, 'update']);
+        $router->post('/products/{id:\d+}/toggle', [PartnerProduct::class, 'toggle']);
+        $router->get('/products/{id:\d+}/stock', [PartnerApiController::class, 'stockBook']);
+
+        $router->get('/lots', [PartnerApiController::class, 'lots']);
+        $router->post('/lots', [PartnerLot::class, 'store']);
+        $router->get('/damage', [PartnerApiController::class, 'damage']);
+        $router->get('/expenses', [PartnerApiController::class, 'expenses']);
+
+        $router->get('/bank', [PartnerApiController::class, 'bank']);
+        $router->get('/bank/statement', [PartnerApiController::class, 'statement']);
+        $router->post('/bank', [PartnerLedger::class, 'store']);
+
+        $router->get('/ready-sell', [PartnerApiController::class, 'readySell']);
+        $router->get('/ready-sell/shops', [PartnerReady::class, 'shops']);
+        $router->post('/ready-sell/shops', [PartnerReady::class, 'storeShop']);
+        $router->post('/ready-sell', [PartnerReady::class, 'store']);
+
+        $router->get('/dues', [PartnerApiController::class, 'dues']);
+        $router->post('/dues/settings', [PartnerDue::class, 'settings']);
+        $router->post('/dues/{id:\d+}/approve', [PartnerDue::class, 'approve']);
+        $router->post('/dues/shops/{retailer:\d+}/collect', [PartnerDue::class, 'collectShop']);
+        $router->post('/due-requests/{id:\d+}/approve', [PartnerDue::class, 'approveRequest']);
+        $router->post('/due-requests/{id:\d+}/reject', [PartnerDue::class, 'rejectRequest']);
+
+        $router->get('/delivery-men', [PartnerApiController::class, 'deliveryMen']);
+        $router->get('/delivery-men/{id:\d+}/ledger', [PartnerApiController::class, 'dmLedger']);
+        $router->post('/delivery-men', [PartnerDm::class, 'store']);
+        $router->post('/delivery-men/{id:\d+}/entries', [PartnerDmMonth::class, 'addEntry']);
+        $router->post('/delivery-men/{id:\d+}/days', [PartnerDmMonth::class, 'setDay']);
+
+        $router->get('/settings', [PartnerApiController::class, 'settings']);
+        $router->post('/settings/info', [PartnerSettings::class, 'saveInfo']);
+        $router->post('/settings/companies/{id:\d+}/toggle', [PartnerSettings::class, 'toggleCompany']);
     });
 
     // Retailer (shop)

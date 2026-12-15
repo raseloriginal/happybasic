@@ -74,7 +74,7 @@ final class PanelAuth
 
     /**
      * Mobile app sign-in: one phone + password for every role. The role is whatever the account has
-     * (SR, DSR or retailer), so the app opens the matching panel. Returns a bearer token, no cookie/session.
+     * (SR, DSR, retailer or partner), so the app opens the matching panel. Returns a bearer token, no cookie/session.
      *
      * @return array{user: array<string, mixed>, token: string}
      */
@@ -91,7 +91,7 @@ final class PanelAuth
         $phone = Phone::normalize($phoneInput);
         if ($phone !== null) {
             $user = $db->fetch(
-                "SELECT * FROM users WHERE phone = ? AND role IN ('sr', 'dsr', 'retailer') AND deleted_at IS NULL LIMIT 1",
+                "SELECT * FROM users WHERE phone = ? AND role IN ('sr', 'dsr', 'retailer', 'partner') AND deleted_at IS NULL LIMIT 1",
                 [$phone]
             );
         }
@@ -107,6 +107,9 @@ final class PanelAuth
             $password = \App\Models\Retailer::phoneKey($password);
         }
 
+        if (($user['role'] ?? null) === 'partner') {
+            $pinTyped = false; // the shared PIN never opens a partner's money and stock: web panel password only
+        }
         if ($user === null || !($pinTyped || password_verify($password, (string) $user['password']))) {
             ActivityLog::record('Failed', 'Auth', 'Failed app sign-in for ' . mb_substr($phoneInput, 0, 40), $user !== null ? (int) $user['id'] : null);
             throw new HttpError('ভুল পিন বা পাসওয়ার্ড', 422);
@@ -148,7 +151,7 @@ final class PanelAuth
      * @param list<string> $roles
      * @return array{name: string, role: string}|null
      */
-    public static function lookup(string $phoneInput, array $roles = ['sr', 'dsr', 'retailer']): ?array
+    public static function lookup(string $phoneInput, array $roles = ['sr', 'dsr', 'retailer', 'partner']): ?array
     {
         $db = Database::getInstance();
         $phone = Phone::normalize($phoneInput);

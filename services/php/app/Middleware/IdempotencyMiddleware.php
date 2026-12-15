@@ -65,10 +65,14 @@ final class IdempotencyMiddleware
 
     private static function userId(): int
     {
-        try {
-            return (int) SrAuthMiddleware::sr()['user_id'];
-        } catch (\LogicException) {
-            return (int) DsrAuthMiddleware::dsr()['user_id'];
+        foreach ([SrAuthMiddleware::sr(...), DsrAuthMiddleware::dsr(...)] as $who) {
+            try {
+                return (int) $who()['user_id'];
+            } catch (\LogicException) {
+                continue;
+            }
         }
+
+        return (int) PartnerAuthMiddleware::partner()['user_id'];
     }
 }

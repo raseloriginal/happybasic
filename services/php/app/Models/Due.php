@@ -258,7 +258,7 @@ final class Due
         });
     }
 
-    public const PAY_METHODS = ['cash' => 'নগদ', 'bkash' => 'বিকাশ', 'nagad' => 'নগদ (Nagad)'];
+    public const PAY_METHODS = ['cash' => 'নগদ', 'bkash' => 'বিকাশ', 'nagad' => 'নগদ (Nagad)', 'bank' => 'ব্যাংক'];
 
     /**
      * Shop pays an amount: it clears the oldest approved, settled memo first, then the next.

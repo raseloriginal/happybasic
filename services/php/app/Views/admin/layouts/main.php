@@ -46,6 +46,13 @@
                 <span>Dashboard</span>
             </a>
 
+            <a href="<?= e(url('/admin/instant-talk')) ?>" data-no-spa class="nav-item <?= ($activeNav ?? '') === 'instant-talk' ? 'is-active' : '' ?>">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                    <path d="M12 2a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z"/><path d="M19 10v1a7 7 0 0 1-14 0v-1"/><line x1="12" y1="18" x2="12" y2="22"/>
+                </svg>
+                <span>Instant Talk</span>
+            </a>
+
             <a href="<?= e(url('/admin/partners')) ?>" class="nav-item <?= ($activeNav ?? '') === 'partners' ? 'is-active' : '' ?>">
                 <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
                     <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/>
@@ -157,5 +164,6 @@
 <script src="<?= e(asset('admin/js/pages/platform-fees.js')) ?>"></script>
 <script src="<?= e(asset('admin/js/pages/settings.js')) ?>"></script>
 <script src="<?= e(asset('admin/js/pages/app.js')) ?>"></script>
+<script src="<?= e(asset('admin/js/pages/instant-talk.js')) ?>"></script>
 </body>
 </html>

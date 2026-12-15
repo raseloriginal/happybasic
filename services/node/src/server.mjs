@@ -36,7 +36,7 @@ const server = http.createServer((req, res) => {
   const url = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
 
   // Public (proxied by the web server): the client's own token / cookie is checked by PHP.
-  const rt = /\/rt\/(app|partner)$/.exec(url.pathname);
+  const rt = /\/rt\/(app|partner|admin)$/.exec(url.pathname);
   if (req.method === 'GET' && rt) {
     stream(req, res, rt[1]);
     return undefined;

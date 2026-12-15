@@ -302,13 +302,13 @@ Future<void> pumpApp(WidgetTester tester, Widget home) async {
   final auth = AuthState();
   await tester.pumpWidget(ChangeNotifierProvider<AuthState>.value(
     value: auth,
-    child: MaterialApp(
+    child: RepaintBoundary(child: MaterialApp(
       theme: buildTheme(),
       localizationsDelegates: const [GlobalMaterialLocalizations.delegate, GlobalWidgetsLocalizations.delegate, GlobalCupertinoLocalizations.delegate],
       locale: const Locale('bn', 'BD'),
       supportedLocales: const [Locale('bn', 'BD'), Locale('en')],
       home: home,
-    ),
+    )),
   ));
 }
 

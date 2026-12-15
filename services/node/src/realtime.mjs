@@ -1,7 +1,9 @@
 // Realtime (Server-Sent Events). PHP POSTs events to /publish; apps and browsers listen on
 //   GET /rt/app      Authorization: Bearer <app token>   -> channel user:<id>
 //   GET /rt/partner  (partner panel cookie)              -> channel partner:<id>
+//   GET /rt/admin    (admin panel cookie)                -> channel admin:<id>
 // PHP stays the only place that knows who a token/cookie belongs to: it is asked once per connection.
+// Instant Talk (admin <-> app live voice) rides on these same channels as `rtc` signaling events.
 const subs = new Map(); // channel -> Set<res>
 const MAX_BODY = 512 * 1024;
 const MAX_LIFE_MS = 15 * 60 * 1000; // clients reconnect, so a revoked session stops listening within 15 minutes
@@ -14,6 +16,10 @@ async function channelsOf(req, kind) {
     if (!req.headers.authorization) return null;
     headers.Authorization = req.headers.authorization;
     path = '/api/v1/auth/channels';
+  } else if (kind === 'admin') {
+    if (!req.headers.cookie) return null;
+    headers.Cookie = req.headers.cookie;
+    path = '/admin/live/channels';
   } else {
     if (!req.headers.cookie) return null;
     headers.Cookie = req.headers.cookie;
