@@ -105,6 +105,7 @@
                 $('adminSrDrawerTitle').textContent = s ? 'Edit Salesman (SR)' : 'Add Salesman (SR)';
                 $('adminSrSubmitBtn').textContent = s ? 'Update SR' : 'Save SR';
                 H.setPasswordMode(form, 'sr_password', Boolean(s));
+                $('sr_pin').value = '';
                 ownershipSelect.value = s ? s.ownership : 'Owned';
                 partnerSelect.value = s && s.ownership === 'Owned' ? String(s.partner_id) : (partnerFilter.value || '');
                 H.setSelectOptions(dealerSelect, activeOr(dealers, s?.dealer_id), 'Select dealer', s?.dealer_id ?? '',

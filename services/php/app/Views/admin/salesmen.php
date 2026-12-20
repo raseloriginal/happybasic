@@ -190,6 +190,12 @@
                 </div>
 
                 <div class="form-group span-2">
+                    <label for="sr_pin">App PIN (4 digits)</label>
+                    <input id="sr_pin" name="pin" type="text" inputmode="numeric" pattern="\d{4}" maxlength="4" autocomplete="off" placeholder="Optional; leave blank to keep">
+                    <small class="muted">Once set, the default PIN 1234 stops working for this SR.</small>
+                </div>
+
+                <div class="form-group span-2">
                     <label for="sr_status">Status <span class="req">*</span></label>
                     <select id="sr_status" name="status" required>
                         <option value="Active">Active</option>

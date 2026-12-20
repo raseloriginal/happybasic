@@ -79,12 +79,14 @@ final class SalesmanController extends AdminController
             'number' => 'required|string|max:30',
             'company_id' => 'required|integer',
             'password' => $this->passwordRule($creating),
+            'pin' => $this->pinRule(),
             'daily_target' => 'nullable|numeric|min:0|max:9999999999',
         ], [
             'partner_id.required' => 'Please select a partner.',
             'company_id.required' => 'Please select a company.',
             'dealer_id.required' => 'Please select a dealer.',
             'dealer_profit_share.required' => 'Enter the dealer profit share.',
+            'pin.regex' => 'PIN must be exactly 4 digits.',
         ]);
 
         $data['phone'] = $this->phone($data);

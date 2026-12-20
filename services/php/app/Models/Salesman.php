@@ -165,7 +165,7 @@ final class Salesman
 
         return self::db()->transaction(static function (Database $db) use ($d): array {
             self::syncLink($db, $d);
-            $userId = User::createAccount($d['name'], $d['phone'], $d['password'], 'sr', $d['status']);
+            $userId = User::createAccount($d['name'], $d['phone'], $d['password'], 'sr', $d['status'], $d['pin'] ?? null);
             $db->execute(
                 'INSERT INTO salesmen (partner_id, company_id, user_id, name, phone, joining_date, status, daily_target) VALUES (?, ?, ?, ?, ?, CURDATE(), ?, ?)',
                 [$d['partner_id'], $d['company_id'], $userId, $d['name'], $d['phone'], $d['status'], $d['daily_target']]
@@ -183,7 +183,7 @@ final class Salesman
 
         return self::db()->transaction(static function (Database $db) use ($id, $d, $current): array {
             self::syncLink($db, $d, $id);
-            User::syncAccount((int) $current['user_id'], $d['name'], $d['phone'], $d['status'], $d['password'] ?? null);
+            User::syncAccount((int) $current['user_id'], $d['name'], $d['phone'], $d['status'], $d['password'] ?? null, $d['pin'] ?? null);
             $db->execute(
                 'UPDATE salesmen SET partner_id = ?, company_id = ?, name = ?, phone = ?, status = ?, daily_target = ? WHERE id = ?',
                 [$d['partner_id'], $d['company_id'], $d['name'], $d['phone'], $d['status'], $d['daily_target'], $id]

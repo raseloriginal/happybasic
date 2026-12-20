@@ -64,7 +64,7 @@ final class DeliveryMan
     public static function create(int $partnerId, array $d): array
     {
         return self::db()->transaction(static function (Database $db) use ($partnerId, $d): array {
-            $userId = User::createAccount($d['name'], $d['phone'], $d['password'], 'dsr', $d['status']);
+            $userId = User::createAccount($d['name'], $d['phone'], $d['password'], 'dsr', $d['status'], $d['pin'] ?? null);
             $db->execute(
                 'INSERT INTO delivery_men (partner_id, user_id, name, phone, salary, daily_wage, status) VALUES (?, ?, ?, ?, ?, ?, ?)',
                 [$partnerId, $userId, $d['name'], $d['phone'], $d['salary'], $d['daily_wage'], $d['status']]
@@ -110,10 +110,10 @@ final class DeliveryMan
         });
     }
 
-    public static function resetPassword(int $partnerId, int $id, string $password): array
+    public static function resetPassword(int $partnerId, int $id, ?string $password, ?string $pin = null): array
     {
         $current = self::findOrFail($partnerId, $id);
-        User::syncAccount((int) $current['user_id'], $current['name'], $current['phone'], $current['status'], $password);
+        User::syncAccount((int) $current['user_id'], $current['name'], $current['phone'], $current['status'], $password, $pin);
         UserSession::revokeAllForUser((int) $current['user_id']);
 
         return $current;

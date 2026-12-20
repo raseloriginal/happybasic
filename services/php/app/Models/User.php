@@ -13,8 +13,8 @@ final class User extends Model
 {
     protected static string $table = 'users';
     protected static string $primaryKey = 'id';
-    protected static array $fillable = ['name', 'email', 'phone', 'password', 'role', 'status', 'deleted_at'];
-    protected static array $hidden = ['password'];
+    protected static array $fillable = ['name', 'email', 'phone', 'password', 'pin', 'role', 'status', 'deleted_at'];
+    protected static array $hidden = ['password', 'pin'];
 
     public static function register(string $name, string $email, string $plainPassword): int|string
     {
@@ -40,26 +40,34 @@ final class User extends Model
     }
 
     /** Creates a phone-login account for a partner / dealer / SR. */
-    public static function createAccount(string $name, string $phone, string $password, string $role, string $status): int
+    public static function createAccount(string $name, string $phone, string $password, string $role, string $status, ?string $pin = null): int
     {
         self::assertPhoneAvailable($phone);
 
-        return (int) self::create([
+        $data = [
             'name' => $name,
             'phone' => $phone,
             'password' => Auth::hashPassword($password),
             'role' => $role,
             'status' => $status,
-        ]);
+        ];
+        if ($pin !== null && $pin !== '') {
+            $data['pin'] = Auth::hashPassword($pin);
+        }
+
+        return (int) self::create($data);
     }
 
-    public static function syncAccount(int $userId, string $name, string $phone, string $status, ?string $password = null): void
+    public static function syncAccount(int $userId, string $name, string $phone, string $status, ?string $password = null, ?string $pin = null): void
     {
         self::assertPhoneAvailable($phone, $userId);
 
         $data = ['name' => $name, 'phone' => $phone, 'status' => $status];
         if ($password !== null && $password !== '') {
             $data['password'] = Auth::hashPassword($password);
+        }
+        if ($pin !== null && $pin !== '') {
+            $data['pin'] = Auth::hashPassword($pin);
         }
 
         self::update($userId, $data);

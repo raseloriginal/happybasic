@@ -62,6 +62,7 @@
                 ${edit ? `<label class="dm-check"><input type="checkbox" name="active" ${p.status_key !== 'inactive' ? 'checked' : ''}> চালু আছে (বন্ধ করলে অ্যাপে লগইন হবে না)</label>
                     <label class="pd-lb">নতুন পাসওয়ার্ড (বদলাতে চাইলে)<input class="pd-in" name="password" minlength="6" placeholder="খালি রাখলে আগেরটাই থাকবে"></label>`
                     : '<label class="pd-lb">পাসওয়ার্ড *<input class="pd-in" name="password" minlength="6" required placeholder="অন্তত 6 অক্ষর"></label>'}
+                <label class="pd-lb">অ্যাপ PIN (4 ডিজিট, ঐচ্ছিক)<input class="pd-in" name="pin" inputmode="numeric" pattern="\d{4}" maxlength="4" autocomplete="off" placeholder="দিলে ডিফল্ট 1234 বন্ধ হবে"></label>
                 <div class="lt-hint">${edit ? 'ফোন বদলালে নতুন নম্বরে অ্যাপে লগইন করতে হবে।' : 'সেভ করলে এই ফোন নম্বর আর পাসওয়ার্ডে ডেলিভারি অ্যাপে লগইন করা যাবে। আজ থেকে হাজিরা গোনা শুরু হবে।'}</div>`,
             `<button type="button" class="bk-sec" data-x>বাতিল</button><button type="submit" class="pd-save" data-save>${edit ? 'সেভ করুন' : 'ডেলিভারি ম্যান যোগ করুন'}</button>`);
         }
@@ -141,7 +142,7 @@
             const body = { name: v.name.value.trim(), number: v.number.value.trim(), daily_wage: v.daily_wage.value, salary: v.salary.value || 0 };
             if (!m.p.id) {
                 await H.submitAction(btn, f, 'যোগ হচ্ছে…', async () => {
-                    const res = await H.api('POST', H.url('/partner/delivery-men'), { ...body, password: v.password.value });
+                    const res = await H.api('POST', H.url('/partner/delivery-men'), { ...body, password: v.password.value, pin: v.pin.value });
                     if (res?.dsr?.id) await uploadPhoto(res.dsr.id, v.photo);
                     return res;
                 });
@@ -150,7 +151,7 @@
             await H.submitAction(btn, f, 'সেভ হচ্ছে…', async () => {
                 const res = await H.api('PUT', H.url(`/partner/delivery-men/${m.p.id}`), { ...body, status: v.active.checked ? 'active' : 'inactive' });
                 await uploadPhoto(m.p.id, v.photo);
-                if (v.password.value) await H.api('POST', H.url(`/partner/delivery-men/${m.p.id}/password`), { password: v.password.value });
+                if (v.password.value || v.pin.value) await H.api('POST', H.url(`/partner/delivery-men/${m.p.id}/password`), { password: v.password.value, pin: v.pin.value });
                 return res;
             });
         });

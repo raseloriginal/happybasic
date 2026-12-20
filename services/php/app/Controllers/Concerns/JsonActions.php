@@ -69,6 +69,12 @@ trait JsonActions
     }
 
     /** @return list<string> */
+    /** Optional 4-digit app PIN. */
+    protected function pinRule(): array
+    {
+        return ['nullable', 'regex:/^\d{4}$/'];
+    }
+
     protected function passwordRule(bool $required): array
     {
         return [$required ? 'required' : 'nullable', 'string', 'min:6', 'max:72'];

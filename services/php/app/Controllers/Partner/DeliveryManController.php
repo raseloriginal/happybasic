@@ -82,10 +82,15 @@ final class DeliveryManController extends PartnerController
     public function resetPassword(Request $request, int $id): Response
     {
         return $this->action(function () use ($request, $id): array {
-            $data = $this->check($request, ['password' => $this->passwordRule(true)]);
-            $row = DeliveryMan::resetPassword($this->partnerId(), $id, (string) $data['password']);
+            $data = $this->check($request, ['password' => $this->passwordRule(false), 'pin' => $this->pinRule()], ['pin.regex' => 'PIN ঠিক 4 ডিজিটের হতে হবে।']);
+            $password = (string) ($data['password'] ?? '');
+            $pin = (string) ($data['pin'] ?? '');
+            if ($password === '' && $pin === '') {
+                throw new HttpError('নতুন পাসওয়ার্ড বা PIN দিন।', 422);
+            }
+            $row = DeliveryMan::resetPassword($this->partnerId(), $id, $password, $pin);
             $this->log('Updated', 'DSR', "Partner reset password of DSR \"{$row['name']}\"");
-            return ['message' => "\"{$row['name']}\"-এর পাসওয়ার্ড রিসেট হয়েছে। নতুন পাসওয়ার্ডটি DSR-কে দিন।"];
+            return ['message' => "\"{$row['name']}\"-এর লগইন তথ্য বদলানো হয়েছে। নতুন পাসওয়ার্ড/PIN DSR-কে দিন।"];
         });
     }
 
@@ -109,8 +114,9 @@ final class DeliveryManController extends PartnerController
         ];
         if ($creating) {
             $rules['password'] = $this->passwordRule(true);
+            $rules['pin'] = $this->pinRule();
         }
-        $data = $this->check($request, $rules);
+        $data = $this->check($request, $rules, ['pin.regex' => 'PIN ঠিক 4 ডিজিটের হতে হবে।']);
 
         $salary = (float) $data['salary'];
         if ($salary < 0 || $salary > 9999999) {
@@ -128,6 +134,7 @@ final class DeliveryManController extends PartnerController
             'salary' => round($salary, 2),
             'daily_wage' => round($wage, 2),
             'password' => $creating ? (string) $data['password'] : null,
+            'pin' => $creating ? (string) ($data['pin'] ?? '') : null,
             'status' => $creating ? 'active' : $this->statusFrom($request),
         ];
     }

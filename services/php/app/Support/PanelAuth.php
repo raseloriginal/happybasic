@@ -110,7 +110,7 @@ final class PanelAuth
         if (($user['role'] ?? null) === 'partner') {
             $pinTyped = false; // the shared PIN never opens a partner's money and stock: web panel password only
         }
-        if ($user === null || !($pinTyped || password_verify($password, (string) $user['password']))) {
+        if ($user === null || !self::secretOk($user, $password, $pinTyped)) {
             ActivityLog::record('Failed', 'Auth', 'Failed app sign-in for ' . mb_substr($phoneInput, 0, 40), $user !== null ? (int) $user['id'] : null);
             throw new HttpError('ভুল পিন বা পাসওয়ার্ড', 422);
         }
@@ -120,9 +120,20 @@ final class PanelAuth
 
         $token = UserSession::start((int) $user['id'], true, $ip, (string) $request->header('User-Agent', ''));
         ActivityLog::record('Login', 'Auth', 'Signed in to the mobile app', (int) $user['id']);
-        unset($user['password']);
+        unset($user['password'], $user['pin']);
 
         return ['user' => $user, 'token' => $token];
+    }
+
+    /** Password, or the account's own PIN. The shared PIN works only while no own PIN is set. */
+    private static function secretOk(array $user, string $typed, bool $sharedPinTyped): bool
+    {
+        $pin = in_array($user['role'], ['sr', 'dsr'], true) ? (string) ($user['pin'] ?? '') : '';
+        if ($pin !== '' ? password_verify($typed, $pin) : $sharedPinTyped) {
+            return true;
+        }
+
+        return password_verify($typed, (string) $user['password']);
     }
 
     /** Mobile app sign-out: revokes the token the request came with. */
@@ -197,7 +208,7 @@ final class PanelAuth
             [$phone, $role]
         );
 
-        if ($user === null || !($pinTyped || password_verify($password, (string) $user['password']))) {
+        if ($user === null || !self::secretOk($user, $password, $pinTyped)) {
             ActivityLog::record('Failed', 'Auth', "Failed {$panel} sign-in for " . mb_substr($phoneInput, 0, 40), $user !== null ? (int) $user['id'] : null);
             throw new HttpError(in_array($role, ['sr', 'dsr', 'retailer'], true) ? 'ভুল পিন বা পাসওয়ার্ড' : 'Invalid phone number or password.', 422);
         }

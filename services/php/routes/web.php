@@ -5,6 +5,7 @@ declare(strict_types=1);
 use App\Controllers\Api\AppReleaseController;
 use App\Controllers\AuthController;
 use App\Controllers\HomeController;
+use App\Controllers\SiteController;
 use App\Middleware\CsrfMiddleware;
 use App\Middleware\GuestMiddleware;
 use Core\Router;
@@ -12,7 +13,11 @@ use Core\Router;
 /** @var Router $router */
 
 // Public pages
-$router->get('/', [HomeController::class, 'index'])->name('home');
+$router->get('/', [SiteController::class, 'home'])->name('home');
+$router->get('/privacy', [SiteController::class, 'privacy']);
+$router->get('/terms', [SiteController::class, 'terms']);
+$router->get('/data-deletion', [SiteController::class, 'dataDeletion']);
+$router->get('/contact', [SiteController::class, 'contact']);
 
 // Health & Service endpoints
 $router->get('/api/health', [HomeController::class, 'health'])->name('api.health');
