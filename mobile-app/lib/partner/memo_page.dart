@@ -92,12 +92,40 @@ class _MemoPageState extends State<MemoPage> with PLoad {
               ),
             ),
         ],
+        if (live.isNotEmpty) PDashed('📦 সামারি (ভ্যানে তোলার তালিকা)', height: 56, onTap: () => _summary(live)),
         PDashed('🚚 মার্কেটে পাঠান →', height: 56, onTap: () async {
           await pPush(context, const TripsPage());
           reload();
         }),
       ],
     );
+  }
+
+  /// Total ordered qty per product across the listed memos — what the DM loads on the van.
+  Future<void> _summary(List<Map<String, dynamic>> orders) async {
+    final by = <int, Map<String, dynamic>>{};
+    for (final o in orders) {
+      for (final i in pl(o['items'])) {
+        final e = by.putIfAbsent(int0(i['product_id']), () => {...i, 'pcs': 0});
+        e['pcs'] = int0(e['pcs']) + int0(i['pcs']);
+      }
+    }
+    final rows = by.values.toList()..sort((a, b) => '${a['name']}'.compareTo('${b['name']}'));
+    final sel = pl(data?['srs']).where((s) => s['id'] == _sr).firstOrNull;
+    await pSheet(context, (s, set) => PCol([
+          PSheetHead(lead: const Text('📦', style: TextStyle(fontSize: 30)), title: 'ভ্যানে তোলার সামারি', sub: '${sel == null ? 'সব SR' : sel['name']} · ${['আজ', 'গতকাল', '7 দিন'][_day]} · ${bn(orders.length)}টি মেমো · ${bn(rows.length)}টি পণ্য'),
+          for (final i in rows)
+            Container(
+              padding: const EdgeInsets.only(bottom: 10), decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: PC.line2))),
+              child: Row(children: [
+                PImg(i, size: 48),
+                const SizedBox(width: 10),
+                Expanded(child: Text('${i['name']}', maxLines: 2, overflow: TextOverflow.ellipsis, style: hs(14.5, w: w7))),
+                const SizedBox(width: 8),
+                Text(qtyOf(i, i['pcs']), style: nt(15)),
+              ]),
+            ),
+        ]));
   }
 
   Widget _srTile(int? id, String a, String n, int c, Color color) {
