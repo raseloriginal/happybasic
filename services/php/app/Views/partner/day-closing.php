@@ -262,6 +262,49 @@ $statusTone = $closed ? 'ok' : (!$allSettled || $hasGap ? 'danger' : 'info');
         </div>
     </section>
 
+    <?php $coRows = $c['companies'] ?? []; ?>
+    <section class="dcx-card">
+        <div class="dcx-h"><h2>কোম্পানি অনুযায়ী অর্ডার ও ডেলিভারি</h2><small>কোম্পানিতে ক্লিক করলে প্রোডাক্ট তালিকা দেখাবে</small></div>
+        <?php if ($coRows === []): ?>
+            <p class="text-muted">এই দিনে কোনো অর্ডার নেই।</p>
+        <?php else: ?>
+            <div class="dcx-sr dcx-sr-h"><span>কোম্পানি</span><span>অর্ডার</span><span>ডেলিভারি</span><span>বাকি</span></div>
+            <?php foreach ($coRows as $i => $co): $left = $co['ordered'] - $co['delivered']; ?>
+                <button type="button" class="dcx-sr dcx-co" data-co-open="<?= $i ?>" style="width:100%;text-align:left;background:none;border:0;cursor:pointer">
+                    <span><b><?= e($co['name']) ?></b><small><?= Bn::num(count($co['items'])) ?>টি প্রোডাক্ট</small></span>
+                    <span><?= $money((float) $co['ordered']) ?></span>
+                    <span class="tone-ok"><?= $money((float) $co['delivered']) ?></span>
+                    <span class="<?= $left > 0.004 ? 'tone-danger' : '' ?>"><?= $left > 0.004 ? $money($left) : '—' ?></span>
+                </button>
+            <?php endforeach; ?>
+        <?php endif; ?>
+    </section>
+    <?php foreach ($coRows as $i => $co): ?>
+    <div class="modal-overlay" id="coModal<?= $i ?>" aria-hidden="true">
+        <div class="modal-panel" role="dialog" aria-modal="true">
+            <div class="modal-head">
+                <h2 class="section-title"><?= e($co['name']) ?> · <?= e(Bn::digits(date('d M Y', strtotime($date)))) ?></h2>
+                <button type="button" class="icon-btn" data-modal-close aria-label="বন্ধ করুন">✕</button>
+            </div>
+            <div class="modal-body" style="overflow-x:auto">
+                <table class="table">
+                    <thead><tr><th>প্রোডাক্ট</th><th class="text-right">অর্ডার পিস</th><th class="text-right">অর্ডার টাকা</th><th class="text-right">ডেলিভারি পিস</th><th class="text-right">ডেলিভারি টাকা</th></tr></thead>
+                    <tbody>
+                    <?php foreach ($co['items'] as $it): ?>
+                        <tr><td><?= e($it['product']) ?></td>
+                            <td class="text-right tabular"><?= Bn::num($it['ordered_pcs']) ?></td>
+                            <td class="text-right tabular"><?= $money((float) $it['ordered_amt']) ?></td>
+                            <td class="text-right tabular"><?= Bn::num($it['delivered_pcs']) ?></td>
+                            <td class="text-right tabular"><?= $money((float) $it['delivered_amt']) ?></td></tr>
+                    <?php endforeach; ?>
+                    </tbody>
+                    <tfoot><tr><th>মোট</th><th></th><th class="text-right tabular"><?= $money((float) $co['ordered']) ?></th><th></th><th class="text-right tabular"><?= $money((float) $co['delivered']) ?></th></tr></tfoot>
+                </table>
+            </div>
+        </div>
+    </div>
+    <?php endforeach; ?>
+
     <div class="dcx-two">
         <section class="dcx-card">
             <div class="dcx-h"><h2>SR ওভার / কমিশন · আজ</h2></div>

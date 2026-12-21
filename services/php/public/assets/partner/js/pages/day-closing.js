@@ -14,6 +14,11 @@
         const box = app.querySelector('[data-close-box]');
 
         app.addEventListener('click', async (e) => {
+            const co = e.target.closest('[data-co-open]');
+            if (co) {
+                document.getElementById('coModal' + co.dataset.coOpen)?.classList.add('is-open');
+                return;
+            }
             const f = e.target.closest('[data-fix]');
             if (f) {
                 fix = f.dataset.fix;

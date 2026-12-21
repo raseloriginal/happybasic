@@ -89,6 +89,7 @@ final class DayClosing
         $receivedCashTotal = 0.0;
         $unsubmittedCash = 0.0;
 
+        $companyRows = [];
         $ordersTotal = 0;
         $ordersDelivered = 0;
         $ordersCancelled = 0;
@@ -381,6 +382,33 @@ final class DayClosing
                     'commission' => round(abs((float) $r['comm_oc']), 2),
                 ];
             }
+
+            // Per-company ordered vs delivered (base rate) with product lines
+            foreach ($db->fetchAll(
+                "SELECT c.id AS company_id, c.name AS company, p.name AS product,
+                        SUM(oi.ordered_pcs) AS ordered_pcs, SUM(oi.delivered_pcs) AS delivered_pcs,
+                        SUM(oi.ordered_pcs * oi.base_rate_pc) AS ordered_amt,
+                        SUM(oi.delivered_pcs * oi.base_rate_pc) AS delivered_amt
+                 FROM order_items oi
+                 JOIN orders o ON o.id = oi.order_id
+                 JOIN products p ON p.id = oi.product_id
+                 JOIN companies c ON c.id = p.company_id
+                 WHERE o.trip_id IN ({$idList}) AND o.status <> 'cancelled'
+                 GROUP BY c.id, c.name, p.id, p.name
+                 ORDER BY c.name ASC, delivered_amt DESC, p.name ASC"
+            ) as $r) {
+                $cid = (int) $r['company_id'];
+                $companyRows[$cid] ??= ['id' => $cid, 'name' => (string) $r['company'], 'ordered' => 0.0, 'delivered' => 0.0, 'items' => []];
+                $companyRows[$cid]['ordered'] += (float) $r['ordered_amt'];
+                $companyRows[$cid]['delivered'] += (float) $r['delivered_amt'];
+                $companyRows[$cid]['items'][] = [
+                    'product' => (string) $r['product'],
+                    'ordered_pcs' => (int) $r['ordered_pcs'],
+                    'delivered_pcs' => (int) $r['delivered_pcs'],
+                    'ordered_amt' => round((float) $r['ordered_amt'], 2),
+                    'delivered_amt' => round((float) $r['delivered_amt'], 2),
+                ];
+            }
         }
 
         $goodsOut = round($goodsOut, 2);
@@ -514,6 +542,7 @@ final class DayClosing
             'warehouse' => $warehouse,
             'trips' => $trips,
             'sr_oc' => $srRows,
+            'companies' => array_values($companyRows),
             'pnl' => [
                 'delivered_base' => $deliveredBase,
                 'fifo_cost' => $fifoCostTotal,
