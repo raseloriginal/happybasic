@@ -231,6 +231,8 @@
         }
 
         // total ordered qty per product over the listed memos (cancelled excluded) — the van loading list
+        let sumRows = []; let sumTitle = '';
+        const qtyTxt = (i) => (i.qty_per_unit > 1 ? `${Math.floor(i.pcs / i.qty_per_unit)} ${i.unit_type} ${i.pcs % i.qty_per_unit} pcs` : `${i.pcs} pcs`);
         function summary() {
             const by = new Map();
             const list = shown().filter((o) => stage(o) !== 'cancel');
@@ -239,17 +241,61 @@
                 r.pcs += i.pcs;
                 by.set(i.product_id, r);
             }));
-            const rows = [...by.values()].sort((a, b) => a.name.localeCompare(b.name));
-            const img = (i) => (i.image ? `<img src="${esc(i.image)}" alt="" style="width:100%;height:100%;object-fit:cover">`
-                : `<span>${esc(i.code || '')}</span>`);
-            document.getElementById('memoSummarySub').textContent = `${H.bnNum(list.length)}টি মেমো · ${H.bnNum(rows.length)}টি পণ্য`;
-            document.getElementById('memoSummaryRows').innerHTML = rows.length ? rows.map((i) => `
-                <div style="display:flex;align-items:center;gap:12px;padding:8px 0;border-bottom:1px solid var(--border)">
-                    <div style="width:52px;height:52px;border-radius:12px;overflow:hidden;flex:none;display:grid;place-items:center;background:${esc(i.tint || '#eff6ff')};font-weight:700">${img(i)}</div>
-                    <b style="flex:1">${esc(i.name)}</b>
-                    <span style="text-align:right"><b>${H.bnNum(i.pcs)} পিস</b>${i.qty_per_unit > 1 ? `<br><small>${esc(H.bnDigits(`${Math.floor(i.pcs / i.qty_per_unit)} ${i.unit_type} ${i.pcs % i.qty_per_unit} pcs`))}</small>` : ''}</span>
-                </div>`).join('') : '<p>কোনো মেমো নেই।</p>';
+            sumRows = [...by.values()].sort((a, b) => a.name.localeCompare(b.name));
+            const f = app.querySelector('[name=from]').value; const t = app.querySelector('[name=to]').value;
+            sumTitle = `ভ্যানে তোলার সামারি · ${f === t ? f : `${f} → ${t}`}`;
+            const img = (i) => (i.image ? `<img src="${esc(i.image)}" alt="" style="width:100%;height:100%;object-fit:cover">` : esc(i.code || ''));
+            const tp = sumRows.reduce((a, i) => a + i.pcs, 0);
+            document.getElementById('memoSummarySub').textContent = `${H.bnNum(list.length)}টি মেমো · ${H.bnNum(sumRows.length)}টি পণ্য · মোট ${H.bnNum(tp)} পিস`;
+            const td = 'padding:3px 8px;border-bottom:1px solid var(--border)';
+            document.getElementById('memoSummaryRows').innerHTML = sumRows.length ? `
+                <table style="width:100%;border-collapse:collapse;font-size:13px;line-height:1.2">
+                    <thead><tr style="text-align:left;color:var(--text-muted,#667)"><th style="${td};width:28px">#</th><th style="${td};width:34px"></th><th style="${td}">পণ্য</th><th style="${td};text-align:right">পিস</th><th style="${td};text-align:right">ইউনিট</th></tr></thead>
+                    <tbody>${sumRows.map((i, n) => `<tr>
+                        <td style="${td}">${H.bnNum(n + 1)}</td>
+                        <td style="${td}"><div style="width:28px;height:28px;border-radius:6px;overflow:hidden;display:grid;place-items:center;font-size:10px;font-weight:700;background:${esc(i.tint || '#eff6ff')}">${img(i)}</div></td>
+                        <td style="${td}">${esc(i.name)}</td>
+                        <td style="${td};text-align:right"><b>${H.bnNum(i.pcs)}</b></td>
+                        <td style="${td};text-align:right">${i.qty_per_unit > 1 ? esc(H.bnDigits(qtyTxt(i))) : '—'}</td></tr>`).join('')}</tbody>
+                    <tfoot><tr><td style="${td}" colspan="3"><b>মোট</b></td><td style="${td};text-align:right"><b>${H.bnNum(tp)}</b></td><td style="${td}"></td></tr></tfoot>
+                </table>` : '<p>কোনো মেমো নেই।</p>';
             H.openModal('memoSummaryModal');
+        }
+
+        // draw the same table on a canvas and save it as a PNG
+        async function summaryPng(btn) {
+            if (!sumRows.length) return;
+            btn.disabled = true;
+            const imgs = await Promise.all(sumRows.map((i) => new Promise((ok) => {
+                if (!i.image) return ok(null);
+                const im = new Image(); im.onload = () => ok(im); im.onerror = () => ok(null); im.src = i.image;
+            })));
+            const W = 720; const RH = 44; const top = 70; const Hh = top + RH * (sumRows.length + 2) + 16;
+            const sc = 2; const cv = document.createElement('canvas'); cv.width = W * sc; cv.height = Hh * sc;
+            const g = cv.getContext('2d'); g.scale(sc, sc);
+            const ff = 'system-ui, "Noto Sans Bengali", "Segoe UI", sans-serif';
+            g.fillStyle = '#fff'; g.fillRect(0, 0, W, Hh);
+            g.fillStyle = '#111'; g.font = `bold 18px ${ff}`; g.fillText(sumTitle, 16, 30);
+            g.fillStyle = '#667'; g.font = `13px ${ff}`; g.fillText(document.getElementById('memoSummarySub').textContent, 16, 52);
+            const line = (y) => { g.strokeStyle = '#e3e6ec'; g.beginPath(); g.moveTo(16, y); g.lineTo(W - 16, y); g.stroke(); };
+            g.font = `bold 13px ${ff}`; g.fillStyle = '#667';
+            g.fillText('#', 20, top + 28); g.fillText('পণ্য', 110, top + 28); g.textAlign = 'right'; g.fillText('পিস', 560, top + 28); g.fillText('ইউনিট', W - 20, top + 28); g.textAlign = 'left';
+            line(top + RH - 2);
+            sumRows.forEach((i, n) => {
+                const y = top + RH * (n + 1);
+                g.fillStyle = '#111'; g.font = `13px ${ff}`; g.fillText(String(n + 1), 20, y + 28);
+                if (imgs[n]) { g.save(); g.beginPath(); g.roundRect(48, y + 4, 36, 36, 6); g.clip(); g.drawImage(imgs[n], 48, y + 4, 36, 36); g.restore(); }
+                else { g.fillStyle = i.tint || '#eff6ff'; g.beginPath(); g.roundRect(48, y + 4, 36, 36, 6); g.fill(); g.fillStyle = '#334'; g.font = `bold 11px ${ff}`; g.textAlign = 'center'; g.fillText(i.code || '', 66, y + 27); g.textAlign = 'left'; }
+                g.fillStyle = '#111'; g.font = `13px ${ff}`; g.fillText(i.name, 110, y + 28, 340);
+                g.textAlign = 'right'; g.font = `bold 14px ${ff}`; g.fillText(String(i.pcs), 560, y + 28);
+                g.font = `12px ${ff}`; g.fillText(i.qty_per_unit > 1 ? qtyTxt(i) : '—', W - 20, y + 28); g.textAlign = 'left';
+                line(y + RH - 2);
+            });
+            const y = top + RH * (sumRows.length + 1);
+            g.fillStyle = '#111'; g.font = `bold 14px ${ff}`; g.fillText('মোট', 110, y + 28); g.textAlign = 'right'; g.fillText(String(sumRows.reduce((a, i) => a + i.pcs, 0)), 560, y + 28);
+            const a = document.createElement('a');
+            a.href = cv.toDataURL('image/png'); a.download = `van-summary-${app.querySelector('[name=from]').value}.png`; a.click();
+            btn.disabled = false;
         }
 
         function render() {
@@ -266,6 +312,8 @@
         });
         app.addEventListener('click', async (e) => {
             if (e.target.closest('[data-mm-summary]')) { summary(); return; }
+            const png = e.target.closest('[data-mm-png]');
+            if (png) { summaryPng(png); return; }
             const t = e.target.closest('[data-tab]');
             if (t) { st.tab = t.dataset.tab; render(); return; }
             const v = e.target.closest('[data-view]');

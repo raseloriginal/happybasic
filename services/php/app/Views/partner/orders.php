@@ -63,7 +63,7 @@
     </div>
 </div>
 <div class="modal-overlay" id="memoSummaryModal" aria-hidden="true">
-    <div class="modal-panel modal-lg" role="dialog" aria-modal="true" aria-labelledby="memoSummaryTitle">
+    <div class="modal-panel" role="dialog" aria-modal="true" aria-labelledby="memoSummaryTitle">
         <div class="modal-head">
             <h2 id="memoSummaryTitle" class="section-title">📦 ভ্যানে তোলার সামারি</h2>
             <button type="button" class="icon-btn" data-modal-close aria-label="বন্ধ করুন">✕</button>
@@ -72,6 +72,7 @@
             <p class="page-sub" id="memoSummarySub"></p>
             <div id="memoSummaryRows"></div>
         </div>
+        <div class="modal-foot"><button type="button" class="btn btn-primary" data-mm-png>⬇ ছবি হিসেবে ডাউনলোড</button></div>
     </div>
 </div>
 <?php $this->endSection(); ?>
