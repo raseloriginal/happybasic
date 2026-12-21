@@ -117,7 +117,7 @@ final class DsrDelivery
                      WHERE o.trip_id = v.trip_id AND oi.product_id = v.product_id AND o.is_ready_sale = 1) AS ready_sold,
                     (SELECT COALESCE(SUM(oi.delivery_oc), 0) FROM order_items oi JOIN orders o ON o.id = oi.order_id
                      WHERE o.trip_id = v.trip_id AND oi.product_id = v.product_id AND o.status <> 'cancelled') AS delivery_oc,
-                    (SELECT COALESCE(SUM(GREATEST(oi.ordered_pcs - oi.delivered_pcs, 0)), 0) FROM order_items oi JOIN orders o ON o.id = oi.order_id
+                    (SELECT COALESCE(SUM(GREATEST(CAST(oi.ordered_pcs AS SIGNED) - CAST(oi.delivered_pcs AS SIGNED), 0)), 0) FROM order_items oi JOIN orders o ON o.id = oi.order_id
                      WHERE o.trip_id = v.trip_id AND oi.product_id = v.product_id AND o.status <> 'pending' AND o.is_ready_sale = 0) AS returned,
                     (SELECT COALESCE(SUM(dd.qty_pcs), 0) FROM delivery_damages dd WHERE dd.trip_id = v.trip_id AND dd.product_id = v.product_id) AS damaged
              FROM trip_van_stocks v

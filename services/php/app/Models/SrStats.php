@@ -63,7 +63,7 @@ final class SrStats
                     COALESCE(SUM(CASE WHEN o.status IN ('delivered', 'due', 'partial') THEN oi.delivered_pcs ELSE 0 END), 0) AS delivered_pcs,
                     COALESCE(SUM(CASE
                         WHEN o.status = 'cancelled' AND o.trip_id IS NOT NULL THEN oi.ordered_pcs
-                        WHEN o.status IN ('delivered', 'due', 'partial') THEN GREATEST(0, oi.ordered_pcs - oi.delivered_pcs)
+                        WHEN o.status IN ('delivered', 'due', 'partial') THEN GREATEST(0, CAST(oi.ordered_pcs AS SIGNED) - CAST(oi.delivered_pcs AS SIGNED))
                         ELSE 0
                     END), 0) AS returned_pcs
              FROM order_items oi
