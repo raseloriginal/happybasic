@@ -266,9 +266,10 @@
         async function summaryPng(btn) {
             if (!sumRows.length) return;
             btn.disabled = true;
+            try {
             const imgs = await Promise.all(sumRows.map((i) => new Promise((ok) => {
                 if (!i.image) return ok(null);
-                const im = new Image(); im.onload = () => ok(im); im.onerror = () => ok(null); im.src = i.image;
+                const im = new Image(); im.crossOrigin = 'anonymous'; im.onload = () => ok(im); im.onerror = () => ok(null); im.src = i.image;
             })));
             const W = 720; const RH = 44; const top = 70; const Hh = top + RH * (sumRows.length + 2) + 16;
             const sc = 2; const cv = document.createElement('canvas'); cv.width = W * sc; cv.height = Hh * sc;
@@ -284,8 +285,8 @@
             sumRows.forEach((i, n) => {
                 const y = top + RH * (n + 1);
                 g.fillStyle = '#111'; g.font = `13px ${ff}`; g.fillText(String(n + 1), 20, y + 28);
-                if (imgs[n]) { g.save(); g.beginPath(); g.roundRect(48, y + 4, 36, 36, 6); g.clip(); g.drawImage(imgs[n], 48, y + 4, 36, 36); g.restore(); }
-                else { g.fillStyle = i.tint || '#eff6ff'; g.beginPath(); g.roundRect(48, y + 4, 36, 36, 6); g.fill(); g.fillStyle = '#334'; g.font = `bold 11px ${ff}`; g.textAlign = 'center'; g.fillText(i.code || '', 66, y + 27); g.textAlign = 'left'; }
+                if (imgs[n]) { g.save(); g.beginPath(); rr(g, 48, y + 4, 36, 36, 6); g.clip(); g.drawImage(imgs[n], 48, y + 4, 36, 36); g.restore(); }
+                else { g.fillStyle = i.tint || '#eff6ff'; g.beginPath(); rr(g, 48, y + 4, 36, 36, 6); g.fill(); g.fillStyle = '#334'; g.font = `bold 11px ${ff}`; g.textAlign = 'center'; g.fillText(i.code || '', 66, y + 27); g.textAlign = 'left'; }
                 g.fillStyle = '#111'; g.font = `13px ${ff}`; g.fillText(i.name, 110, y + 28, 340);
                 g.textAlign = 'right'; g.font = `bold 14px ${ff}`; g.fillText(String(i.pcs), 560, y + 28);
                 g.font = `12px ${ff}`; g.fillText(i.qty_per_unit > 1 ? qtyTxt(i) : '—', W - 20, y + 28); g.textAlign = 'left';
@@ -293,10 +294,15 @@
             });
             const y = top + RH * (sumRows.length + 1);
             g.fillStyle = '#111'; g.font = `bold 14px ${ff}`; g.fillText('মোট', 110, y + 28); g.textAlign = 'right'; g.fillText(String(sumRows.reduce((a, i) => a + i.pcs, 0)), 560, y + 28);
+            const blob = await new Promise((ok) => cv.toBlob(ok, 'image/png'));
             const a = document.createElement('a');
-            a.href = cv.toDataURL('image/png'); a.download = `van-summary-${app.querySelector('[name=from]').value}.png`; a.click();
-            btn.disabled = false;
+            a.href = URL.createObjectURL(blob); a.download = `van-summary-${app.querySelector('[name=from]').value}.png`;
+            document.body.appendChild(a); a.click(); a.remove();
+            setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+            } catch (err) { H.showToast('ছবি তৈরি হয়নি। আবার চেষ্টা করুন।'); } finally { btn.disabled = false; }
         }
+        const rr = (g, x, y, w, h, r) => { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); };
+        document.querySelector('[data-mm-png]')?.addEventListener('click', (e) => summaryPng(e.currentTarget));
 
         function render() {
             kpis(); tabs();
@@ -312,8 +318,6 @@
         });
         app.addEventListener('click', async (e) => {
             if (e.target.closest('[data-mm-summary]')) { summary(); return; }
-            const png = e.target.closest('[data-mm-png]');
-            if (png) { summaryPng(png); return; }
             const t = e.target.closest('[data-tab]');
             if (t) { st.tab = t.dataset.tab; render(); return; }
             const v = e.target.closest('[data-view]');
