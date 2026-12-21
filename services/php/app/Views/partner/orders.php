@@ -23,6 +23,7 @@
 
     <div class="mm-bar">
         <div class="pd-chips" id="mmTabs"></div>
+        <button type="button" class="btn btn-secondary" data-mm-summary>📦 সামারি</button>
         <span class="mm-view" role="group" aria-label="দেখার ধরন">
             <button type="button" class="is-on" data-view="list">☰ তালিকা</button>
             <button type="button" data-view="map">🗺 ম্যাপ</button>
@@ -59,6 +60,18 @@
                 <button type="submit" class="btn btn-primary" data-me-save>মেমো সেভ করুন</button>
             </div>
         </form>
+    </div>
+</div>
+<div class="modal-overlay" id="memoSummaryModal" aria-hidden="true">
+    <div class="modal-panel modal-lg" role="dialog" aria-modal="true" aria-labelledby="memoSummaryTitle">
+        <div class="modal-head">
+            <h2 id="memoSummaryTitle" class="section-title">📦 ভ্যানে তোলার সামারি</h2>
+            <button type="button" class="icon-btn" data-modal-close aria-label="বন্ধ করুন">✕</button>
+        </div>
+        <div class="modal-body">
+            <p class="page-sub" id="memoSummarySub"></p>
+            <div id="memoSummaryRows"></div>
+        </div>
     </div>
 </div>
 <?php $this->endSection(); ?>

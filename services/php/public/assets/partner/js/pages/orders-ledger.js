@@ -230,6 +230,28 @@
             side();
         }
 
+        // total ordered qty per product over the listed memos (cancelled excluded) — the van loading list
+        function summary() {
+            const by = new Map();
+            const list = shown().filter((o) => stage(o) !== 'cancel');
+            list.forEach((o) => o.items.forEach((i) => {
+                const r = by.get(i.product_id) || { ...i, pcs: 0 };
+                r.pcs += i.pcs;
+                by.set(i.product_id, r);
+            }));
+            const rows = [...by.values()].sort((a, b) => a.name.localeCompare(b.name));
+            const img = (i) => (i.image ? `<img src="${esc(i.image)}" alt="" style="width:100%;height:100%;object-fit:cover">`
+                : `<span>${esc(i.code || '')}</span>`);
+            document.getElementById('memoSummarySub').textContent = `${H.bnNum(list.length)}টি মেমো · ${H.bnNum(rows.length)}টি পণ্য`;
+            document.getElementById('memoSummaryRows').innerHTML = rows.length ? rows.map((i) => `
+                <div style="display:flex;align-items:center;gap:12px;padding:8px 0;border-bottom:1px solid var(--border)">
+                    <div style="width:52px;height:52px;border-radius:12px;overflow:hidden;flex:none;display:grid;place-items:center;background:${esc(i.tint || '#eff6ff')};font-weight:700">${img(i)}</div>
+                    <b style="flex:1">${esc(i.name)}</b>
+                    <span style="text-align:right"><b>${H.bnNum(i.pcs)} পিস</b>${i.qty_per_unit > 1 ? `<br><small>${esc(H.bnDigits(`${Math.floor(i.pcs / i.qty_per_unit)} ${i.unit_type} ${i.pcs % i.qty_per_unit} pcs`))}</small>` : ''}</span>
+                </div>`).join('') : '<p>কোনো মেমো নেই।</p>';
+            H.openModal('memoSummaryModal');
+        }
+
         function render() {
             kpis(); tabs();
             if (st.view === 'list') list(); else { pins(); side(); }
@@ -243,6 +265,7 @@
             if (e.target.matches('[data-mm-co]')) { st.co = e.target.value; render(); }
         });
         app.addEventListener('click', async (e) => {
+            if (e.target.closest('[data-mm-summary]')) { summary(); return; }
             const t = e.target.closest('[data-tab]');
             if (t) { st.tab = t.dataset.tab; render(); return; }
             const v = e.target.closest('[data-view]');
