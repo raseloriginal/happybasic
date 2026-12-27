@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Controllers\PanelAuthController;
+use App\Controllers\Partner\AnalyticsController;
 use App\Controllers\Partner\AttendanceController;
 use App\Controllers\Partner\BankController;
 use App\Controllers\Partner\CompanyLedgerController;
@@ -35,6 +36,8 @@ $router->group(['prefix' => 'partner', 'middleware' => [CsrfMiddleware::class]],
     $router->group(['middleware' => [PartnerAuthMiddleware::class]], static function (Router $router): void {
         $router->get('/', [DashboardController::class, 'index'])->name('partner.index');
         $router->get('/dashboard', [DashboardController::class, 'index'])->name('partner.dashboard');
+
+        $router->get('/analytics', [AnalyticsController::class, 'index'])->name('partner.analytics');
 
         $router->get('/trips', [TripController::class, 'index'])->name('partner.trips');
         $router->get('/trips/planner', [TripController::class, 'planner']);

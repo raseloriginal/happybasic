@@ -84,6 +84,10 @@ $navOn = static fn(string $key): string => ($activeNav ?? '') === $key ? ' is-ac
             <?php endforeach; ?>
 
             <span class="nav-label">বিক্রি</span>
+            <a href="<?= e(url('/partner/analytics')) ?>" class="nav-item<?= $navOn('analytics') ?>" data-nav-key="analytics">
+                <?= $navIcon('<path d="M3 3v18h18"/><path d="M8 17v-5M13 17V8M18 17v-9"/>') ?>
+                <span class="nav-text">বিশ্লেষণ</span>
+            </a>
             <a href="<?= e(url($navMemo['path'])) ?>" class="nav-item<?= $navOn('orders') ?>" data-nav-key="orders">
                 <?= $navIcon($navMemo['icon']) ?>
                 <span class="nav-text"><?= e($navMemo['label']) ?></span>
@@ -151,7 +155,7 @@ $navOn = static fn(string $key): string => ($activeNav ?? '') === $key ? ' is-ac
 <div class="toast-stack" id="toastStack" aria-live="polite"></div>
 
 <script src="<?= e(asset('partner/js/partner.js')) ?>"></script>
-<?php foreach (['trips', 'settlements', 'products', 'lots', 'delivery-men', 'orders-ledger', 'attendance', 'dsr-monitor', 'dues', 'live', 'stock', 'bank', 'day-closing', 'settings', 'ready-sell', 'due-requests'] as $pageJs): ?>
+<?php foreach (['trips', 'settlements', 'products', 'lots', 'delivery-men', 'orders-ledger', 'attendance', 'dsr-monitor', 'dues', 'live', 'stock', 'bank', 'day-closing', 'settings', 'ready-sell', 'due-requests', 'analytics'] as $pageJs): ?>
 <script src="<?= e(asset("partner/js/pages/{$pageJs}.js")) ?>"></script>
 <?php endforeach; ?>
 </body>
