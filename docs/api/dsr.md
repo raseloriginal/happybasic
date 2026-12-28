@@ -62,7 +62,7 @@ Rules (enforced by the server):
 * **Every** non-ready-sale order of that shop on the trip must be included, else 422.
 * `pcs` may be more than ordered but never more than van stock for that product.
 * A cancelled order needs a non-empty `cancel_reason` taken from `cancelReasons` (optionally `"Reason (note)"`).
-* Bill = Σ delivered pcs × SR rate − damage. `paid` up to the bill settles it; anything above collects the shop's old due. Unpaid part becomes the shop's due (status `Due`/`Partial`).
+* Bill = Σ delivered pcs × SR rate − damage − shop `credit` (only when `use_credit: true` is sent). Damage above the bill never lowers the cash; it becomes the shop's credit once the trip is settled. `existing_due` is this partner's part only. `paid` up to the bill settles it; anything above collects the shop's old due. Unpaid part becomes the shop's due (status `Due`/`Partial`).
 * Allowed only while the trip is `dispatched` (not after the settlement is submitted).
 
 Response: `{ ok, message, trip, selectedDate, orders, vanStock, damageProducts }` (fresh state).

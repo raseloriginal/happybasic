@@ -11,7 +11,8 @@ use Core\Database;
 
 /**
  * Trip cash settlement.
- *   System Cash = delivered (SR price) + ready sale + old due collected − damage − new due
+ *   System Cash = delivered (SR price) + ready sale + old due collected + advance − damage − credit used − new due
+ *   (damage = only what came off today's bills; damage above the bill is the shop's credit, see shop_credits)
  *   Net Pay     = System Cash − expenses
  * DSR submits (trip → in_review); partner verifies cash, returned stock & damage then approves (trip → settled)
  * or sends it back (trip → dispatched).
@@ -27,6 +28,33 @@ final class TripSettlement
         return Database::getInstance();
     }
 
+    /** Counted − payable. DMs hand in whole taka, so less than 1 taka is not a gap. */
+    public static function cashGap(float $counted, float $payable): float
+    {
+        $d = round($counted - $payable, 2);
+
+        return abs($d) < 1 ? 0.0 : $d;
+    }
+
+    /**
+     * Shop credit written by trips: damage kept above the bill, cash taken above the bill, credit taken off a bill.
+     *
+     * @param list<int> $tripIds
+     * @return array<int, array{damage:float, advance:float, use:float}> by trip id
+     */
+    public static function credits(array $tripIds): array
+    {
+        $out = array_fill_keys($tripIds, ['damage' => 0.0, 'advance' => 0.0, 'use' => 0.0]);
+        if ($tripIds !== []) {
+            $ids = implode(',', array_map('intval', $tripIds));
+            foreach (self::db()->fetchAll("SELECT trip_id, kind, SUM(amount) AS amt FROM shop_credits WHERE trip_id IN ({$ids}) GROUP BY trip_id, kind") as $r) {
+                $out[(int) $r['trip_id']][$r['kind']] = round((float) $r['amt'], 2);
+            }
+        }
+
+        return $out;
+    }
+
     /** @return array<string, mixed> live figures of a trip (any status) */
     public static function compute(int $tripId): array
     {
@@ -34,7 +62,7 @@ final class TripSettlement
         $t = $db->fetch(
             'SELECT t.*, dm.name AS dsr_name, ts.status AS settlement_status, ts.review_note, ts.cash_counted, ts.cash_diff,
                     ts.cash_notes_json, ts.dsr_note, ts.partner_cash_received, ts.partner_cash_diff,
-                    ts.partner_damage_amount, ts.partner_damage_note,
+                    ts.partner_damage_amount, ts.partner_damage_note, ts.missing_cost, ts.missing_charge, ts.damage_charge,
                     ts.submitted_at, ts.approved_at, ts.net_payable AS submitted_net
              FROM trips t JOIN delivery_men dm ON dm.id = t.dsr_id LEFT JOIN trip_settlements ts ON ts.trip_id = t.id
              WHERE t.id = ?',
@@ -94,7 +122,9 @@ final class TripSettlement
         $readySale = (float) $o['ready_sale'];
         $damage = round((float) ($db->fetch('SELECT COALESCE(SUM(amount), 0) AS a FROM delivery_damages WHERE trip_id = ?', [$tripId])['a'] ?? 0), 2);
         $newDue = (float) $o['new_due'];
-        $systemCash = round($deliveredSr + $readySale + $prior - $damage - $newDue, 2);
+        $credit = self::credits([$tripId])[$tripId];
+        $damageCut = round($damage - $credit['damage'], 2);
+        $systemCash = round($deliveredSr + $readySale + $prior + $credit['advance'] - $damageCut - $credit['use'] - $newDue, 2);
         $net = round($systemCash - $expense, 2);
 
         $live = "o.status <> 'cancelled'";
@@ -237,6 +267,15 @@ final class TripSettlement
             [$tripId]
         ));
 
+        // Due refused by the partner: money the DM had to give back to the shop
+        $refunds = array_map(static fn(array $r): array => [
+            'retailer' => $r['name'], 'amount' => (float) $r['paid'], 'done' => $r['returned_at'] !== null, 'at' => $r['returned_at'],
+        ], $db->fetchAll(
+            "SELECT r.name, q.paid, q.returned_at FROM due_requests q JOIN retailers r ON r.id = q.retailer_id
+             WHERE q.trip_id = ? AND q.status = 'rejected' AND q.paid > 0.004 ORDER BY q.id",
+            [$tripId]
+        ));
+
         $savedNotes = $t['cash_notes_json'] ? (json_decode((string) $t['cash_notes_json'], true) ?: []) : [];
 
         return [
@@ -269,7 +308,11 @@ final class TripSettlement
                 'ready_sale' => $readySale,
                 'prior_due_collected' => $prior,
                 'system_cash' => $systemCash,
-                'damaged_amount' => $damage,
+                'damaged_amount' => $damageCut,
+                'damage_total' => $damage,
+                'damage_credit' => $credit['damage'],
+                'credit_used' => $credit['use'],
+                'shop_advance' => $credit['advance'],
                 'daily_expenses' => $expense,
                 'expense_categories' => $expenseCategories,
                 'delivery_oc' => (float) $o['delivery_oc'],
@@ -292,6 +335,12 @@ final class TripSettlement
                 'companies' => $damageByCompany,
             ],
             'return_items' => $returnItems,
+            'refunds' => $refunds,
+            'charges' => [
+                'missing_cost' => $t['missing_cost'] !== null ? (float) $t['missing_cost'] : null,
+                'missing' => (float) $t['missing_charge'],
+                'damage' => (float) $t['damage_charge'],
+            ],
             'expenses' => $expenseRows,
             'notes' => array_map(static fn(int $v): array => ['value' => $v, 'qty' => (int) ($savedNotes[(string) $v] ?? 0)], self::NOTES),
             'sr_oc_rows' => $srRows,
@@ -321,7 +370,7 @@ final class TripSettlement
         }
         $sum = $s['summary'];
         $net = $sum['net_pay'];
-        $diff = round($counted - $net, 2);
+        $diff = self::cashGap($counted, $net);
         $noteVal = $dsrNote !== null && trim($dsrNote) !== '' ? mb_substr(trim($dsrNote), 0, 255) : null;
 
         self::db()->transaction(static function (Database $db) use ($trip, $sum, $net, $counted, $diff, $clean, $noteVal): void {
@@ -340,7 +389,7 @@ final class TripSettlement
                     partner_cash_received = NULL, partner_cash_diff = NULL, partner_damage_amount = NULL, partner_damage_note = NULL,
                     status = 'submitted', review_note = NULL, submitted_at = NOW()",
                 [$trip['id'], $sum['total_load'], $sum['return_amount'], $sum['total_sales_base'], $sum['total_sales_sr'], $sum['ready_sale'],
-                    $sum['prior_due_collected'], $sum['delivery_oc'], $sum['damaged_amount'], $sum['daily_expenses'], $sum['retailer_due'],
+                    $sum['prior_due_collected'], $sum['delivery_oc'], $sum['damage_total'], $sum['daily_expenses'], $sum['retailer_due'],
                     $net, $counted, $diff, json_encode($clean), $noteVal]
             );
             $db->execute("UPDATE trips SET status = 'in_review' WHERE id = ?", [$trip['id']]);
@@ -430,8 +479,8 @@ final class TripSettlement
         $exp = (float) $db->fetch('SELECT COALESCE(SUM(amount), 0) AS a FROM trip_expenses WHERE trip_id = ?', [$tripId])['a'];
         $net = round(self::compute($tripId)['summary']['system_cash'] - $exp, 2);
         $db->execute(
-            'UPDATE trip_settlements SET expense_total = ?, net_payable = ?, cash_diff = ROUND(cash_counted - ?, 2) WHERE trip_id = ?',
-            [round($exp, 2), $net, $net, $tripId]
+            'UPDATE trip_settlements SET expense_total = ?, net_payable = ?, cash_diff = IF(ABS(cash_counted - ?) < 1, 0, ROUND(cash_counted - ?, 2)) WHERE trip_id = ?',
+            [round($exp, 2), $net, $net, $net, $tripId]
         );
     }
 
@@ -447,8 +496,11 @@ final class TripSettlement
     /**
      * Partner approves a submitted settlement with verified cash received, counted returned goods, and verified damage.
      *
-     * @param array{cash_received?:float|int|string|null, returns?:array<int|string, int|string>, damage_amount?:float|int|string|null, damage_note?:?string} $input
-     * @return array{cash_received:float, cash_diff:float, restocked_pcs:int, damage_amount:float}
+     * Goods that did not come back need a choice (missing_fix): "dm" writes them to the DM at dealer price, "loss" is the
+     * partner's loss. Damage the partner lowers is written to the DM unless damage_fix = "loss".
+     *
+     * @param array{cash_received?:float|int|string|null, returns?:array<int|string, int|string>, missing_fix?:?string, damage_amount?:float|int|string|null, damage_fix?:?string, damage_note?:?string} $input
+     * @return array{cash_received:float, cash_diff:float, restocked_pcs:int, damage_amount:float, missing_pcs:int, missing_charge:float, damage_charge:float}
      */
     public static function approve(int $partnerId, int $tripId, int $approverUserId, array $input = []): array
     {
@@ -470,7 +522,7 @@ final class TripSettlement
                 }
                 $cashReceived = round((float) $input['cash_received'], 2);
             }
-            $partnerCashDiff = round($cashReceived - $netPay, 2);
+            $partnerCashDiff = self::cashGap($cashReceived, $netPay);
 
             // Verified damage per company (company_id => amount); its sum becomes the verified total
             $damageByCo = [];
@@ -500,6 +552,9 @@ final class TripSettlement
             $vans = $db->fetchAll('SELECT * FROM trip_van_stocks WHERE trip_id = ?', [$tripId]);
             $totalRestocked = 0;
             $actualReturnBase = 0.0;
+            $missingPcs = 0;
+            $missingBase = 0.0;
+            $missingCost = 0.0;
             foreach ($vans as $v) {
                 $pid = (int) $v['product_id'];
                 $dispatched = (int) $v['dispatched_pcs'];
@@ -507,8 +562,9 @@ final class TripSettlement
 
                 $rawReturn = $returnsInput[(string) $pid] ?? $returnsInput[$pid] ?? null;
                 if ($rawReturn !== null && $rawReturn !== '') {
-                    if (!is_numeric($rawReturn) || (int) $rawReturn < 0 || (int) $rawReturn > $dispatched) {
-                        throw new HttpError("Returned count must be between 0 and {$dispatched} pcs.", 422);
+                    if (!is_numeric($rawReturn) || (int) $rawReturn < 0 || (int) $rawReturn > $expected) {
+                        $name = $db->fetch('SELECT name FROM products WHERE id = ?', [$pid])['name'] ?? '';
+                        throw new HttpError("{$name}: সর্বোচ্চ {$expected} পিস ফেরত হতে পারে, বাকিটা দোকানে বিক্রি দেখানো আছে। বেশি মাল এলে হিসাবটা DM-কে ফেরত পাঠিয়ে ডেলিভারি ঠিক করান।", 422);
                     }
                     $return = (int) $rawReturn;
                 } else {
@@ -560,6 +616,28 @@ final class TripSettlement
                         }
                     }
                     $db->execute('UPDATE order_items SET fifo_cost_total = ? WHERE id = ?', [round($cost, 2), $line['id']]);
+                }
+
+                // What is neither sold nor back is missing
+                $missingPcs += $expected - $return;
+                $missingBase += ($expected - $return) * (float) $v['base_rate_pc'];
+                foreach ($soldLayers as $layer) {
+                    $missingCost += $layer['pcs'] * $layer['cost'];
+                }
+            }
+
+            $missingFix = (string) ($input['missing_fix'] ?? '');
+            if ($missingPcs > 0 && !in_array($missingFix, ['dm', 'loss'], true)) {
+                throw new HttpError("ভ্যানে {$missingPcs} পিস মাল কম (৳ " . number_format($missingBase, 2) . ')। DM-এর নামে লিখবেন নাকি লোকসান ধরবেন — বাছুন।', 422, ['missing_fix' => ['একটা বাছুন।']]);
+            }
+            $missingCharge = $missingPcs > 0 && $missingFix === 'dm' ? round($missingBase, 2) : 0.0;
+            $damageCharge = ($input['damage_fix'] ?? null) === 'loss' ? 0.0 : round(max(0.0, $dsrDamage - $partnerDamage), 2);
+            foreach ([[$missingCharge, "হারানো মাল {$missingPcs} পিস"], [$damageCharge, 'ড্যামেজ মেলেনি']] as [$charge, $why]) {
+                if ($charge > 0.004) {
+                    $db->execute(
+                        "INSERT INTO dsr_adjustments (partner_id, dsr_id, kind, amount, adj_date, note, created_by) VALUES (?, ?, 'short', ?, ?, ?, ?)",
+                        [$partnerId, $trip['dsr_id'], $charge, $trip['trip_date'], $why . ' · ' . $trip['trip_code'], $approverUserId]
+                    );
                 }
             }
 
@@ -630,10 +708,11 @@ final class TripSettlement
             $db->execute(
                 "UPDATE trip_settlements
                  SET return_base = ?, partner_cash_received = ?, partner_cash_diff = ?,
-                     partner_damage_amount = ?, partner_damage_note = ?,
+                     partner_damage_amount = ?, partner_damage_note = ?, missing_cost = ?, missing_charge = ?, damage_charge = ?,
                      status = 'approved', approved_by = ?, approved_at = NOW()
                  WHERE trip_id = ?",
-                [round($actualReturnBase, 2), $cashReceived, $partnerCashDiff, $partnerDamage, $partnerDamageNote, $approverUserId, $tripId]
+                [round($actualReturnBase, 2), $cashReceived, $partnerCashDiff, $partnerDamage, $partnerDamageNote,
+                    round($missingCost, 2), $missingCharge, $damageCharge, $approverUserId, $tripId]
             );
             $db->execute("UPDATE trips SET status = 'settled', settled_at = NOW() WHERE id = ?", [$tripId]);
 
@@ -642,6 +721,9 @@ final class TripSettlement
                 'cash_diff' => $partnerCashDiff,
                 'restocked_pcs' => $totalRestocked,
                 'damage_amount' => $partnerDamage,
+                'missing_pcs' => $missingPcs,
+                'missing_charge' => $missingCharge,
+                'damage_charge' => $damageCharge,
             ];
         });
     }

@@ -122,19 +122,30 @@ final class Database
         return $this->pdo->rollBack();
     }
 
-    /** @template T @param callable(self): T $callback @return T */
+    /**
+     * Runs the callback in a transaction. When MySQL picks it as a deadlock victim (two people saving the same
+     * goods at once) everything was rolled back, so it is run again, up to 3 more times.
+     *
+     * @template T @param callable(self): T $callback @return T
+     */
     public function transaction(callable $callback): mixed
     {
-        $this->beginTransaction();
-        try {
-            $result = $callback($this);
-            $this->commit();
-            return $result;
-        } catch (Throwable $e) {
-            if ($this->pdo->inTransaction()) {
-                $this->rollBack();
+        for ($try = 1; ; $try++) {
+            $this->beginTransaction();
+            try {
+                $result = $callback($this);
+                $this->commit();
+                return $result;
+            } catch (Throwable $e) {
+                if ($this->pdo->inTransaction()) {
+                    $this->rollBack();
+                }
+                if ($try < 4 && $e instanceof \PDOException && (int) ($e->errorInfo[1] ?? 0) === 1213) {
+                    usleep(random_int(20, 80) * 1000 * $try);
+                    continue;
+                }
+                throw $e;
             }
-            throw $e;
         }
     }
 

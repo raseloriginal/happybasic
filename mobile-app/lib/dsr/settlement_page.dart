@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 
 import '../core/api.dart';
 import '../core/format.dart';
+import '../core/offline.dart';
 import '../ui/common.dart';
 import '../ui/dkit.dart';
 import '../ui/hkit.dart';
@@ -36,11 +37,19 @@ class _SettlementPageState extends State<SettlementPage> {
   int _counted(List<Map<String, dynamic>> notes) => notes.fold(0, (a, n) => a + int0(n['value']) * _qty(n));
 
   Future<void> _submit(List<Map<String, dynamic>> notes, double net) async {
+    // Deliveries still on the phone would be missing from the hand-in
+    if (OfflineQueue.instance.ops.isNotEmpty) await busy(context, OfflineQueue.instance.flush);
+    if (!mounted) return;
+    final waiting = OfflineQueue.instance.ops.length;
+    if (waiting > 0) {
+      toast(context, '${bn(waiting)}টি এন্ট্রি এখনো ফোনে আছে, সার্ভারে যায়নি। নেট চালু করে সব পাঠান, তারপর হিসাব জমা দিন।', error: true);
+      return;
+    }
     final counted = _counted(notes);
     final diff = counted - net;
     final ok = await confirm(
       context, 'সেটেলমেন্ট জমা দেবেন?',
-      body: 'জমা দেওয়ার কথা ${tk(net)}\nগুনে পেয়েছেন ${tk(counted)}\n${diff.abs() < 0.5 ? 'হিসাব মিলেছে ✓' : diff < 0 ? '${tk(-diff)} কম' : '${tk(diff)} বেশি'}',
+      body: 'জমা দেওয়ার কথা ${tk(net)}\nগুনে পেয়েছেন ${tk(counted)}\n${diff.abs() < 1 ? 'হিসাব মিলেছে ✓' : diff < 0 ? '${tk(-diff)} কম' : '${tk(diff)} বেশি'}',
       yes: 'জমা দিন');
     if (!ok || !mounted) return;
     final body = {
@@ -103,6 +112,38 @@ class _SettlementPageState extends State<SettlementPage> {
         ]),
       );
 
+  /// Delivered over / commission per SR whose goods are on this trip (delivery, not order, O/C).
+  void _showOc(List<Map<String, dynamic>> rows) {
+    showHSheet<void>(context, builder: (c) => Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      Text('SR অনুযায়ী ওভার / কমিশন', style: hs(17, w: w8)),
+      Text('ডেলিভারি দেওয়ার পরের হিসাব', style: hs(12, color: HC.muted)),
+      gap12,
+      if (rows.isEmpty) Text('কোনো SR-এর মাল নেই।', style: hs(13, color: HC.muted)),
+      for (final r in rows)
+        Container(
+          margin: const EdgeInsets.only(bottom: 8),
+          padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
+          decoration: BoxDecoration(color: HC.bg, borderRadius: BorderRadius.circular(16)),
+          child: Row(children: [
+            Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('${r['sr_name']}', style: hs(14.5, w: w7)),
+              Text('${r['area'] ?? ''} · ${bn(int0(r['shops']))}টি দোকান', style: hs(11.5, color: HC.muted, num: true)),
+              Text('ওভার ${sMoney(num0(r['over']))} · কমিশন ${sMoney(num0(r['commission']))}', style: hs(11.5, color: HC.muted, num: true)),
+            ])),
+            Text(sMoney(num0(r['delivery_oc'])), style: hs(16, w: w8, color: num0(r['delivery_oc']) < 0 ? HC.red : HC.blue, num: true)),
+          ]),
+        ),
+      Container(
+        padding: const EdgeInsets.only(top: 10),
+        decoration: const BoxDecoration(border: Border(top: BorderSide(color: HC.line))),
+        child: Row(children: [
+          Expanded(child: Text('মোট', style: hs(14, w: w7))),
+          Text(sMoney(rows.fold<double>(0, (a, r) => a + num0(r['delivery_oc']))), style: hs(18, w: w8, num: true)),
+        ]),
+      ),
+    ]));
+  }
+
   Widget _pill(String t, bool dark) => Container(
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
         decoration: BoxDecoration(color: dark ? HC.ink : HC.bg, borderRadius: BorderRadius.circular(999)),
@@ -123,7 +164,7 @@ class _SettlementPageState extends State<SettlementPage> {
     final readySale = num0(sum['ready_sale']), priorDue = num0(sum['prior_due_collected']), oc = num0(sum['delivery_oc']);
     final counted = _counted(notes);
     final diff = counted - net;
-    final ok = diff.abs() < 0.5;
+    final ok = diff.abs() < 1; // whole taka only: paisa is not a gap
 
     if (!editable) {
       return [
@@ -222,9 +263,13 @@ class _SettlementPageState extends State<SettlementPage> {
           if (readySale > 0) _ledger('রেডি সেল (+)', '+${tk(readySale)}', color: HC.blue),
           if (priorDue > 0) _ledger('আগের বাকি আদায় (+)', '+${tk(priorDue)}', color: HC.blue),
           _ledger('ফেরত মালের মূল্য', tk(sum['return_amount']), color: HC.ink2),
-          _ledger('ড্যামেজ পণ্য (−)', '−${tk(sum['damaged_amount'])}', color: HC.red),
+          _ledger('ড্যামেজ পণ্য (−)', '−${tk(sum['damaged_amount'])}', color: HC.red,
+              sub: num0(sum['damage_credit']) > 0 ? Text('আরও ${tk(sum['damage_credit'])} বিলের চেয়ে বেশি · দোকানের পরের বিলে কাটবে', style: hs(11, color: HC.muted, num: true)) : null),
+          if (num0(sum['credit_used']) > 0) _ledger('দোকানের আগের জমা কাটা (−)', '−${tk(sum['credit_used'])}', color: HC.red),
+          if (num0(sum['shop_advance']) > 0) _ledger('দোকানের অগ্রিম (+)', '+${tk(sum['shop_advance'])}', color: HC.blue),
           _ledger('দৈনিক খরচ (−)', '−${tk(sum['daily_expenses'])}', color: HC.red),
-          _ledger('ডেলিভারি O/C (ওভার / কমিশন)', sMoney(oc), color: oc < 0 ? HC.red : HC.blue),
+          _ledger('ডেলিভারি O/C (ওভার / কমিশন)', sMoney(oc), color: oc < 0 ? HC.red : HC.blue,
+              sub: GestureDetector(onTap: () => _showOc((s['sr_oc_rows'] as List?)?.map(_m).toList() ?? []), child: Text('SR অনুযায়ী দেখুন', style: hs(11, w: w6, color: HC.blue)))),
           _ledger('দোকান বাকি (−)', '−${tk(sum['retailer_due'])}', color: HC.red,
               sub: GestureDetector(onTap: () => _showDues(dues), child: Text('বিস্তারিত দেখুন (${bn(dues.length)})', style: hs(11, w: w6, color: HC.blue)))),
           Container(

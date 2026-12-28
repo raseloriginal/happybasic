@@ -14,6 +14,7 @@ import '../core/tracker.dart';
 import '../ui/base_map.dart';
 import '../ui/common.dart';
 import '../ui/dkit.dart';
+import '../ui/flow_line.dart';
 import '../ui/hkit.dart';
 import '../ui/me_layer.dart';
 import '../ui/pwa_kit.dart';
@@ -43,7 +44,8 @@ double stopBill(Map<String, dynamic> s) {
       t += (ordered < stock ? ordered : stock) * num0(it['sr_rate']);
     }
   }
-  return t;
+  t -= num0(s['credit']); // earlier damage / cash above a bill
+  return t < 0 ? 0 : t;
 }
 
 /// Ready sales at this shop: paid in cash on the spot.
@@ -59,7 +61,7 @@ double stopReady(Map s) {
 }
 
 /// Cash taken at a stop: ready sales always; once the stop is done, paid_amount (ready sales included) + old due collected.
-double stopCash(Map s) => s['status'] == 'Pending' ? stopReady(s) : num0(s['paid_amount']) + num0(s['old_due_collected']);
+double stopCash(Map s) => s['status'] == 'Pending' ? stopReady(s) : num0(s['paid_amount']) + num0(s['old_due_collected']) + num0(s['advance']);
 
 int stopItems(Map s) {
   var n = 0;
@@ -85,6 +87,7 @@ Future<bool?> openStop(BuildContext context, Map<String, dynamic> s, Map<String,
         reasons: ((d['cancelReasons'] as List?) ?? const []).map((e) => '$e').toList(),
         editable: trip != null && trip['editable'] == true,
         damageProducts: ((d['damageProducts'] as List?) ?? const []).map(_m).toList(),
+        vanStock: ((d['vanStock'] as List?) ?? const []).map(_m).toList(),
       )));
 }
 
@@ -110,6 +113,7 @@ class _DeliveryPageState extends State<DeliveryPage> {
   final _map = MapController();
   String? _date; // null = the open trip
   double? _lat, _lng;
+  LatLng? _start; // where the DM was when the day began: the green line starts here
   bool _follow = false; // the map opens on the whole route; the my-location button follows me
   Map<String, dynamic>? _data;
   Object? _error;
@@ -129,6 +133,7 @@ class _DeliveryPageState extends State<DeliveryPage> {
         setState(() {
           _lat = p.latitude;
           _lng = p.longitude;
+          _start ??= LatLng(p.latitude, p.longitude);
         });
       }
     });
@@ -409,6 +414,7 @@ class _DeliveryPageState extends State<DeliveryPage> {
             Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text('${s['retailer_name']}', maxLines: 1, overflow: TextOverflow.ellipsis, style: hs(15, w: w6)),
               Text(sub, maxLines: 1, overflow: TextOverflow.ellipsis, style: hs(12, color: HC.muted, num: true)),
+              if (pending && s['van_short'] == true) Text('⚠ ভ্যানে মাল কম', style: hs(11.5, w: w6, color: HC.red)),
             ])),
             const SizedBox(width: 8),
             if (pending && !queued)
@@ -473,10 +479,13 @@ class _DeliveryPageState extends State<DeliveryPage> {
 
   Widget _buildMap(List<Map<String, dynamic>> stops) {
     final first = stops.firstWhere((s) => num0(s['lat']) != 0, orElse: () => {});
-    final line = [
-      if (_lat != null) LatLng(_lat!, _lng!),
-      for (final s in stops) if (s['status'] == 'Pending' && num0(s['lat']) != 0) LatLng(num0(s['lat']), num0(s['lng'])),
-    ];
+    LatLng at(Map s) => LatLng(num0(s['lat']), num0(s['lng']));
+    // visited shops (delivered / due / partial) in route order: solid green from the starting point
+    final visited = [for (final s in stops) if (const {'Delivered', 'Due', 'Partial'}.contains(s['status']) && num0(s['lat']) != 0) at(s)];
+    final done = [if (_start != null && visited.isNotEmpty) _start!, ...visited];
+    // from the last visited shop (or me, before any) through the shops still to go: flowing dashes
+    final from = visited.isNotEmpty ? visited.last : (_lat != null ? LatLng(_lat!, _lng!) : null);
+    final next = [if (from != null) from, for (final s in stops) if (s['status'] == 'Pending' && num0(s['lat']) != 0) at(s)];
     final center = first.isNotEmpty ? LatLng(num0(first['lat']), num0(first['lng'])) : (_lat != null ? LatLng(_lat!, _lng!) : const LatLng(23.8645, 90.4005));
     return ColoredBox(
       color: const Color(0xFFE9EDF5),
@@ -495,10 +504,7 @@ class _DeliveryPageState extends State<DeliveryPage> {
           if (kMapTiles) const BaseMapLayer(),
           // soft wash so pins and route stand out (clean, modern look)
           if (kMapTiles) const ColoredBox(color: Color(0x14FFFFFF), child: SizedBox.expand()),
-          if (line.length > 1)
-            PolylineLayer(polylines: [
-              Polyline(points: line, color: HC.blue, strokeWidth: 5, borderColor: Colors.white, borderStrokeWidth: 2.5, strokeCap: StrokeCap.round, strokeJoin: StrokeJoin.round),
-            ]),
+          if (done.length > 1 || next.length > 1) FlowLine(done: done, next: next),
           MarkerLayer(markers: [
             for (var i = 0; i < stops.length; i++)
               if (num0(stops[i]['lat']) != 0)

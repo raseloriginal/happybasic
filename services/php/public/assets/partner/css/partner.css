@@ -2885,6 +2885,9 @@ tr.is-muted td { opacity: 0.6; }
 .stl-diff span { font-size: 13px; color: var(--ink); }
 .stl-q { display: flex; flex-direction: column; gap: 8px; max-width: 640px; }
 .stl-q > span { font-size: 14px; font-weight: 600; }
+.stl-q[hidden] { display: none; }
+.stl-choice { margin-top: 12px; padding: 12px; border-radius: 12px; background: #FFF4E5; }
+.stl-note-box { display: flex; flex-direction: column; gap: 4px; margin-top: 12px; padding: 12px; border-radius: 12px; background: #FFF4E5; font-size: 13px; }
 .stl-seg { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 4px; gap: 4px; background: #E8ECF3; border-radius: 10px; }
 .stl-seg button { min-height: 44px; border: 0; border-radius: 10px; background: transparent; color: var(--ink-muted); font: 600 14px var(--font-num); cursor: pointer; }
 .stl-seg button[aria-pressed="true"] { background: var(--surface); color: var(--ink); box-shadow: var(--shadow-1); }

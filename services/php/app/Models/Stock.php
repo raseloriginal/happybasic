@@ -36,11 +36,12 @@ final class Stock
             $lots[(int) $r['product_id']] = $r;
         }
 
+        // delivered_pcs already includes the ready-sale pieces
         $van = [];
         foreach ($db->fetchAll(
             "SELECT x.product_id, SUM(x.left_pcs) AS pcs, SUM(x.left_pcs * x.base_rate_pc) AS val
              FROM (SELECT v.product_id, v.base_rate_pc,
-                          GREATEST(CAST(v.dispatched_pcs AS SIGNED) - v.delivered_pcs - v.ready_sale_pcs - v.returned_pcs, 0) AS left_pcs
+                          GREATEST(CAST(v.dispatched_pcs AS SIGNED) - v.delivered_pcs - v.returned_pcs, 0) AS left_pcs
                    FROM trip_van_stocks v JOIN trips t ON t.id = v.trip_id
                    WHERE t.partner_id = ? AND t.status IN ('dispatched', 'in_review')) x
              GROUP BY x.product_id",
@@ -51,7 +52,7 @@ final class Stock
 
         $sold = [];
         foreach ($db->fetchAll(
-            'SELECT v.product_id, SUM(v.delivered_pcs + v.ready_sale_pcs) AS pcs
+            'SELECT v.product_id, SUM(v.delivered_pcs) AS pcs
              FROM trip_van_stocks v JOIN trips t ON t.id = v.trip_id
              WHERE t.partner_id = ? AND t.trip_date >= ? GROUP BY v.product_id',
             [$partnerId, $since]

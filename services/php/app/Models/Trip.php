@@ -430,10 +430,10 @@ final class Trip
                 }
 
                 $db->execute('UPDATE products SET stock_pcs = stock_pcs - ? WHERE id = ?', [$r['dispatched_pcs'], $r['product_id']]);
-                // extra (not ordered) products are sold at the dealer price in force at dispatch
+                // ready sale uses the dealer price in force at dispatch; ordered goods keep the memo's rate
                 $db->execute(
-                    'UPDATE trip_van_stocks SET base_rate_pc = IF(ordered_pcs = 0, ?, base_rate_pc) WHERE id = ?',
-                    [$r['base_price'], $r['id']]
+                    'UPDATE trip_van_stocks SET base_rate_pc = IF(ordered_pcs = 0, ?, base_rate_pc), ready_rate_pc = ? WHERE id = ?',
+                    [$r['base_price'], $r['base_price'], $r['id']]
                 );
             }
 

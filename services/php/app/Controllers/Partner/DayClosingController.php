@@ -27,7 +27,7 @@ final class DayClosingController extends PartnerController
     {
         return $this->action(function () use ($request): array {
             $date = $this->dateInput($request, 'date');
-            DayClosing::close($this->partnerId(), $date, (string) $request->input('fix', 'none'), (int) $this->partner()['user_id']);
+            DayClosing::close($this->partnerId(), $date, (string) $request->input('fix', 'none'), (int) $this->partner()['user_id'], (string) $request->input('fix_over', ''));
             $this->log('Updated', 'Day Closing', "Partner closed {$date}");
 
             return ['message' => 'আজকের দিন বন্ধ হয়েছে।'];

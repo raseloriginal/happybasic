@@ -10,6 +10,7 @@ import '../ui/common.dart';
 import '../ui/hkit.dart';
 import '../ui/pwa_kit.dart';
 import 'delivery_page.dart' show statusBn;
+import 'ready_sale_page.dart';
 
 Map<String, dynamic> _m(Object? v) => Map<String, dynamic>.from((v ?? {}) as Map);
 
@@ -23,6 +24,7 @@ class _Item {
         qpu = int0(j['qty_per_unit']) < 1 ? 1 : int0(j['qty_per_unit']),
         ordered = int0(j['ordered_qty']),
         stock = int0(j['stock']),
+        vanNeed = int0(j['van_need']),
         srRate = num0(j['sr_rate']),
         baseRate = num0(j['base_rate']) {
     qty = pending ? full : int0(j['qty']);
@@ -30,6 +32,8 @@ class _Item {
   final int productId, qpu;
   final String name, unit;
   final int ordered, stock;
+  /// Pieces all waiting shops ordered together, when the van does not hold that many (else 0).
+  final int vanNeed;
   final double srRate, baseRate;
   late int qty;
   int get full => ordered < stock ? ordered : stock;
@@ -63,11 +67,12 @@ class _Order {
 /// carton + loose-piece editor, ড্যামেজ sheet, slip, then the payment sheet. Saving shows DM4 (delivered + undo);
 /// works offline through the queue.
 class StopPage extends StatefulWidget {
-  const StopPage({super.key, required this.stop, required this.reasons, required this.editable, required this.damageProducts});
+  const StopPage({super.key, required this.stop, required this.reasons, required this.editable, required this.damageProducts, this.vanStock = const []});
   final Map<String, dynamic> stop;
   final List<String> reasons;
   final bool editable;
   final List<Map<String, dynamic>> damageProducts;
+  final List<Map<String, dynamic>> vanStock;
   @override
   State<StopPage> createState() => _StopPageState();
 }
@@ -95,9 +100,20 @@ class _StopPageState extends State<StopPage> {
 
   double get _gross => _orders.fold(0, (a, o) => a + o.gross);
   double get _damage => _damages.fold(0, (a, d) => a + num0(d['amount']));
-  double get _shouldPay => (_gross - _damage).clamp(0, double.infinity).toDouble();
-  double get _total => _shouldPay + _oldDue;
+  double get _afterDamage => (_gross - _damage).clamp(0, double.infinity).toDouble();
+  /// Earlier damage / cash above a bill: comes off this bill.
+  double get _credit => num0(_s['credit']).clamp(0, _afterDamage).toDouble();
+  double get _shouldPay => _afterDamage - _credit;
+  /// Cash taken at the memos of this stop (ready sales are separate).
+  double get _orderPaid => num0(_s['order_paid'] ?? _s['paid_amount']);
   double get _over => _orders.fold(0, (a, o) => a + (o.cancelled ? 0 : o.items.fold<double>(0, (b, i) => b + i.qty * (i.srRate - i.baseRate))));
+
+  /// Sell van stock to this shop on the spot; on success close so the stop reloads with the new ready-sale card.
+  Future<void> _readySale() async {
+    final shop = {'id': int0(_s['id']), 'name': '${_s['retailer_name']}', 'phone': _s['phone'], 'address': _s['address']};
+    final v = await Navigator.of(context).push<bool>(MaterialPageRoute(builder: (_) => ReadySalePage(vanStock: widget.vanStock, shop: shop)));
+    if (v == true && mounted) Navigator.pop(context, true);
+  }
 
   Future<void> _cancelOrder(_Order o) async {
     final picked = await _reasonSheet('${o.company}-এর সব পণ্য কেন বাতিল?');
@@ -146,8 +162,9 @@ class _StopPageState extends State<StopPage> {
 
   Future<void> _pay() async {
     final paid = await showHSheet<double>(context, builder: (_) => _PaySheet(
-          name: '${_s['retailer_name']}', goods: _gross, damage: _damage, bill: _shouldPay, oldDue: _oldDue,
-          initial: _pending ? _total : num0(_s['paid_amount']) + num0(_s['old_due_collected'])));
+          name: '${_s['retailer_name']}', goods: _gross, damage: _damage, credit: _credit, bill: _shouldPay, oldDue: _oldDue,
+          advance: num0(_s['advance']),
+          initial: _pending ? _shouldPay : _orderPaid, initialOld: _pending ? 0 : num0(_s['old_due_collected'])));
     if (paid == null || !mounted) return;
     await _save(paid);
   }
@@ -169,6 +186,7 @@ class _StopPageState extends State<StopPage> {
             {'order_id': int0(d['order_id']), 'product_id': int0(d['product_id']), 'pcs': int0(d['pcs'])}
       ],
       'paid': paid,
+      'use_credit': true,
       'cancel_reason': _orders.any((o) => o.cancelled) ? _cancelReason : '',
     };
     final r = await busy(context, () => OfflineQueue.write('POST', '/dsr/stops/${_s['id']}', body: body, label: '${_s['retailer_name']}-এর ডেলিভারি'));
@@ -584,19 +602,23 @@ class _StopPageState extends State<StopPage> {
                   const SizedBox(height: 12),
                   Row(children: [
                     if (_oldDue > 0)
-                      Flexible(
-                        child: Container(
+                      Expanded(
+                        child: Align(alignment: Alignment.centerLeft, child: Container(
                           height: 38, padding: const EdgeInsets.symmetric(horizontal: 12),
                           decoration: BoxDecoration(color: const Color(0x2EFFD27A), borderRadius: BorderRadius.circular(12), border: Border.all(color: const Color(0x73FFD27A))),
-                          child: Row(mainAxisSize: MainAxisSize.min, children: [
+                          child: FittedBox(fit: BoxFit.scaleDown, child: Row(mainAxisSize: MainAxisSize.min, children: [
                             Text('আগের বাকি ', style: hs(12.5, w: w6, color: const Color(0xFFFFE2A8))),
                             Text(tk(_oldDue), style: hs(14, w: w8, color: const Color(0xFFFFD27A), num: true)),
-                          ]),
-                        ),
+                          ])),
+                        )),
                       ),
-                    const Spacer(),
+                    if (_oldDue > 0) const SizedBox(width: 8) else const Spacer(),
                     _pill('স্লিপ', icon: '<path d="M6 2h12v20l-2-1.5-2 1.5-2-1.5-2 1.5-2-1.5L6 22z"/><path d="M9 7h6M9 11h6M9 15h4"/>',
-                        onTap: () => showDialog<void>(context: context, barrierColor: const Color(0x8C0A1640), builder: (_) => _SlipDialog(stop: _s, orders: _orders, bill: _shouldPay, over: _over, paid: _pending ? 0 : num0(_s['paid_amount'])))),
+                        onTap: () => showDialog<void>(context: context, barrierColor: const Color(0x8C0A1640), builder: (_) => _SlipDialog(stop: _s, orders: _orders, bill: _shouldPay, over: _over, paid: _pending ? 0 : _orderPaid))),
+                    if (_can && widget.vanStock.any((p) => int0(p['available_pcs']) > 0)) ...[
+                      const SizedBox(width: 8),
+                      _pill('রেডি সেল', white: true, icon: '<path d="M13 2 4 14h7l-1 8 9-12h-7z"/>', onTap: _readySale),
+                    ],
                     if (_can && widget.damageProducts.isNotEmpty) ...[
                       const SizedBox(width: 8),
                       _pill('ড্যামেজ', white: true, icon: '<path d="M3 8l9-4 9 4v9l-9 4-9-4z"/><path d="M3 8l9 4 9-4M12 12v9"/><path d="M14.5 5.2l-1.6 3 2.2 1.2-1.7 2.8"/>', onTap: _damageSheet),
@@ -663,11 +685,12 @@ class _StopPageState extends State<StopPage> {
                   const SizedBox(height: 4),
                   Wrap(spacing: 5, runSpacing: 4, children: [
                     if (_damage > 0) _chip('ড্যামেজ −${tk(_damage)}', HC.redSoft2, HC.red2),
-                    if (_oldDue > 0) _chip('বাকি +${tk(_oldDue)}', const Color(0xFFFFF4E5), const Color(0xFFB45309)),
-                    if (_damage <= 0 && _oldDue <= 0) _chip('ওভার ${sMoney(_over)}', HC.soft, HC.blue),
+                    if (_credit > 0) _chip('আগের জমা −${tk(_credit)}', const Color(0xFFE3F5EA), HC.green),
+                    if (_oldDue > 0) _chip('আগের বাকি ${tk(_oldDue)} আলাদা', const Color(0xFFFFF4E5), const Color(0xFFB45309)),
+                    if (_damage <= 0 && _oldDue <= 0 && _credit <= 0) _chip('ওভার ${sMoney(_over)}', HC.soft, HC.blue),
                   ]),
                 ])),
-                Text(tk(_total), style: hs(28, w: w8, color: HC.sky, num: true, h: 1.1)),
+                Text(tk(_shouldPay), style: hs(28, w: w8, color: HC.sky, num: true, h: 1.1)),
               ]),
               if (_can) ...[
                 gap12,
@@ -789,7 +812,10 @@ class _StopPageState extends State<StopPage> {
             Text(i.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: hs(13.5, w: w7)),
             const SizedBox(height: 2),
             Text(cancelled ? 'বাতিল' : i.q(i.qty), style: hs(12.5, w: w7, color: cancelled || less ? HC.red2 : HC.sky, num: true)),
-            if (!cancelled && i.stock < i.ordered) Text('ভ্যানে ${i.q(i.stock)}', style: hs(11, color: HC.red, num: true)),
+            if (!cancelled && i.vanNeed > 0)
+              Text('⚠ ভ্যানে কম: বাকি দোকানগুলোর লাগবে ${i.q(i.vanNeed)}, আছে ${i.q(i.stock)}', style: hs(11, color: HC.red, num: true))
+            else if (!cancelled && i.stock < i.ordered)
+              Text('ভ্যানে ${i.q(i.stock)}', style: hs(11, color: HC.red, num: true)),
           ])),
           const SizedBox(width: 8),
           Text(tk(i.qty * i.srRate), style: hs(14, w: w8, num: true)),
@@ -804,24 +830,32 @@ class _StopPageState extends State<StopPage> {
   }
 }
 
-/// টাকা গ্রহণ — big amount, quick full / half / nothing, today's goods − damage + old due, new due.
+/// টাকা গ্রহণ — money for today's bill, and separately what the shop paid of its old due (never filled in by itself).
 class _PaySheet extends StatefulWidget {
-  const _PaySheet({required this.name, required this.goods, required this.damage, required this.bill, required this.oldDue, required this.initial});
+  const _PaySheet({required this.name, required this.goods, required this.damage, required this.credit, required this.bill, required this.oldDue, required this.advance, required this.initial, required this.initialOld});
   final String name;
-  final double goods, damage, bill, oldDue, initial;
+  final double goods, damage, credit, bill, oldDue, advance, initial, initialOld;
   @override
   State<_PaySheet> createState() => _PaySheetState();
 }
 
 class _PaySheetState extends State<_PaySheet> {
-  late final _c = TextEditingController(text: _fmt(widget.initial.clamp(0, _cap).toDouble()));
+  late final _c = TextEditingController(text: _fmt(widget.initial.clamp(0, widget.bill).toDouble()));
+  late final _o = TextEditingController(text: widget.initialOld > 0 ? _fmt(widget.initialOld) : '');
 
-  double get _cap => widget.bill + widget.oldDue;
-  double get _paid => (double.tryParse(_c.text) ?? 0).clamp(0, _cap).toDouble();
+  double _typed(TextEditingController c) => double.tryParse(c.text) ?? 0;
+  double get _forBill => _typed(_c).clamp(0, widget.bill).toDouble();
+  bool get _full => widget.bill - _forBill < 0.009;
+  /// Old due counts only once today's bill is fully paid (the server fills the bill first).
+  double get _forOld => _full ? _typed(_o).clamp(0, widget.oldDue).toDouble() : 0;
+  /// Cash already held above the bill (damage added after the shop had paid).
+  double get _held => _full ? widget.advance : 0;
+  double get _paid => _forBill + _forOld + _held;
 
   @override
   void dispose() {
     _c.dispose();
+    _o.dispose();
     super.dispose();
   }
 
@@ -830,12 +864,13 @@ class _PaySheetState extends State<_PaySheet> {
   @override
   Widget build(BuildContext context) {
     final paid = _paid;
-    final half = (_cap / 2).roundToDouble();
-    final newDue = _cap - paid;
-    final billDue = widget.bill - (paid < widget.bill ? paid : widget.bill);
-    final over = (double.tryParse(_c.text) ?? 0) > _cap + 0.009;
+    final half = (widget.bill / 2).roundToDouble();
+    final billDue = widget.bill - _forBill;
+    final oldLeft = widget.oldDue - _forOld;
+    final over = _typed(_c) > widget.bill + 0.009;
+    final overOld = _typed(_o) > widget.oldDue + 0.009;
     Widget quick(String t, double v) {
-      final on = (paid - v).abs() < 0.01;
+      final on = (_forBill - v).abs() < 0.01;
       return Expanded(
         child: GestureDetector(
           onTap: () => _set(v),
@@ -856,7 +891,7 @@ class _PaySheetState extends State<_PaySheet> {
             Text(v, style: hs(bold ? 17 : 13.5, w: w7, color: c ?? HC.ink, num: true)),
           ]),
         );
-    final ok = newDue <= 0.009;
+    final ok = billDue <= 0.009;
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
       Row(children: [
         Container(width: 48, height: 48, alignment: Alignment.center, decoration: BoxDecoration(color: const Color(0xFFE3F5EA), borderRadius: BorderRadius.circular(15)),
@@ -865,8 +900,8 @@ class _PaySheetState extends State<_PaySheet> {
         Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text('টাকা গ্রহণ', style: hs(18, w: w8)),
           Text.rich(TextSpan(style: hs(12.5, color: const Color(0xFF6B7486)), children: [
-            TextSpan(text: '${widget.name} · মোট '),
-            TextSpan(text: tk(_cap), style: hs(12.5, w: w7, num: true)),
+            TextSpan(text: '${widget.name} · আজকের বিল '),
+            TextSpan(text: tk(widget.bill), style: hs(12.5, w: w7, num: true)),
           ])),
         ])),
         _StopPageState._close(context),
@@ -876,7 +911,7 @@ class _PaySheetState extends State<_PaySheet> {
         padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
         decoration: BoxDecoration(color: HC.bg, borderRadius: BorderRadius.circular(22)),
         child: Column(children: [
-          Text('দোকান থেকে পেলাম', style: hs(12.5, w: w6, color: const Color(0xFF6B7486))),
+          Text('আজকের বিলের জন্য পেলাম', style: hs(12.5, w: w6, color: const Color(0xFF6B7486))),
           TextField(
             controller: _c, onChanged: (_) => setState(() {}),
             textAlign: TextAlign.center,
@@ -890,33 +925,66 @@ class _PaySheetState extends State<_PaySheet> {
           ),
         ]),
       ),
-      if (over) Padding(padding: const EdgeInsets.only(top: 6), child: Text('সর্বোচ্চ ${tk(_cap)} নেওয়া যাবে।', style: hs(12, w: w6, color: HC.red))),
+      if (over) Padding(padding: const EdgeInsets.only(top: 6), child: Text('আজকের বিল ${tk(widget.bill)}${widget.oldDue > 0 ? ' · বেশি দিলে নিচে আগের বাকিতে লিখুন' : ''}', style: hs(12, w: w6, color: HC.red))),
       gap12,
       Row(children: [
-        quick('পুরো বিল', _cap),
+        quick('পুরো বিল', widget.bill),
         const SizedBox(width: 8),
         quick('অর্ধেক', half),
         const SizedBox(width: 8),
         quick('কিছুই না', 0),
       ]),
       gap12,
+      if (widget.oldDue > 0) ...[
+        Container(
+          padding: const EdgeInsets.fromLTRB(14, 10, 10, 10),
+          decoration: BoxDecoration(color: const Color(0xFFFFF4E5), borderRadius: BorderRadius.circular(18)),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Row(children: [
+              Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text('আগের বাকি থেকে পেলাম', style: hs(13.5, w: w7, color: const Color(0xFFB45309))),
+                Text('মোট আগের বাকি ${tk(widget.oldDue)}', style: hs(12, color: const Color(0xFFB45309), num: true)),
+              ])),
+              SizedBox(
+                width: 116,
+                child: TextField(
+                  controller: _o, enabled: _full, onChanged: (_) => setState(() {}), textAlign: TextAlign.center,
+                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                  inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9.]'))],
+                  style: hs(18, w: w8, num: true),
+                  decoration: InputDecoration(
+                    hintText: '০', prefixText: '৳ ', isDense: true, filled: true, fillColor: Colors.white,
+                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none),
+                  ),
+                ),
+              ),
+            ]),
+            if (!_full) Padding(padding: const EdgeInsets.only(top: 6), child: Text('আজকের বিল পুরো দিলে তবেই আগের বাকি নেওয়া যাবে।', style: hs(12, color: const Color(0xFFB45309)))),
+            if (overOld) Padding(padding: const EdgeInsets.only(top: 6), child: Text('আগের বাকি ${tk(widget.oldDue)}-এর বেশি নেওয়া যাবে না।', style: hs(12, w: w6, color: HC.red))),
+          ]),
+        ),
+        gap12,
+      ],
       Container(
         padding: const EdgeInsets.fromLTRB(14, 9, 14, 9),
         decoration: BoxDecoration(borderRadius: BorderRadius.circular(18), border: Border.all(color: const Color(0xFFEEF1F6), width: 1.5)),
         child: Column(children: [
           row('আজকের মাল', tk(widget.goods)),
           if (widget.damage > 0) row('ড্যামেজ ফেরত', '−${tk(widget.damage)}', c: HC.red2),
-          if (widget.oldDue > 0) row('আগের বাকি', '+${tk(widget.oldDue)}', c: const Color(0xFFB45309)),
+          if (widget.credit > 0) row('দোকানের আগের জমা', '−${tk(widget.credit)}', c: HC.green),
           Container(margin: const EdgeInsets.symmetric(vertical: 4), height: 1.5, color: HC.ink),
-          row('মোট নিতে হবে', tk(_cap), bold: true),
-          row('জমা', '−${tk(paid)}', c: HC.green),
+          row('আজকের বিল', tk(widget.bill), bold: true),
+          row('জমা', '−${tk(_forBill)}', c: HC.green),
           const SizedBox(height: 4),
           const HDashed(),
           const SizedBox(height: 4),
           Row(children: [
             Expanded(child: Text('নতুন বাকি', style: hs(14, w: w8, color: ok ? HC.green : HC.red2))),
-            Text(tk(newDue < 0 ? 0 : newDue), style: hs(18, w: w8, color: ok ? HC.green : HC.red2, num: true)),
+            Text(tk(billDue), style: hs(18, w: w8, color: ok ? HC.green : HC.red2, num: true)),
           ]),
+          if (_forOld > 0) row('আগের বাকি আদায়', '+${tk(_forOld)}', c: HC.green),
+          if (widget.oldDue > 0) row('আগের বাকি থাকবে', tk(oldLeft), c: const Color(0xFFB45309)),
+          if (_held > 0) row('দোকানের অগ্রিম (আগে নেওয়া)', '+${tk(_held)}', c: HC.green),
         ]),
       ),
       gap12,
@@ -926,13 +994,13 @@ class _PaySheetState extends State<_PaySheet> {
         child: Text(
           ok
               ? '✓ পুরো বিল পরিশোধ'
-              : '${paid > 0 ? 'কম দিয়েছে' : 'কিছুই দেয়নি'} → ${tk(newDue)} দোকানের বকেয়া থাকবে${billDue > 0.009 ? ' · সেভের পর পার্টনারের অনুমোদন চাইতে হবে' : ''}',
+              : '${paid > 0 ? 'কম দিয়েছে' : 'কিছুই দেয়নি'} → ${tk(billDue)} নতুন বাকি থাকবে · সেভের পর পার্টনারের অনুমোদন চাইতে হবে',
           textAlign: TextAlign.center,
           style: hs(13, w: w7, color: ok ? HC.green : const Color(0xFFB45309), num: true),
         ),
       ),
       gap16,
-      HBtn('নিশ্চিত করুন · ${tk(paid)}', kind: HBtnKind.sky, height: 56, radius: 18, onTap: () => Navigator.pop(context, paid)),
+      HBtn('নিশ্চিত করুন · ${tk(paid)}', kind: HBtnKind.sky, height: 56, radius: 18, onTap: over || overOld ? null : () => Navigator.pop(context, paid)),
     ]);
   }
 }

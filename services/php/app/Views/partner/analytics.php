@@ -3,7 +3,7 @@
 <?php
 use App\Support\Bn;
 
-$query = array_filter(['tab' => $tab, 'range' => $range, 'from' => $range === 'custom' ? $from : null, 'to' => $range === 'custom' ? $to : null] + $filters);
+$query = array_filter(['tab' => $tab, 'range' => $range, 'from' => $range === 'custom' ? $from : null, 'to' => $range === 'custom' ? $to : null, 'basis' => $filters['basis'] === 'delivery' ? 'delivery' : null] + array_diff_key($filters, ['basis' => 1]));
 $link = static fn(array $change): string => url('/partner/analytics?' . http_build_query(array_filter(array_merge($query, $change))));
 $money = static fn(float $v): string => Bn::money($v);
 $delta = static function (float $now, float $before): string {
@@ -51,6 +51,12 @@ $maxPoint = max(1.0, ...array_column($series, 'sales'));
         <label>থেকে<input type="date" name="from" value="<?= e($from) ?>"></label>
         <label>পর্যন্ত<input type="date" name="to" value="<?= e($to) ?>"></label>
     <?php endif; ?>
+    <label>কোন দিন ধরে
+        <select name="basis" data-auto-submit>
+            <option value="">অর্ডারের দিন</option>
+            <option value="delivery"<?= $filters['basis'] === 'delivery' ? ' selected' : '' ?>>ডেলিভারির দিন</option>
+        </select>
+    </label>
     <?php foreach (['company' => ['কোম্পানি', $companies], 'category' => ['ক্যাটাগরি', $categories], 'product' => ['পণ্য', $options['products']], 'sr' => ['SR', $options['srs']], 'dsr' => ['DSR', $options['dsrs']]] as $key => [$label, $list]): ?>
         <label><?= $label ?>
             <select name="<?= $key ?>" data-auto-submit>
@@ -69,6 +75,7 @@ $maxPoint = max(1.0, ...array_column($series, 'sales'));
 
 <p class="page-sub"><?= e(Bn::date($from)) ?> – <?= e(Bn::date($to)) ?> · ▲▼ = আগের সমান সময়ের তুলনায় (<?= e(Bn::date($prevFrom)) ?> – <?= e(Bn::date($prevTo)) ?>)</p>
 
+<?php if ($filters['basis'] === 'delivery'): ?><p class="an-note">ডেলিভারির দিন ধরে হিসাব — ডে-ক্লোজিং আর পুরোনো Happy CRM-এর সাথে মেলাতে এটা ব্যবহার করুন।</p><?php endif; ?>
 <nav class="sb-tabs">
     <?php foreach (['overview' => 'ওভারভিউ', 'sales' => 'বিক্রি ও লাভ', 'stock' => 'পণ্য ও স্টক', 'team' => 'টিম', 'shops' => 'দোকান ও এলাকা', 'money' => 'টাকা'] as $key => $label): ?>
         <a href="<?= e($link(['tab' => $key])) ?>" class="sb-tab<?= $tab === $key ? ' is-on' : '' ?>"><?= $label ?></a>
@@ -139,6 +146,8 @@ $maxPoint = max(1.0, ...array_column($series, 'sales'));
     <div class="an-line"><span>− ট্রিপ খরচ</span><b><?= e($money($deductions['expense'])) ?></b></div>
     <div class="an-line"><span>− বেতন (এই সময়ে দেওয়া)</span><b><?= e($money($deductions['salary'])) ?></b></div>
     <div class="an-line"><span>− ড্যামেজ ক্ষতি</span><b><?= e($money($deductions['damage'])) ?></b></div>
+    <?php if (abs($deductions['missing']) > 0.004): ?><div class="an-line"><span><?= $deductions['missing'] > 0 ? '− হারানো মাল (কেনা দামে)' : '+ হারানো মাল (DM-এর নামে লেখা, কেনা দাম বাদে)' ?></span><b><?= e($money(abs($deductions['missing']))) ?></b></div><?php endif; ?>
+    <?php if ($deductions['gap'] > 0.004): ?><div class="an-line"><span>− ক্যাশ গরমিল (লোকসান ধরা)</span><b><?= e($money($deductions['gap'])) ?></b></div><?php endif; ?>
     <div class="an-line"><span>− প্ল্যাটফর্ম ফি</span><b><?= e($money($deductions['fee'])) ?></b></div>
     <div class="an-line an-total"><span>= নিট লাভ</span><b><?= e($money($net)) ?></b></div>
     <p class="muted small">দোকান ভাড়ার মতো ট্রিপের বাইরের খরচ এতে ধরা নেই।</p>

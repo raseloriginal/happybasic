@@ -14,8 +14,10 @@ Map<String, dynamic> _m(Object? v) => Map<String, dynamic>.from((v ?? {}) as Map
 /// DMReady — sell van stock on the spot at the loaded price (the DSR cannot change it):
 /// pick a shop (or add a new one), tap products to set cartons + loose pieces, sell.
 class ReadySalePage extends StatefulWidget {
-  const ReadySalePage({super.key, required this.vanStock});
+  const ReadySalePage({super.key, required this.vanStock, this.shop});
   final List<Map<String, dynamic>> vanStock;
+  /// Pre-selected shop (opened from a stop's delivery sheet): {id, name, ...}.
+  final Map<String, dynamic>? shop;
   @override
   State<ReadySalePage> createState() => _ReadySalePageState();
 }
@@ -34,6 +36,7 @@ class _ReadySalePageState extends State<ReadySalePage> {
   @override
   void initState() {
     super.initState();
+    _shop = widget.shop;
     _loadDirectory();
   }
 

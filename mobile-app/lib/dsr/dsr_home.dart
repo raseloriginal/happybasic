@@ -21,6 +21,9 @@ import 'expense_page.dart';
 import 'settlement_page.dart';
 import 'van_stock_page.dart';
 
+/// Attendance (হাজিরা) is hidden from the app for now; the backend and AttendancePage stay.
+const kShowAttendance = false;
+
 Map<String, dynamic> _m(Object? v) => Map<String, dynamic>.from((v ?? {}) as Map);
 
 const _icToday = '<path d="M4 11l8-6 8 6v8a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1z"/>';
@@ -242,7 +245,7 @@ class _TodayPageState extends State<_TodayPage> {
             const Padding(padding: EdgeInsets.only(top: 10), child: DBanner('সেটেলমেন্ট জমা দেওয়া হয়েছে — পার্টনারের যাচাইয়ের অপেক্ষায়।'))
           else if (trip != null && trip['settlement_status'] == 'returned')
             Padding(padding: const EdgeInsets.only(top: 10), child: DBanner('সেটেলমেন্ট ফেরত পাঠানো হয়েছে${'${trip['review_note'] ?? ''}'.isNotEmpty ? ': ${trip['review_note']}' : ''}। সংশোধন করে পুনরায় জমা দিন।', returned: true)),
-          if (!scanned) ...[
+          if (kShowAttendance && !scanned) ...[
             gap12,
             HCard(
               radius: 20, onTap: () => Navigator.of(context).push<bool>(MaterialPageRoute(builder: (_) => const AttendancePage(scan: true))).then((v) => v == true ? reload() : null),
@@ -376,6 +379,7 @@ class _MePageState extends State<_MePage> {
                 Text('ডেলিভারি ম্যান · ${me['partner'] ?? ''}', maxLines: 1, overflow: TextOverflow.ellipsis, style: hs(12, color: HC.onSky)),
               ])),
             ]),
+            if (kShowAttendance) ...[
             const SizedBox(height: 14),
             Container(
               padding: const EdgeInsets.fromLTRB(16, 12, 12, 12),
@@ -397,6 +401,7 @@ class _MePageState extends State<_MePage> {
               ]),
             ),
             gap12,
+            ],
             GestureDetector(
               onTap: () => openSettlement(context),
               child: Container(
@@ -415,6 +420,7 @@ class _MePageState extends State<_MePage> {
                 ]),
               ),
             ),
+            if (kShowAttendance) ...[
             gap12,
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
@@ -428,6 +434,7 @@ class _MePageState extends State<_MePage> {
                 _Calendar(month: month, days: days),
               ]),
             ),
+            ],
             if (wage != null) ...[
               gap12,
               Container(
@@ -446,7 +453,7 @@ class _MePageState extends State<_MePage> {
             gap12,
             HList(children: [
               _menu(context, '<path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z"/><path d="M8 7h8M8 11h8"/>', 'আজকের খরচ', () => openExpenses(context)),
-              _menu(context, '<circle cx="12" cy="12" r="9"/><path d="M12 8v4l3 2"/>', 'হাজিরার বিস্তারিত', () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AttendancePage()))),
+              if (kShowAttendance) _menu(context, '<circle cx="12" cy="12" r="9"/><path d="M12 8v4l3 2"/>', 'হাজিরার বিস্তারিত', () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AttendancePage()))),
             ]),
             Center(
               child: TextButton(

@@ -66,6 +66,10 @@
         <meta-data
             android:name="com.google.firebase.messaging.default_notification_color"
             android:resource="@color/brand_blue" />
+        <!-- Use the older Skia renderer: the app closes on launch on a Redmi 9 and Impeller is the suspect. -->
+        <meta-data
+            android:name="io.flutter.embedding.android.EnableImpeller"
+            android:value="false" />
     </application>
 
     <queries>

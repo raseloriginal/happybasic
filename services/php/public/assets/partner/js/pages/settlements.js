@@ -78,6 +78,8 @@
                     ret: Object.fromEntries(s.return_items.map((r) => [r.product_id, r.counted_return_pcs])),
                     dmg: Object.fromEntries(s.damage_review.companies.map((c) => [c.company_id, c.amount])),
                     sr: Object.fromEntries(s.sr_oc_rows.map((r) => [r.sr_id, { o: r.over, c: r.commission, ok: false, why: '' }])),
+                    missFix: '',
+                    dmgFix: 'dm',
                     rf: 'all',
                     rok: {},
                     exp: { type: 'oil', amt: '', place: '' },
@@ -113,7 +115,9 @@
                 const got = s.cash.partner_received ?? s.cash.counted ?? 0;
                 const d = s.cash.partner_diff ?? 0;
                 el.innerHTML = `<div class="stl-done tone-box-ok"><b>${esc(H.bnDigits(t.code))} সেটেল্ড${t.approved_at ? ` · ${time(t.approved_at)}` : ''}</b>
-                    <span>${tk(got)} জমা · ${Math.abs(d) < 0.005 ? 'কোনো গরমিল নেই' : d < 0 ? `${tk(d)} কম · ${esc(t.dsr)}-এর নামে বকেয়া` : `${tk(d)} বেশি জমা`}</span></div>`;
+                    <span>${tk(got)} জমা · ${Math.abs(d) < 0.005 ? 'কোনো গরমিল নেই' : d < 0 ? `${tk(d)} কম · ডে-ক্লোজিংয়ে ঠিক হবে` : `${tk(d)} বেশি জমা`}</span>
+                    ${s.charges.missing_cost > 0 || s.charges.missing > 0 ? `<span>হারানো মাল · ${s.charges.missing > 0 ? `${tk(s.charges.missing)} ${esc(t.dsr)}-এর নামে` : `কেনা দামে ${tk(s.charges.missing_cost)} লোকসান`}</span>` : ''}
+                    ${s.charges.damage > 0 ? `<span>মেলেনি এমন ড্যামেজ · ${tk(s.charges.damage)} ${esc(t.dsr)}-এর নামে</span>` : ''}</div>`;
                 return;
             }
             if (t.status_key !== 'in_review') {
@@ -154,6 +158,8 @@
                     <div class="stl-card-head">${numHead(4, 'ক্যাশ')}<span class="muted small">DM ${esc(s.trip.dsr)}${s.trip.submitted_at ? ` · ${time(s.trip.submitted_at)}` : ''}</span></div>
                     <div class="stl-lines">
                         <div><span class="muted">সিস্টেমে ক্যাশ বিক্রি</span><span class="num">${tk(sum.system_cash)}</span></div>
+                        ${sum.credit_used > 0 ? `<div><span class="muted small">এর মধ্যে দোকানের আগের জমা কেটেছে</span><span class="num small">− ${tk(sum.credit_used)}</span></div>` : ''}
+                        ${sum.shop_advance > 0 ? `<div><span class="muted small">এর মধ্যে দোকানের অগ্রিম</span><span class="num small">+ ${tk(sum.shop_advance)}</span></div>` : ''}
                         <div class="stl-exp-line"><span class="muted">খরচ · ${H.bnNum(s.expenses.length)}টি খরচ</span>
                             <button type="button" class="stl-exp-btn" data-exp-open>＋ খরচ যোগ / দেখুন</button>
                             <span class="num tone-danger">− ${tk(sum.daily_expenses)}</span></div>
@@ -165,6 +171,7 @@
                         ${s.cash.dsr_note ? `<span>DM-এর নোট: “${esc(s.cash.dsr_note)}”</span>` : ''}
                     </div>
                     ${cashOpts}
+                    ${s.refunds.length ? `<div class="stl-note-box"><b>বাকি বাতিল · দোকানকে ফেরত দেওয়া টাকা</b>${s.refunds.map((r) => `<span>${esc(r.retailer)} · ${tk(r.amount)} ${r.done ? '✓ DM বলেছে ফেরত দিয়েছে' : '(এখনো বাকি)'}</span>`).join('')}</div>` : ''}
                 </section>
 
                 <section class="stl-card">
@@ -184,6 +191,11 @@
                                     <span class="stl-step is-pc"><button type="button" data-step="-1" aria-label="পিস কমান">−</button><b data-p></b><button type="button" data-step="1" aria-label="পিস বাড়ান">+</button></span>
                                 </span></td>
                             </tr>`).join('')}</tbody></table></div>` : '<p class="muted">কোনো মাল ফেরত আসেনি — সব বিক্রি হয়েছে।</p>'}
+                    <div class="stl-q stl-choice" id="stlMiss" hidden><span></span>
+                        <div class="stl-seg" role="group" aria-label="হারানো মাল কার নামে">
+                            <button type="button" data-miss="dm">DM-এর নামে লিখুন</button>
+                            <button type="button" data-miss="loss">আমার লোকসান</button>
+                        </div></div>
 
                     ${s.damage_review.companies.length ? `
                     <div class="stl-dmg">
@@ -194,6 +206,12 @@
                                 <span class="stl-dmg-name"><b>${esc(c.company)}</b><span class="muted small">${H.bnNum(c.pcs)} পিস · DM লিখেছে ${tk(c.amount)}</span></span>
                                 <span class="stl-step is-sm"><button type="button" data-step="-10" aria-label="কমান">−</button><b data-val></b><button type="button" data-step="10" aria-label="বাড়ান">+</button></span>
                             </div>`).join('')}
+                        ${sum.damage_credit > 0 ? `<span class="small">এর মধ্যে ${tk(sum.damage_credit)} বিলের চেয়ে বেশি ছিল — ক্যাশ থেকে কাটেনি, দোকানের পরের বিলে কাটবে</span>` : ''}
+                        <div class="stl-q stl-choice" id="stlDmgFix" hidden><span></span>
+                            <div class="stl-seg" role="group" aria-label="না মেলা ড্যামেজ কার নামে">
+                                <button type="button" data-dmgfix="dm">DM-এর নামে লিখুন</button>
+                                <button type="button" data-dmgfix="loss">মাফ করুন</button>
+                            </div></div>
                         ${dmNotes.length ? `<span class="small">DM-এর নোট: “${esc(dmNotes.join(' · '))}”</span>` : ''}
                     </div>` : ''}
 
@@ -270,6 +288,22 @@
         }
 
         /** Re-paint numbers after any change without rebuilding the page. */
+        /** Goods the DM should have brought back but did not: pieces and dealer price. */
+        function missing(s, f) {
+            return s.return_items.reduce((a, r) => {
+                const n = Math.max(0, r.expected_return_pcs - f.ret[r.product_id]);
+                return { pcs: a.pcs + n, amt: a.amt + n * r.base_rate };
+            }, { pcs: 0, amt: 0 });
+        }
+
+        function choice(id, show, text, attr, value) {
+            const box = document.getElementById(id);
+            if (!box) return;
+            box.hidden = !show;
+            box.querySelector('span').textContent = text;
+            box.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset[attr] === value)));
+        }
+
         function calc() {
             const s = cur;
             const f = form(s);
@@ -297,6 +331,10 @@
             });
             const dt = document.getElementById('stlDmgTotal');
             if (dt) dt.textContent = `মোট ${tk(dmg)}`;
+            const miss = missing(s, f);
+            const less = Math.max(0, s.damage_review.dsr_amount - dmg);
+            choice('stlMiss', miss.pcs > 0, `${H.bnNum(miss.pcs)} পিস মাল কম (${tk(miss.amt)}) — কার নামে যাবে?`, 'miss', f.missFix);
+            choice('stlDmgFix', less > 0.004, `DM-এর লেখার চেয়ে ${tk(less)} কম — এই টাকা?`, 'dmgfix', f.dmgFix);
             let srNet = 0;
             s.sr_oc_rows.forEach((r) => {
                 const row = el.querySelector(`[data-sr="${r.sr_id}"]`);
@@ -342,12 +380,13 @@
             if (sn) sn.textContent = `এই ট্রিপে নিট ${sg(srNet)}`;
 
             const short = f.cash - s.summary.net_pay;
-            const cashOk = Math.abs(short) < 0.005;
+            const cashOk = Math.abs(short) < 1; // paisa is not a gap
+            const charge = (f.missFix === 'dm' ? miss.amt : 0) + (f.dmgFix === 'dm' ? less : 0);
             const sumEl = document.getElementById('stlSummary');
-            sumEl.textContent = `${cashOk ? 'ক্যাশ মিলেছে' : `${tk(short)} ${short < 0 ? 'কম' : 'বেশি'} ক্যাশ`} · ${mism ? `${H.bnNum(mism)}টি ফেরতে অমিল` : 'ফেরত মিলেছে'}`;
+            sumEl.textContent = `${cashOk ? 'ক্যাশ মিলেছে' : `${tk(short)} ${short < 0 ? 'কম' : 'বেশি'} ক্যাশ`} · ${mism ? `${H.bnNum(mism)}টি ফেরতে অমিল` : 'ফেরত মিলেছে'}${charge > 0.004 ? ` · DM-এর নামে ${tk(charge)}` : ''}`;
             sumEl.className = `stl-summary ${cashOk && !mism ? 'tone-ok' : 'tone-warn'}`;
             el.querySelector('[data-confirm]').textContent = cashOk && !mism ? 'কনফার্ম · ট্রিপ বন্ধ'
-                : short < -0.004 ? `যেমন আছে কনফার্ম (DM-এর নামে ${tk(short)})` : 'যেমন আছে কনফার্ম';
+                : miss.pcs && !f.missFix ? 'হারানো মাল কার নামে বাছুন' : !cashOk && short < 0 ? `যেমন আছে কনফার্ম (${tk(short)} কম)` : 'যেমন আছে কনফার্ম';
         }
 
         app.addEventListener('click', async (e) => {
@@ -374,6 +413,10 @@
                 calc();
                 return;
             }
+            const mf = e.target.closest('[data-miss]');
+            if (mf) { f.missFix = mf.dataset.miss; calc(); return; }
+            const df = e.target.closest('[data-dmgfix]');
+            if (df) { f.dmgFix = df.dataset.dmgfix; calc(); return; }
             const pick = e.target.closest('[data-why-pick]');
             if (pick) { f.sr[pick.closest('[data-why]').dataset.why].why = pick.dataset.whyPick; calc(); return; }
             const rf = e.target.closest('[data-rf]');
@@ -416,7 +459,9 @@
                 const sr = step.closest('[data-sr]');
                 if (ret) {
                     const r = cur.return_items.find((x) => String(x.product_id) === ret.dataset.ret);
-                    f.ret[r.product_id] = Math.min(r.dispatched_pcs, Math.max(0, f.ret[r.product_id] + d));
+                    const want = f.ret[r.product_id] + d;
+                    if (want > r.expected_return_pcs) H.showToast('বাকি পিস দোকানে বিক্রি দেখানো আছে। বেশি মাল এলে “গরমিল ফ্ল্যাগ” করে DM-কে ডেলিভারি ঠিক করতে বলুন।');
+                    f.ret[r.product_id] = Math.min(r.expected_return_pcs, Math.max(0, want));
                 } else if (dm) {
                     f.dmg[dm.dataset.dmg] = Math.max(0, f.dmg[dm.dataset.dmg] + d);
                 } else if (sr) {
@@ -441,11 +486,18 @@
                 return (Math.abs(x.o - r.over) > 0.004 || Math.abs(x.c - r.commission) > 0.004) && !x.why.trim();
             });
             if (noWhy) { H.showToast(`${noWhy.sr_name}-এর ওভার/কমিশন বদলানোর কারণ লিখুন।`); return; }
+            if (missing(cur, f).pcs && !f.missFix) {
+                H.showToast('হারানো মাল কার নামে যাবে বাছুন।');
+                document.getElementById('stlMiss').scrollIntoView({ block: 'center', behavior: 'smooth' });
+                return;
+            }
             if (!window.confirm(`${H.bnDigits(cur.trip.code)} কনফার্ম করবেন? ফেরত মাল স্টকে উঠবে আর ট্রিপ বন্ধ হবে।`)) return;
             await H.submitAction(btn, null, 'কনফার্ম হচ্ছে…', () => H.api('POST', H.url(`/partner/settlements/${cur.trip.id}/approve`), {
                 cash_received: f.cash,
                 returns: f.ret,
+                missing_fix: f.missFix || null,
                 damage_by_company: f.dmg,
+                damage_fix: f.dmgFix,
                 sr_oc: Object.fromEntries(Object.entries(f.sr).map(([id, x]) => [id, Math.round((x.o + x.c) * 100) / 100])),
                 sr_oc_reason: Object.fromEntries(Object.entries(f.sr).map(([id, x]) => [id, x.why.trim()])),
             }));

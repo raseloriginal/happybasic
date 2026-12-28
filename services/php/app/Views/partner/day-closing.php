@@ -67,10 +67,18 @@ $cashRows = [
         'sign' => 'minus',
     ],
 ];
+if ((float) $cash['missing'] >= 0.01) {
+    $cashRows[] = [
+        'label' => 'হারানো মাল',
+        'note' => Bn::num((int) $cash['missing_pcs']) . ' পিস ভ্যান থেকে ফেরত আসেনি',
+        'amount' => -(float) $cash['missing'],
+        'sign' => 'minus',
+    ];
+}
 if (abs((float) $cash['stock_rate_adj']) >= 0.01) {
     $cashRows[] = [
         'label' => 'রেট / ফেরত সমন্বয়',
-        'note' => 'অর্ডার রেট ও ফেরত গণনার পার্থক্য',
+        'note' => 'মেমোর দাম আর লোডের দামের পার্থক্য',
         'amount' => (float) $cash['stock_rate_adj'],
         'sign' => (float) $cash['stock_rate_adj'] >= 0 ? 'plus' : 'minus',
     ];
@@ -81,8 +89,14 @@ $cashRows[] = [
     'amount' => -(float) $cash['damage'],
     'sign' => 'minus',
 ];
+if ((float) $cash['credit_used'] >= 0.01) {
+    $cashRows[] = ['label' => 'দোকানের আগের জমা কাটা', 'note' => 'আগের বাড়তি ড্যামেজ / অগ্রিম এই বিলে বাদ', 'amount' => -(float) $cash['credit_used'], 'sign' => 'minus'];
+}
+if ((float) $cash['shop_advance'] >= 0.01) {
+    $cashRows[] = ['label' => 'দোকানের অগ্রিম', 'note' => 'বিলের চেয়ে বেশি নেওয়া · পরের বিলে কাটবে', 'amount' => (float) $cash['shop_advance'], 'sign' => 'plus'];
+}
 $cashRows[] = [
-    'label' => 'নতুন বাকি দেওয়া',
+    'label' => 'নতুন বাকি দেওয়া',
     'note' => $cnt['due_shops'] > 0
         ? Bn::num((int) $cnt['due_shops']) . 'টি দোকান' . ($allSettled ? ' · পার্টনার অনুমোদিত' : '')
         : 'কোনো নতুন বাকি নেই',
@@ -140,13 +154,20 @@ if ($cnt['in_review'] > 0) {
 
 <?php
 $gap = $noneSubmitted ? 0.0 : $diff;
-$hasGap = abs($gap) >= 0.01;
+$short = $noneSubmitted ? 0.0 : (float) $cash['short'];
+$over = $noneSubmitted ? 0.0 : (float) $cash['over'];
+$hasGap = abs($gap) >= 0.01 || $short < -0.004 || $over > 0.004;
 $closed = $lock !== null;
-$fixOpts = $gap < 0 ? ['dm' => ['DM-এর নামে লিখুন', 'যার ট্রিপে কম, তার বেতনের খাতায় শর্ট হিসেবে যাবে'], 'loss' => ['খরচ হিসেবে লিখুন', 'দিনের লাভ থেকে বাদ যাবে']]
-    : ['baki' => ['আগের বাকি থেকে এসেছে', 'কোনো দোকান বাকি দিয়েছে কিন্তু অ্যাপে তোলা হয়নি'], 'adv' => ['দোকানের অগ্রিম', 'পরের অর্ডারে কাটবে']];
+$fixGroups = [];
+if ($short < -0.004) {
+    $fixGroups['short'] = [$short, 'কম এসেছে', ['dm' => ['DM-এর নামে লিখুন', 'যার ট্রিপে কম, তার বেতনের খাতায় শর্ট হিসেবে যাবে'], 'loss' => ['খরচ হিসেবে লিখুন', 'দিনের লাভ থেকে বাদ যাবে']]];
+}
+if ($over > 0.004) {
+    $fixGroups['over'] = [$over, 'বেশি এসেছে', ['baki' => ['আগের বাকি থেকে এসেছে', 'কোনো দোকান বাকি দিয়েছে কিন্তু অ্যাপে তোলা হয়নি'], 'adv' => ['দোকানের অগ্রিম', 'পরের অর্ডারে কাটবে']]];
+}
 $shortTrips = array_values(array_filter($trips, static fn(array $t): bool => $t['cash_diff'] !== null && abs((float) $t['cash_diff']) >= 0.01));
 $canClose = $allSettled && !$closed;
-$lossGap = $closed && $lock['gap_fix'] === 'loss' ? (float) $lock['gap_amount'] : 0.0;
+$lossGap = $closed && $lock['gap_fix'] === 'loss' ? (float) ($lock['short_amount'] ?? $lock['gap_amount']) : 0.0;
 $profit = (float) $pnl['net_profit'] + $lossGap;
 $expected = (float) $cash['expected'];
 $received = (float) $cash['received'] + ($noneSubmitted ? 0 : 0);
@@ -181,10 +202,10 @@ foreach ($steps as $i => $st) {
     $steps[$i]['w'] = abs($b0 - $a0);
     $bmax = max($bmax, $a0, $b0);
 }
-$statusT = $closed ? '✓ দিন বন্ধ · ' . Bn::digits(date('h:i A', strtotime((string) $lock['closed_at']))) : (!$hasTrips ? 'আজ কোনো ট্রিপ নেই' : (!$allSettled ? 'ভ্যানের হিসাব বাকি' : ($hasGap ? 'মিলছে না · ' . $money(abs($gap)) : 'বন্ধ করার জন্য তৈরি')));
+$statusT = $closed ? '✓ দিন বন্ধ · ' . Bn::digits(date('h:i A', strtotime((string) $lock['closed_at']))) : (!$hasTrips ? 'আজ কোনো ট্রিপ নেই' : (!$allSettled ? 'ভ্যানের হিসাব বাকি' : ($hasGap ? 'মিলছে না · ' . $money(max(abs($gap), abs($short), $over)) : 'বন্ধ করার জন্য তৈরি')));
 $statusTone = $closed ? 'ok' : (!$allSettled || $hasGap ? 'danger' : 'info');
 ?>
-<div class="dc-screen dcx" data-date="<?= e($date) ?>" data-gap="<?= $gap ?>">
+<div class="dc-screen dcx" data-date="<?= e($date) ?>" data-fixes="<?= e(implode(',', array_keys($fixGroups))) ?>">
     <div class="dcx-top">
         <p class="page-sub"><?= e(Bn::fullDate($date)) ?> · গুদাম থেকে যা বের হলো, তার প্রতিটা টাকা কোথায় গেল</p>
         <span class="dcx-nav">
@@ -206,10 +227,13 @@ $statusTone = $closed ? 'ok' : (!$allSettled || $hasGap ? 'danger' : 'info');
         <a href="<?= e(url('/partner/settlements?date=' . $date)) ?>" class="mm-go">ভ্যানের হিসাব ›</a></section>
     <?php elseif ($hasGap && !$closed): ?>
     <section class="dcx-gap">
-        <div class="dcx-gap-h"><h2><?= $gap < 0 ? 'হিসাব মিলছে না · কম এসেছে' : 'হিসাব মিলছে না · বেশি এসেছে' ?></h2><b><?= $money(abs($gap)) ?></b></div>
+        <div class="dcx-gap-h"><h2>হিসাব মিলছে না</h2></div>
         <span><?php foreach ($shortTrips as $t): ?><?= e(Bn::digits($t['code'])) ?> (<?= e($t['dsr']) ?>) জমার কথা <?= $money((float) $t['expected_cash']) ?>, দিয়েছে <?= $money((float) $t['received_cash']) ?><?= $t['dsr_note'] ? '। DM-এর নোট: “' . e($t['dsr_note']) . '”' : '' ?>। <?php endforeach; ?></span>
-        <span class="dcx-gap-q">দিন বন্ধ করার আগে একটা বাছুন:</span>
-        <div class="dcx-fixes"><?php foreach ($fixOpts as $k => [$t, $d]): ?><button type="button" class="dcx-fix" data-fix="<?= $k ?>" aria-pressed="false"><b><?= $t ?></b><small><?= $d ?></small></button><?php endforeach; ?></div>
+        <span class="dcx-gap-q">দিন বন্ধ করার আগে <?= count($fixGroups) > 1 ? 'দুটোর জন্যই একটা করে' : 'একটা' ?> বাছুন:</span>
+        <?php foreach ($fixGroups as $g => [$amt, $title, $opts]): ?>
+        <div class="dcx-gap-h"><span><?= $title ?></span><b><?= $money(abs($amt)) ?></b></div>
+        <div class="dcx-fixes"><?php foreach ($opts as $k => [$t, $d]): ?><button type="button" class="dcx-fix" data-fix="<?= $k ?>" data-group="<?= $g ?>" aria-pressed="false"><b><?= $t ?></b><small><?= $d ?></small></button><?php endforeach; ?></div>
+        <?php endforeach; ?>
     </section>
     <?php endif; ?>
 
@@ -228,7 +252,7 @@ $statusTone = $closed ? 'ok' : (!$allSettled || $hasGap ? 'danger' : 'info');
         <div class="dcx-eq">
             <div><small>= হাতে আসার কথা</small><b><?= $money($expected) ?></b></div>
             <div><small>আসলে হাতে এলো</small><b><?= $noneSubmitted ? '—' : $money((float) $cash['received']) ?></b></div>
-            <div class="tone-box-<?= $noneSubmitted ? 'warn' : ($hasGap ? ($closed ? 'warn' : 'danger') : 'ok') ?>"><small><?= $noneSubmitted ? 'জমা বাকি' : ($hasGap ? ($gap < 0 ? 'কম এসেছে' : 'বেশি এসেছে') : 'মিলেছে ✓') ?></small><b><?= $money(abs($gap)) ?></b></div>
+            <div class="tone-box-<?= $noneSubmitted ? 'warn' : ($hasGap ? ($closed ? 'warn' : 'danger') : 'ok') ?>"><small><?= $noneSubmitted ? 'জমা বাকি' : ($short < -0.004 && $over > 0.004 ? 'কম ' . $money(abs($short)) . ' · বেশি ' . $money($over) : ($hasGap ? ($gap < 0 ? 'কম এসেছে' : 'বেশি এসেছে') : 'মিলেছে ✓')) ?></small><b><?= $money(abs($gap)) ?></b></div>
         </div>
     </section>
     <section class="dcx-card">
@@ -288,11 +312,11 @@ $statusTone = $closed ? 'ok' : (!$allSettled || $hasGap ? 'danger' : 'info');
             </div>
             <div class="modal-body" style="overflow-x:auto">
                 <table class="table">
-                    <thead><tr><th>প্রোডাক্ট</th><th class="text-right">অর্ডার পিস</th><th class="text-right">অর্ডার টাকা</th><th class="text-right">ডেলিভারি পিস</th><th class="text-right">ডেলিভারি টাকা</th></tr></thead>
+                    <thead><tr><th>প্রোডাক্ট</th><th class="text-right">লোড পিস</th><th class="text-right">অর্ডার টাকা</th><th class="text-right">ডেলিভারি পিস</th><th class="text-right">ডেলিভারি টাকা</th></tr></thead>
                     <tbody>
                     <?php foreach ($co['items'] as $it): ?>
                         <tr><td><?= e($it['product']) ?></td>
-                            <td class="text-right tabular"><?= Bn::num($it['ordered_pcs']) ?></td>
+                            <td class="text-right tabular"><?= Bn::num($it['loaded_pcs']) ?></td>
                             <td class="text-right tabular"><?= $money((float) $it['ordered_amt']) ?></td>
                             <td class="text-right tabular"><?= Bn::num($it['delivered_pcs']) ?></td>
                             <td class="text-right tabular"><?= $money((float) $it['delivered_amt']) ?></td></tr>
@@ -325,6 +349,7 @@ $statusTone = $closed ? 'ok' : (!$allSettled || $hasGap ? 'danger' : 'info');
                 ['কেনা দাম বাদে মার্জিন (গড় ' . Bn::digits((string) $pnl['margin_pct']) . '%)', $money((float) $pnl['gross_margin']), 'tone-ok'],
                 ['DM খরচ', '−' . $money((float) $pnl['expenses']), 'tone-danger'],
                 (float) $pnl['damage_net'] > 0.004 ? ['ড্যামেজ (ক্লেইম বাদে)', '−' . $money((float) $pnl['damage_net']), 'tone-danger'] : null,
+                abs((float) $pnl['missing_net']) > 0.004 ? ['হারানো মাল' . ((float) $pnl['missing_net'] < 0 ? ' (DM-এর নামে লেখা, কেনা দাম বাদে)' : ' (কেনা দামে)'), $signed(-(float) $pnl['missing_net']), (float) $pnl['missing_net'] > 0 ? 'tone-danger' : 'tone-ok'] : null,
                 ['Happy ফি (প্রতি লাখে ' . $money((float) ($pnl['avg_fee_rate'] ?? 0)) . ')', '−' . $money((float) $pnl['platform_fee']), 'tone-danger'],
             ]) as [$l, $v, $cls]): ?>
                 <div class="dcx-pl"><span><?= $l ?></span><b class="<?= $cls ?>"><?= $v ?></b></div>
@@ -527,6 +552,12 @@ $statusTone = $closed ? 'ok' : (!$allSettled || $hasGap ? 'danger' : 'info');
                         <td>ড্যামেজ<?= $pnl['damage_claim'] > 0 ? ' (ক্লেইম বাদে নিট)' : '' ?></td>
                         <td class="text-right tabular"><?= $pnl['damage_net'] > 0 ? '−' . $moneyCompact((float) $pnl['damage_net']) : '৳0' ?></td>
                     </tr>
+                    <?php if (abs((float) $pnl['missing_net']) > 0.004): ?>
+                    <tr>
+                        <td>হারানো মাল</td>
+                        <td class="text-right tabular"><?= $signedCompact(-(float) $pnl['missing_net']) ?></td>
+                    </tr>
+                    <?php endif; ?>
                     <tr>
                         <td>Happy ফি<?= $pnl['avg_fee_rate'] > 0 ? ' (প্রতি লাখ ' . $moneyCompact((float) $pnl['avg_fee_rate']) . ')' : '' ?></td>
                         <td class="text-right tabular"><?= $pnl['platform_fee'] > 0 ? '−' . $moneyCompact((float) $pnl['platform_fee']) : '৳0' ?></td>

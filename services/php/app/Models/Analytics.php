@@ -7,15 +7,23 @@ namespace App\Models;
 use Core\Database;
 
 /**
- * Partner analytics. Sales = delivered pcs at the partner's base rate, dated by order_date.
+ * Partner analytics. Sales = delivered pcs, less pieces taken back later, at the partner's base rate. Dated by
+ * order date, or by delivery date (trip date, same as day closing) when $f['basis'] is "delivery".
  * Profit counts only lines whose FIFO cost is posted (settled trips and warehouse ready sales),
  * using the same formula as day closing.
  */
 final class Analytics
 {
-    private const SALE = 'oi.delivered_pcs * oi.base_rate_pc';
-    private const COSTED = 'CASE WHEN oi.fifo_cost_total > 0 THEN oi.delivered_pcs * oi.base_rate_pc END';
-    private const PROFIT = 'CASE WHEN oi.fifo_cost_total > 0 THEN oi.delivered_pcs * oi.base_rate_pc - oi.fifo_cost_total ELSE 0 END';
+    private const PCS = '(oi.delivered_pcs - oi.back_pcs)';
+    private const SALE = self::PCS . ' * oi.base_rate_pc';
+    private const COSTED = 'CASE WHEN oi.fifo_cost_total > 0 THEN ' . self::PCS . ' * oi.base_rate_pc END';
+    private const PROFIT = 'CASE WHEN oi.fifo_cost_total > 0 THEN ' . self::PCS . ' * oi.base_rate_pc - (oi.fifo_cost_total - oi.back_cost) ELSE 0 END';
+
+    /** SQL date an order (alias o, trip alias t) is counted on. */
+    public static function dateOf(array $f): string
+    {
+        return ($f['basis'] ?? 'order') === 'delivery' ? 'COALESCE(t.trip_date, o.order_date)' : 'o.order_date';
+    }
 
     /**
      * Shared FROM/WHERE for every line-level query.
@@ -29,7 +37,7 @@ final class Analytics
                 JOIN orders o ON o.id = oi.order_id
                 JOIN products p ON p.id = oi.product_id
                 LEFT JOIN trips t ON t.id = o.trip_id
-                WHERE o.partner_id = ? AND o.order_date BETWEEN ? AND ? AND o.status <> 'cancelled'";
+                WHERE o.partner_id = ? AND " . self::dateOf($f) . " BETWEEN ? AND ? AND o.status <> 'cancelled'";
         $args = [$partnerId, $from, $to];
         foreach (['company' => 'o.company_id', 'category' => 'p.category_id', 'product' => 'oi.product_id', 'sr' => 'o.sr_id', 'dsr' => 't.dsr_id'] as $key => $column) {
             if ($f[$key] !== null) {
@@ -74,7 +82,7 @@ final class Analytics
     public static function newDue(int $partnerId, string $from, string $to, array $f): float
     {
         $sql = "SELECT COALESCE(SUM(o.due_amount), 0) AS due FROM orders o LEFT JOIN trips t ON t.id = o.trip_id
-                WHERE o.partner_id = ? AND o.order_date BETWEEN ? AND ? AND o.status <> 'cancelled'";
+                WHERE o.partner_id = ? AND " . self::dateOf($f) . " BETWEEN ? AND ? AND o.status <> 'cancelled'";
         $args = [$partnerId, $from, $to];
         foreach (['company' => 'o.company_id', 'sr' => 'o.sr_id', 'dsr' => 't.dsr_id'] as $key => $column) {
             if ($f[$key] !== null) {
@@ -100,7 +108,7 @@ final class Analytics
 
         [$sql, $args] = self::base($partnerId, $from, $to, $f);
         $rows = Database::getInstance()->fetchAll(
-            "SELECT DATE_FORMAT(o.order_date, '" . ($monthly ? '%Y-%m' : '%Y-%m-%d') . "') AS k,
+            "SELECT DATE_FORMAT(" . self::dateOf($f) . ", '" . ($monthly ? '%Y-%m' : '%Y-%m-%d') . "') AS k,
                     COALESCE(SUM(" . self::SALE . '), 0) AS sales, COALESCE(SUM(' . self::PROFIT . "), 0) AS profit {$sql} GROUP BY k",
             $args
         );
@@ -126,12 +134,12 @@ final class Analytics
             'product' => ['oi.product_id', 'p.name'],
             'company' => ['o.company_id', '(SELECT c.name FROM companies c WHERE c.id = o.company_id)'],
             'sr' => ['o.sr_id', '(SELECT s.name FROM salesmen s WHERE s.id = o.sr_id)'],
-            'weekday' => ['DAYOFWEEK(o.order_date)', 'DAYOFWEEK(o.order_date)'],
+            'weekday' => ['DAYOFWEEK(' . self::dateOf($f) . ')', 'DAYOFWEEK(' . self::dateOf($f) . ')'],
         ][$by];
 
         [$sql, $args] = self::base($partnerId, $from, $to, $f);
         $rows = Database::getInstance()->fetchAll(
-            "SELECT {$id} AS id, MAX({$name}) AS name, COALESCE(SUM(oi.delivered_pcs), 0) AS pcs,
+            "SELECT {$id} AS id, MAX({$name}) AS name, COALESCE(SUM(" . self::PCS . "), 0) AS pcs,
                     COALESCE(SUM(" . self::SALE . '), 0) AS sales, COALESCE(SUM(' . self::COSTED . '), 0) AS costed,
                     COALESCE(SUM(' . self::PROFIT . "), 0) AS profit {$sql} GROUP BY id ORDER BY sales DESC",
             $args
@@ -150,9 +158,9 @@ final class Analytics
     /**
      * Costs that come off gross profit. Whole-business figures; only the date range applies.
      *
-     * @return array{expense:float, salary:float, damage:float, fee:float}
+     * @return array{expense:float, salary:float, damage:float, missing:float, gap:float, fee:float}
      */
-    public static function deductions(int $partnerId, string $from, string $to): array
+    public static function deductions(int $partnerId, string $from, string $to, array $f = []): array
     {
         $db = Database::getInstance();
         $args = [$partnerId, $from, $to];
@@ -161,7 +169,8 @@ final class Analytics
         $expense = $db->fetch("SELECT COALESCE(SUM(amount), 0) AS v FROM trip_expenses WHERE trip_id IN ({$settled})", $args);
         $salary = $db->fetch('SELECT COALESCE(SUM(amount), 0) AS v FROM dsr_salary_payments WHERE partner_id = ? AND paid_on BETWEEN ? AND ?', $args);
         $damage = $db->fetch(
-            "SELECT COALESCE(SUM(GREATEST(COALESCE(s.partner_damage_amount, d.shop, 0) - COALESCE(c.claim, 0), 0)), 0) AS v
+            "SELECT COALESCE(SUM(GREATEST(IF(s.missing_cost IS NULL, COALESCE(s.partner_damage_amount, d.shop, 0), COALESCE(d.shop, 0) - s.damage_charge) - COALESCE(c.claim, 0), 0)), 0) AS v,
+                    COALESCE(SUM(s.missing_cost - s.missing_charge), 0) AS missing
              FROM trips t
              LEFT JOIN trip_settlements s ON s.trip_id = t.id
              LEFT JOIN (SELECT trip_id, SUM(amount) AS shop FROM delivery_damages GROUP BY trip_id) d ON d.trip_id = t.id
@@ -170,15 +179,20 @@ final class Analytics
             $args
         );
         $fee = $db->fetch(
-            "SELECT COALESCE(SUM(platform_fee_amount), 0) AS v FROM orders
-             WHERE partner_id = ? AND order_date BETWEEN ? AND ? AND status IN ('delivered', 'due', 'partial')",
+            "SELECT COALESCE(SUM(o.platform_fee_amount), 0) AS v FROM orders o LEFT JOIN trips t ON t.id = o.trip_id
+             WHERE o.partner_id = ? AND " . self::dateOf($f) . " BETWEEN ? AND ? AND o.status IN ('delivered', 'due', 'partial')",
             $args
         );
+
+        // cash shorts the partner took as his own loss when closing the day
+        $gap = $db->fetch("SELECT COALESCE(SUM(-COALESCE(short_amount, gap_amount)), 0) AS v FROM day_closings WHERE partner_id = ? AND gap_fix = 'loss' AND close_date BETWEEN ? AND ?", $args);
 
         return [
             'expense' => (float) $expense['v'],
             'salary' => (float) $salary['v'],
             'damage' => (float) $damage['v'],
+            'missing' => (float) $damage['missing'],
+            'gap' => (float) $gap['v'],
             'fee' => (float) $fee['v'],
         ];
     }

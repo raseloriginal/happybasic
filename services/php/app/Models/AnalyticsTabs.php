@@ -9,6 +9,9 @@ use Core\Database;
 /** Data for the stock, team, shops and money tabs of partner analytics. */
 final class AnalyticsTabs
 {
+    /** Value of goods taken back later, per order. */
+    private const BACK = "(SELECT order_id, SUM(amount) AS amt FROM due_entries WHERE kind = 'return' GROUP BY order_id)";
+
     private static function db(): Database
     {
         return Database::getInstance();
@@ -43,6 +46,7 @@ final class AnalyticsTabs
     public static function products(int $partnerId, string $from, string $to, array $f): array
     {
         $days = (new \DateTimeImmutable($from))->diff(new \DateTimeImmutable($to))->days + 1;
+        $date = Analytics::dateOf($f);
         [$where, $args] = self::where($f, ['company' => 'p.company_id', 'category' => 'p.category_id', 'product' => 'p.id']);
         $rows = self::db()->fetchAll(
             "SELECT p.id, p.name, p.stock_pcs, p.qty_per_unit, p.unit_type,
@@ -50,8 +54,8 @@ final class AnalyticsTabs
              FROM products p
              LEFT JOIN (SELECT product_id, SUM(remaining_pcs * company_price_per_pc) AS value, MIN(expire_date) AS expire_date
                         FROM lot_items WHERE remaining_pcs > 0 GROUP BY product_id) l ON l.product_id = p.id
-             LEFT JOIN (SELECT oi.product_id, SUM(oi.delivered_pcs) AS pcs FROM order_items oi JOIN orders o ON o.id = oi.order_id
-                        WHERE o.partner_id = ? AND o.status <> 'cancelled' AND o.order_date BETWEEN ? AND ? GROUP BY oi.product_id) s ON s.product_id = p.id
+             LEFT JOIN (SELECT oi.product_id, SUM(oi.delivered_pcs - oi.back_pcs) AS pcs FROM order_items oi JOIN orders o ON o.id = oi.order_id LEFT JOIN trips t ON t.id = o.trip_id
+                        WHERE o.partner_id = ? AND o.status <> 'cancelled' AND {$date} BETWEEN ? AND ? GROUP BY oi.product_id) s ON s.product_id = p.id
              LEFT JOIN (SELECT x.product_id, SUM(x.qty_pcs) AS pcs, SUM(x.amount) AS amount FROM delivery_damages x JOIN trips t ON t.id = x.trip_id
                         WHERE t.partner_id = ? AND t.trip_date BETWEEN ? AND ? GROUP BY x.product_id) d ON d.product_id = p.id
              WHERE p.partner_id = ? AND p.deleted_at IS NULL{$where}
@@ -84,6 +88,7 @@ final class AnalyticsTabs
     public static function srs(int $partnerId, string $from, string $to, array $f): array
     {
         [$where, $args] = self::where($f, ['company' => 's.company_id', 'sr' => 's.id']);
+        $date = Analytics::dateOf($f);
 
         return self::db()->fetchAll(
             "SELECT s.id, s.name, COALESCE(NULLIF(s.area, ''), 'এলাকা দেওয়া নেই') AS area,
@@ -91,10 +96,11 @@ final class AnalyticsTabs
                     COUNT(CASE WHEN o.status = 'cancelled' THEN 1 END) AS cancelled,
                     COUNT(DISTINCT CASE WHEN o.status <> 'cancelled' THEN o.retailer_id END) AS shops,
                     COALESCE(SUM(CASE WHEN o.status <> 'cancelled' THEN o.order_sr_total END), 0) AS ordered,
-                    COALESCE(SUM(CASE WHEN o.status <> 'cancelled' THEN o.delivered_sr_total END), 0) AS delivered,
+                    COALESCE(SUM(CASE WHEN o.status <> 'cancelled' THEN o.delivered_sr_total - COALESCE(b.amt, 0) END), 0) AS delivered,
                     COALESCE(SUM(CASE WHEN o.status <> 'cancelled' THEN o.due_amount END), 0) AS due
              FROM salesmen s
-             LEFT JOIN orders o ON o.sr_id = s.id AND o.partner_id = s.partner_id AND o.order_date BETWEEN ? AND ?
+             LEFT JOIN (orders o LEFT JOIN trips t ON t.id = o.trip_id) ON o.sr_id = s.id AND o.partner_id = s.partner_id AND {$date} BETWEEN ? AND ?
+             LEFT JOIN " . self::BACK . " b ON b.order_id = o.id
              WHERE s.partner_id = ? AND s.deleted_at IS NULL{$where}
              GROUP BY s.id, s.name, s.area ORDER BY delivered DESC, s.name",
             array_merge([$from, $to, $partnerId], $args)
@@ -115,8 +121,8 @@ final class AnalyticsTabs
                     COALESCE(a.present, 0) AS present, COALESCE(a.absent, 0) AS absent, COALESCE(a.late, 0) AS late,
                     COALESCE(sal.amount, 0) AS salary, COALESCE(adv.amount, 0) AS advance, COALESCE(sh.amount, 0) AS short_amount
              FROM delivery_men m
-             LEFT JOIN (SELECT t.dsr_id, COUNT(DISTINCT t.id) AS trips, SUM(o.order_sr_total) AS ordered, SUM(o.delivered_sr_total) AS delivered, SUM(o.due_amount) AS due
-                        FROM trips t JOIN orders o ON o.trip_id = t.id AND o.status <> 'cancelled' WHERE {$trips} GROUP BY t.dsr_id) o ON o.dsr_id = m.id
+             LEFT JOIN (SELECT t.dsr_id, COUNT(DISTINCT t.id) AS trips, SUM(o.order_sr_total) AS ordered, SUM(o.delivered_sr_total - COALESCE(b.amt, 0)) AS delivered, SUM(o.due_amount) AS due
+                        FROM trips t JOIN orders o ON o.trip_id = t.id AND o.status <> 'cancelled' LEFT JOIN " . self::BACK . " b ON b.order_id = o.id WHERE {$trips} GROUP BY t.dsr_id) o ON o.dsr_id = m.id
              LEFT JOIN (SELECT t.dsr_id, SUM(x.amount) AS amount FROM retailer_due_collections x JOIN trips t ON t.id = x.trip_id WHERE {$trips} GROUP BY t.dsr_id) c ON c.dsr_id = m.id
              LEFT JOIN (SELECT t.dsr_id, SUM(x.amount) AS amount FROM trip_expenses x JOIN trips t ON t.id = x.trip_id WHERE {$trips} GROUP BY t.dsr_id) e ON e.dsr_id = m.id
              LEFT JOIN (SELECT dsr_id, SUM(status = 'present') + SUM(status = 'half') / 2 AS present, SUM(status = 'absent') AS absent, SUM(late_min > 0) AS late
@@ -138,15 +144,17 @@ final class AnalyticsTabs
     public static function shops(int $partnerId, string $from, string $to, array $f): array
     {
         [$where, $args] = self::where($f, ['company' => 'o.company_id', 'sr' => 'o.sr_id']);
+        $date = Analytics::dateOf($f);
 
         return self::db()->fetchAll(
             "SELECT r.id, r.name, r.phone, r.lat, r.lng, MAX(o.order_date) AS last_order,
                     DATEDIFF(CURDATE(), MAX(o.order_date)) AS idle_days,
-                    COUNT(CASE WHEN o.order_date BETWEEN ? AND ? THEN 1 END) AS orders,
-                    COALESCE(SUM(CASE WHEN o.order_date BETWEEN ? AND ? THEN o.delivered_sr_total END), 0) AS sales,
-                    COALESCE(SUM(CASE WHEN o.order_date BETWEEN ? AND ? THEN o.due_amount END), 0) AS due,
-                    COALESCE(SUM(o.delivered_sr_total), 0) AS lifetime
-             FROM orders o JOIN retailers r ON r.id = o.retailer_id
+                    COUNT(CASE WHEN {$date} BETWEEN ? AND ? THEN 1 END) AS orders,
+                    COALESCE(SUM(CASE WHEN {$date} BETWEEN ? AND ? THEN o.delivered_sr_total - COALESCE(b.amt, 0) END), 0) AS sales,
+                    COALESCE(SUM(CASE WHEN {$date} BETWEEN ? AND ? THEN o.due_amount END), 0) AS due,
+                    COALESCE(SUM(o.delivered_sr_total - COALESCE(b.amt, 0)), 0) AS lifetime
+             FROM orders o JOIN retailers r ON r.id = o.retailer_id LEFT JOIN trips t ON t.id = o.trip_id
+             LEFT JOIN " . self::BACK . " b ON b.order_id = o.id
              WHERE o.partner_id = ? AND o.status <> 'cancelled'{$where}
              GROUP BY r.id, r.name, r.phone, r.lat, r.lng ORDER BY sales DESC, lifetime DESC",
             array_merge([$from, $to, $from, $to, $from, $to, $partnerId], $args)

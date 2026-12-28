@@ -134,9 +134,16 @@ $summaryJson = json_encode($sum, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | J
                     <div class="ledger-row">
                         <div class="ledger-label">
                             <strong>ড্যামেজ পণ্য (−)</strong>
+                            <?php if ((float) ($sum['damage_credit'] ?? 0) > 0.004): ?><small class="muted">আরও <?= $money((float) $sum['damage_credit']) ?> বিলের চেয়ে বেশি · দোকানের পরের বিলে কাটবে</small><?php endif; ?>
                         </div>
                         <strong class="ledger-val tabular is-danger">− <?= $money($damaged) ?></strong>
                     </div>
+                    <?php foreach ([['credit_used', 'দোকানের আগের জমা কাটা (−)', '−', 'is-danger'], ['shop_advance', 'দোকানের অগ্রিম (+)', '+', 'is-ok']] as [$key, $label, $sign, $tone]): if ((float) ($sum[$key] ?? 0) > 0.004): ?>
+                    <div class="ledger-row">
+                        <div class="ledger-label"><strong><?= $label ?></strong></div>
+                        <strong class="ledger-val tabular <?= $tone ?>"><?= $sign ?> <?= $money((float) $sum[$key]) ?></strong>
+                    </div>
+                    <?php endif; endforeach; ?>
 
                     <div class="ledger-row">
                         <div class="ledger-label">

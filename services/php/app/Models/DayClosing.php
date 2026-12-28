@@ -50,7 +50,7 @@ final class DayClosing
                     dm.name AS dsr_name,
                     ts.status AS settlement_status, ts.cash_counted, ts.cash_diff, ts.cash_notes_json,
                     ts.dsr_note, ts.review_note, ts.partner_cash_received, ts.partner_cash_diff,
-                    ts.partner_damage_amount, ts.partner_damage_note, ts.submitted_at, ts.approved_at
+                    ts.partner_damage_amount, ts.partner_damage_note, ts.missing_cost, ts.missing_charge, ts.damage_charge, ts.submitted_at, ts.approved_at
              FROM trips t
              JOIN delivery_men dm ON dm.id = t.dsr_id
              LEFT JOIN trip_settlements ts ON ts.trip_id = t.id
@@ -88,6 +88,16 @@ final class DayClosing
         $expectedCashTotal = 0.0;
         $receivedCashTotal = 0.0;
         $unsubmittedCash = 0.0;
+        $shortTotal = 0.0;
+        $overTotal = 0.0;
+        $creditUsed = 0.0;
+        $shopAdvance = 0.0;
+        $missingBase = 0.0;
+        $missingPcs = 0;
+        $missingNet = 0.0;
+        $damageNetNew = 0.0;
+        $oldVerified = 0.0;
+        $oldClaim = 0.0;
 
         $companyRows = [];
         $ordersTotal = 0;
@@ -153,7 +163,9 @@ final class DayClosing
                         COALESCE(SUM(GREATEST(dispatched_pcs - delivered_pcs, 0) * base_rate_pc), 0) AS expected_return_base,
                         COALESCE(SUM(returned_pcs * base_rate_pc), 0) AS actual_return_base,
                         COALESCE(SUM(GREATEST(dispatched_pcs - delivered_pcs, 0)), 0) AS expected_return_pcs,
-                        COALESCE(SUM(returned_pcs), 0) AS actual_return_pcs
+                        COALESCE(SUM(returned_pcs), 0) AS actual_return_pcs,
+                        COALESCE(SUM(GREATEST(CAST(dispatched_pcs AS SIGNED) - delivered_pcs - returned_pcs, 0)), 0) AS missing_pcs,
+                        COALESCE(SUM(GREATEST(CAST(dispatched_pcs AS SIGNED) - delivered_pcs - returned_pcs, 0) * base_rate_pc), 0) AS missing_base
                  FROM trip_van_stocks
                  WHERE trip_id IN ({$idList})
                  GROUP BY trip_id"
@@ -215,6 +227,8 @@ final class DayClosing
                 }
             }
 
+            $creditByTrip = TripSettlement::credits($tripIds);
+
             // Live FIFO estimate for unsettled trips (settled trips already have order_items.fifo_cost_total)
             $unsettledIds = array_values(array_map(
                 static fn(array $r): int => (int) $r['id'],
@@ -256,10 +270,13 @@ final class DayClosing
                 $tOver = round((float) ($oc['sr_over'] ?? 0), 2);
                 $tComm = round((float) ($oc['sr_commission'] ?? 0), 2);
 
-                $tDsrDamage = round((float) ($d['dsr_damage'] ?? 0), 2);
+                $tCredit = $creditByTrip[$tid];
+                $tDamageGiven = round((float) ($d['dsr_damage'] ?? 0), 2);
+                // only what came off today's bills; the rest is the shop's credit
+                $tDsrDamage = round($tDamageGiven - $tCredit['damage'], 2);
                 $tVerifiedDamage = $isSettled && $tr['partner_damage_amount'] !== null
                     ? round((float) $tr['partner_damage_amount'], 2)
-                    : $tDsrDamage;
+                    : $tDamageGiven;
 
                 if ($isSettled) {
                     $tDamageClaim = round((float) ($claimByTrip[$tid] ?? 0), 2);
@@ -273,7 +290,19 @@ final class DayClosing
                     ? round((float) ($oc['fifo_cost'] ?? 0), 2)
                     : round((float) ($estimatedFifoByTrip[$tid] ?? 0), 2);
 
-                $tExpected = round($tDelSr + $tReady + $tPrior - $tDsrDamage - $tDue - $tExpense, 2);
+                if ($isSettled && $tr['missing_cost'] !== null) {
+                    $missingNet += (float) $tr['missing_cost'] - (float) $tr['missing_charge'];
+                    $damageNetNew += max(0.0, $tDamageGiven - $tDamageClaim - (float) $tr['damage_charge']);
+                } else {
+                    $oldVerified += $tVerifiedDamage;
+                    $oldClaim += $tDamageClaim;
+                }
+                if ($isSettled) {
+                    $missingPcs += (int) ($v['missing_pcs'] ?? 0);
+                    $missingBase += (float) ($v['missing_base'] ?? 0);
+                }
+
+                $tExpected = round($tDelSr + $tReady + $tPrior + $tCredit['advance'] - $tDsrDamage - $tCredit['use'] - $tDue - $tExpense, 2);
 
                 $tReceived = null;
                 if ($isSettled) {
@@ -284,7 +313,7 @@ final class DayClosing
                     $tReceived = round((float) $tr['cash_counted'], 2);
                 }
 
-                $tDiff = $tReceived !== null ? round($tReceived - $tExpected, 2) : null;
+                $tDiff = $tReceived !== null ? TripSettlement::cashGap($tReceived, $tExpected) : null;
 
                 if (!empty($tr['cash_notes_json'])) {
                     $decoded = json_decode((string) $tr['cash_notes_json'], true);
@@ -312,6 +341,8 @@ final class DayClosing
                 $verifiedDamageTotal += $tVerifiedDamage;
                 $damageClaimTotal += $tDamageClaim;
                 $newDueTotal += $tDue;
+                $creditUsed += $tCredit['use'];
+                $shopAdvance += $tCredit['advance'];
                 $priorDueTotal += $tPrior;
                 $expenseTotal += $tExpense;
                 $platformFeeTotal += $tFee;
@@ -320,6 +351,8 @@ final class DayClosing
 
                 if ($tReceived !== null) {
                     $receivedCashTotal += $tReceived;
+                    $shortTotal += min(0.0, $tDiff);
+                    $overTotal += max(0.0, $tDiff);
                 } else {
                     $unsubmittedCash += $tExpected;
                 }
@@ -383,18 +416,21 @@ final class DayClosing
                 ];
             }
 
-            // Per-company ordered vs delivered (base rate) with product lines
+            // Per-company loaded / ordered / delivered (base rate) with product lines; includes goods loaded without a live order
             foreach ($db->fetchAll(
-                "SELECT c.id AS company_id, c.name AS company, p.name AS product,
-                        SUM(oi.ordered_pcs) AS ordered_pcs, SUM(oi.delivered_pcs) AS delivered_pcs,
-                        SUM(oi.ordered_pcs * oi.base_rate_pc) AS ordered_amt,
-                        SUM(oi.delivered_pcs * oi.base_rate_pc) AS delivered_amt
-                 FROM order_items oi
-                 JOIN orders o ON o.id = oi.order_id
-                 JOIN products p ON p.id = oi.product_id
+                "SELECT c.id AS company_id, c.name AS company, p.name AS product, COALESCE(v.loaded_pcs, 0) AS loaded_pcs,
+                        COALESCE(x.ordered_pcs, 0) AS ordered_pcs, COALESCE(x.delivered_pcs, 0) AS delivered_pcs,
+                        COALESCE(x.ordered_amt, 0) AS ordered_amt, COALESCE(x.delivered_amt, 0) AS delivered_amt
+                 FROM products p
                  JOIN companies c ON c.id = p.company_id
-                 WHERE o.trip_id IN ({$idList}) AND o.status <> 'cancelled'
-                 GROUP BY c.id, c.name, p.id, p.name
+                 LEFT JOIN (SELECT product_id, SUM(dispatched_pcs) AS loaded_pcs
+                            FROM trip_van_stocks WHERE trip_id IN ({$idList}) GROUP BY product_id) v ON v.product_id = p.id
+                 LEFT JOIN (SELECT oi.product_id, SUM(oi.ordered_pcs) AS ordered_pcs, SUM(oi.delivered_pcs) AS delivered_pcs,
+                                   SUM(oi.ordered_pcs * oi.base_rate_pc) AS ordered_amt,
+                                   SUM(oi.delivered_pcs * oi.base_rate_pc) AS delivered_amt
+                            FROM order_items oi JOIN orders o ON o.id = oi.order_id
+                            WHERE o.trip_id IN ({$idList}) AND o.status <> 'cancelled' GROUP BY oi.product_id) x ON x.product_id = p.id
+                 WHERE v.loaded_pcs > 0 OR x.product_id IS NOT NULL
                  ORDER BY c.name ASC, delivered_amt DESC, p.name ASC"
             ) as $r) {
                 $cid = (int) $r['company_id'];
@@ -403,6 +439,7 @@ final class DayClosing
                 $companyRows[$cid]['delivered'] += (float) $r['delivered_amt'];
                 $companyRows[$cid]['items'][] = [
                     'product' => (string) $r['product'],
+                    'loaded_pcs' => (int) $r['loaded_pcs'],
                     'ordered_pcs' => (int) $r['ordered_pcs'],
                     'delivered_pcs' => (int) $r['delivered_pcs'],
                     'ordered_amt' => round((float) $r['ordered_amt'], 2),
@@ -439,16 +476,21 @@ final class DayClosing
         $expectedCashTotal = round($expectedCashTotal, 2);
         $receivedCashTotal = round($receivedCashTotal, 2);
         $unsubmittedCash = round($unsubmittedCash, 2);
-        $cashDiffTotal = round($receivedCashTotal - $expectedCashTotal, 2);
+        // One DM's excess never hides another DM's short: both are kept and settled separately
+        $shortTotal = round($shortTotal, 2);
+        $overTotal = round($overTotal, 2);
+        $cashDiffTotal = round($shortTotal + $overTotal - $unsubmittedCash, 2);
 
         // Reconciliation delta when partner return count differs from van expected or frozen order base rate != dispatch base rate
-        $stockRateAdj = round($deliveredBase - ($goodsOut - $goodsReturn), 2);
+        $missingBase = round($missingBase, 2);
+        $stockRateAdj = round($deliveredBase - ($goodsOut - $goodsReturn - $missingBase), 2);
 
         // Profit & Loss (exact FIFO)
         $grossMargin = round($deliveredBase - $fifoCostTotal, 2);
         $marginPct = $deliveredBase > 0 ? round(($grossMargin / $deliveredBase) * 100, 1) : 0.0;
-        $damageNet = round(max(0.0, $verifiedDamageTotal - $damageClaimTotal), 2);
-        $netProfit = round($grossMargin - $expenseTotal - $damageNet - $platformFeeTotal, 2);
+        $damageNet = round($damageNetNew + max(0.0, $oldVerified - $oldClaim), 2);
+        $missingNet = round($missingNet, 2);
+        $netProfit = round($grossMargin - $expenseTotal - $damageNet - $missingNet - $platformFeeTotal, 2);
         $avgFeeRate = $deliveredBase > 0 ? round(($platformFeeTotal / $deliveredBase) * 100000, 0) : 0.0;
 
         // Variance details for callout
@@ -521,6 +563,10 @@ final class DayClosing
                 'goods_return' => $goodsReturn,
                 'return_pcs' => $returnPcs,
                 'stock_rate_adj' => $stockRateAdj,
+                'missing' => $missingBase,
+                'missing_pcs' => $missingPcs,
+                'credit_used' => round($creditUsed, 2),
+                'shop_advance' => round($shopAdvance, 2),
                 'damage' => $dsrDamageTotal,
                 'verified_damage' => $verifiedDamageTotal,
                 'new_due' => $newDueTotal,
@@ -533,6 +579,8 @@ final class DayClosing
                 'expected' => $expectedCashTotal,
                 'received' => $receivedCashTotal,
                 'diff' => $cashDiffTotal,
+                'short' => $shortTotal,
+                'over' => $overTotal,
                 'unsubmitted' => $unsubmittedCash,
                 'ready_sale' => $readySale,
                 'delivered_sr' => $deliveredSr,
@@ -552,6 +600,7 @@ final class DayClosing
                 'damage' => $verifiedDamageTotal,
                 'damage_claim' => $damageClaimTotal,
                 'damage_net' => $damageNet,
+                'missing_net' => $missingNet,
                 'sr_net_oc' => $srNetOc,
                 'platform_fee' => $platformFeeTotal,
                 'avg_fee_rate' => $avgFeeRate,
@@ -642,12 +691,12 @@ final class DayClosing
     }
 
     /**
-     * Closes the day. Needs every trip of the day settled. A short gap must be written to the DM
-     * (one "short" row per DM in their wage ledger) or counted as a loss; an excess gap gets a reason.
+     * Closes the day. Needs every trip of the day settled. Shorts must be written to the DM (one "short" row per
+     * trip in their wage ledger) or counted as a loss; excess gets a reason. A day with both needs both answers.
      */
-    public static function close(int $partnerId, string $date, string $fix, int $userId): void
+    public static function close(int $partnerId, string $date, string $fix, int $userId, string $fixOver = ''): void
     {
-        if (!isset(self::GAP_FIXES[$fix])) {
+        if (!isset(self::GAP_FIXES[$fix]) || ($fixOver !== '' && !in_array($fixOver, ['baki', 'adv'], true))) {
             throw new \App\Support\HttpError('গরমিলের একটা সমাধান বাছুন।', 422);
         }
         if ($date > date('Y-m-d')) {
@@ -661,13 +710,25 @@ final class DayClosing
         if ($cnt['in_review'] > 0 || $cnt['dispatched'] > 0 || $cnt['pending_trips'] > 0) {
             throw new \App\Support\HttpError('আগে এই দিনের সব ভ্যানের হিসাব কনফার্ম করুন।', 422);
         }
-        $gap = round((float) $c['cash']['diff'], 2);
-        $allowed = $gap < -0.004 ? ['dm', 'loss'] : ($gap > 0.004 ? ['baki', 'adv'] : ['none']);
-        if (!in_array($fix, $allowed, true)) {
+        $short = (float) $c['cash']['short'];
+        $over = (float) $c['cash']['over'];
+        $gap = round($short + $over, 2);
+        if ($short >= -0.004 && $over > 0.004 && $fixOver === '') {
+            $fixOver = $fix; // only excess: the single answer is about it
+        }
+        if ($short < -0.004 && $over > 0.004 && (!in_array($fix, ['dm', 'loss'], true) || $fixOver === '')) {
+            throw new \App\Support\HttpError('এই দিনে কারও টাকা কম, কারও বেশি। দুটোরই সমাধান বাছুন।', 422);
+        }
+        $okShort = $short < -0.004 ? in_array($fix, ['dm', 'loss'], true) : in_array($fix, ['none', $fixOver], true);
+        $okOver = $over > 0.004 ? in_array($fixOver, ['baki', 'adv'], true) : $fixOver === '';
+        if (!$okShort || !$okOver) {
             throw new \App\Support\HttpError('এই গরমিলের জন্য এই সমাধান চলে না।', 422);
         }
+        if ($short >= -0.004 && $over > 0.004) {
+            $fix = $fixOver;
+        }
 
-        self::db()->transaction(static function (Database $db) use ($partnerId, $date, $fix, $gap, $c, $userId): void {
+        self::db()->transaction(static function (Database $db) use ($partnerId, $date, $fix, $fixOver, $gap, $short, $over, $c, $userId): void {
             if ($db->fetch('SELECT id FROM day_closings WHERE partner_id = ? AND close_date = ? FOR UPDATE', [$partnerId, $date]) !== null) {
                 throw new \App\Support\HttpError('এই দিন আগেই বন্ধ হয়েছে।', 422);
             }
@@ -685,8 +746,8 @@ final class DayClosing
                 }
             }
             $db->execute(
-                'INSERT INTO day_closings (partner_id, close_date, gap_amount, gap_fix, fix_refs, closed_by) VALUES (?, ?, ?, ?, ?, ?)',
-                [$partnerId, $date, $gap, $fix, $refs !== [] ? implode(',', $refs) : null, $userId]
+                'INSERT INTO day_closings (partner_id, close_date, gap_amount, gap_fix, gap_fix_over, short_amount, over_amount, fix_refs, closed_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+                [$partnerId, $date, $gap, $fix, $fixOver !== '' ? $fixOver : null, $short, $over, $refs !== [] ? implode(',', $refs) : null, $userId]
             );
         });
     }

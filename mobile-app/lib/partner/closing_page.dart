@@ -17,14 +17,15 @@ class ClosingPage extends StatefulWidget {
 
 class _ClosingPageState extends State<ClosingPage> with PLoad {
   String _date = todayYmd();
-  String? _fix;
+  String? _fix, _fixOver; // answers for the DMs who were short / over
   @override
   String get cacheKey => 'closing_$_date';
   @override
   Future<Map<String, dynamic>> fetch() => ApiClient.get('/partner/day-closing', query: {'date': _date});
 
   Map<String, dynamic> get _c => pm(data?['closing']);
-  double get _gap => num0(pm(_c['cash'])['diff']);
+  double get _short => num0(pm(_c['cash'])['short']).abs();
+  double get _over => num0(pm(_c['cash'])['over']);
 
   /// (icon, label, sub, signed amount) — adds up from goods out to the cash that should be in hand.
   List<(String, String, String, double)> get _lines {
@@ -33,8 +34,11 @@ class _ClosingPageState extends State<ClosingPage> with PLoad {
     final srs = pl(_c['sr_oc']).length;
     return [
       ('↩', 'ফেরত মাল', '${bn(m['return_pcs'])} পিস গুদামে', -num0(m['goods_return'])),
+      if (num0(m['missing']) > .004) ('❓', 'হারানো মাল', '${bn(m['missing_pcs'])} পিস ফেরত আসেনি', -num0(m['missing'])),
       if (num0(m['stock_rate_adj']).abs() > .004) ('⚖', 'দাম / গোনার সমন্বয়', 'মেমোর দাম বনাম লোডের দাম', num0(m['stock_rate_adj'])),
       ('💔', 'ড্যামেজ', 'দোকান থেকে কাটা', -num0(m['damage'])),
+      if (num0(m['credit_used']) > .004) ('🔖', 'দোকানের আগের জমা কাটা', 'বাড়তি ড্যামেজ / অগ্রিম', -num0(m['credit_used'])),
+      if (num0(m['shop_advance']) > .004) ('🔖', 'দোকানের অগ্রিম', 'পরের বিলে কাটবে', num0(m['shop_advance'])),
       ('📒', 'দোকানে নতুন বাকি', '${bn(n['due_shops'])}টি দোকান', -num0(m['new_due'])),
       ('⛽', 'খরচ', cats.isEmpty ? 'ভ্যানের খরচ' : cats, -num0(m['expenses'])),
       ('🔻', 'SR কমিশন', '${bn(srs)} জন SR', -num0(m['sr_commission'])),
@@ -55,7 +59,7 @@ class _ClosingPageState extends State<ClosingPage> with PLoad {
             Expanded(flex: 2, child: PBig('হ্যাঁ, বন্ধ করুন', height: 56, onTap: () => Navigator.pop(s, true))),
           ]),
         ]));
-    if (yes == true && mounted) await act(() => pSend('POST', '/day-closing/close', {'date': _date, 'fix': _gap.abs() < .005 ? 'none' : _fix}), ok: 'দিন বন্ধ হয়েছে · আল্লাহ হাফেজ');
+    if (yes == true && mounted) await act(() => pSend('POST', '/day-closing/close', {'date': _date, 'fix': _short > .004 ? _fix : 'none', 'fix_over': _over > .004 ? _fixOver : ''}), ok: 'দিন বন্ধ হয়েছে · আল্লাহ হাফেজ');
   }
 
   Future<void> _reopen() async {
@@ -112,8 +116,8 @@ class _ClosingPageState extends State<ClosingPage> with PLoad {
   @override
   Widget build(BuildContext context) {
     final open = pl(data?['open_trips']), locked = data?['lock'] != null;
-    final trips = pl(_c['trips']), m = pm(_c['cash']), even = _gap.abs() < .005;
-    final ready = open.isEmpty && trips.isNotEmpty && (even || (_fix != null && _fix != 'later'));
+    final trips = pl(_c['trips']), m = pm(_c['cash']), even = _short < .005 && _over < .005;
+    final ready = open.isEmpty && trips.isNotEmpty && (_short < .005 || (_fix != null && _fix != 'later')) && (_over < .005 || (_fixOver != null && _fixOver != 'later'));
     final today = _date == todayYmd();
     return PPage(
       title: 'ডে-ক্লোজিং', sub: 'ধাপ 3 · সব মিলিয়ে দিন বন্ধ',
@@ -128,7 +132,7 @@ class _ClosingPageState extends State<ClosingPage> with PLoad {
       children: () => [
         PDateBar(date: _date, onChange: (d) {
           _date = d;
-          _fix = null;
+          _fix = _fixOver = null;
           reload(clear: true);
         }),
         for (final t in open)
@@ -164,7 +168,7 @@ class _ClosingPageState extends State<ClosingPage> with PLoad {
         PLabel(today ? '3 · আজকের লাভ' : '3 · এই দিনের লাভ'),
         _profit(),
         PBig.line('🖨 দিনের ইনভয়েস দেখুন', height: 52, onTap: _invoice),
-        if (!locked && !even && open.isEmpty) _gapBox(),
+        if (!locked && !even && open.isEmpty) ...[if (_short > .004) _gapBox(true), if (_over > .004) _gapBox(false)],
       ],
     );
   }
@@ -218,6 +222,7 @@ class _ClosingPageState extends State<ClosingPage> with PLoad {
       PKv('কেনা দাম (লট থেকে)', tkp(-num0(p['fifo_cost'])), color: PC.red),
       PKv('খরচ', tkp(-num0(p['expenses'])), color: PC.red),
       if (num0(p['damage_net']) > 0) PKv('ড্যামেজের লোকসান', tkp(-num0(p['damage_net'])), color: PC.red),
+      if (num0(p['missing_net']).abs() > .004) PKv(num0(p['missing_net']) > 0 ? 'হারানো মাল (কেনা দাম)' : 'হারানো মাল (DM-এর নামে, কেনা দাম বাদে)', tks(-num0(p['missing_net'])), color: num0(p['missing_net']) > 0 ? PC.red : PC.green),
       if (num0(p['platform_fee']) > 0) PKv('প্ল্যাটফর্ম ফি', tkp(-num0(p['platform_fee'])), color: PC.red),
       const Divider(height: 14, color: PC.line),
       PKv('নিট লাভ', tkp(net), bold: true, size: 20, color: net >= 0 ? PC.green : PC.red),
@@ -225,19 +230,19 @@ class _ClosingPageState extends State<ClosingPage> with PLoad {
     ]));
   }
 
-  Widget _gapBox() {
-    final short = _gap < 0;
-    final names = pl(_c['variances']).map((v) => '${v['dsr']}${v['note'] != null ? ' (“${v['note']}”)' : ''}').join(', ');
+  Widget _gapBox(bool short) {
+    final amount = short ? _short : _over, fix = short ? _fix : _fixOver;
+    final names = pl(_c['variances']).where((v) => num0(v['diff']) < 0 == short).map((v) => '${v['dsr']}${v['note'] != null ? ' (“${v['note']}”)' : ''}').join(', ');
     final opts = short
         ? [('dm', 'DM-এর নামে বাকি লিখুন', 'তার মজুরি থেকে কাটা যাবে'), ('loss', 'খরচে লিখুন', 'ব্যবসার লোকসান'), ('later', 'পরে দেখব', 'দিন খোলা থাকবে')]
         : [('baki', 'আগের বাকি থেকে এসেছে', 'দোকান পুরোনো টাকা দিয়েছে'), ('adv', 'দোকানের অগ্রিম', 'পরের মালে কাটবে'), ('later', 'পরে দেখব', 'দিন খোলা থাকবে')];
     return PCard(
       padding: const EdgeInsets.all(16), ring: const Color(0xFFF7C9C6),
       child: PCol(gap: 10, [
-        Text('⚠ ${tkp(_gap.abs())} ${short ? 'কম পড়েছে' : 'বেশি এসেছে'}', style: hs(16, w: w8)),
+        Text('⚠ ${tkp(amount)} ${short ? 'কম পড়েছে' : 'বেশি এসেছে'}', style: hs(16, w: w8)),
         Text('$names${names.isEmpty ? '' : ' · '}দিন বন্ধের আগে একটা বাছুন:', style: hs(13, color: PC.ink2)),
         for (final o in opts)
-          POption(on: _fix == o.$1, onTap: () => setState(() => _fix = o.$1), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [Text(o.$2, style: hs(14.5, w: w7)), Text(o.$3, style: hs(12, color: PC.mut))])),
+          POption(on: fix == o.$1, onTap: () => setState(() => short ? _fix = o.$1 : _fixOver = o.$1), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [Text(o.$2, style: hs(14.5, w: w7)), Text(o.$3, style: hs(12, color: PC.mut))])),
       ]),
     );
   }

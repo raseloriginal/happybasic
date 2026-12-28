@@ -44,14 +44,21 @@ final class Lot
             $byLot[(int) $it['lot_id']][] = $it;
         }
 
-        return array_map(static fn(array $l): array => self::present($l, $byLot[(int) $l['id']] ?? []), $lots);
+        // Goods that went out once keep the lot tied to a trip / sale, even when every piece came back
+        $used = array_flip(array_map('intval', array_column(self::db()->fetchAll(
+            'SELECT DISTINCT li.lot_id FROM lot_items li WHERE li.lot_id IN (' . implode(',', $ids) . ')
+               AND (EXISTS (SELECT 1 FROM trip_stock_allocations a WHERE a.lot_item_id = li.id)
+                 OR EXISTS (SELECT 1 FROM ready_sale_allocations r WHERE r.lot_item_id = li.id))'
+        ), 'lot_id')));
+
+        return array_map(static fn(array $l): array => self::present($l, $byLot[(int) $l['id']] ?? [], isset($used[(int) $l['id']])), $lots);
     }
 
     /**
      * @param array<string, mixed> $l
      * @param list<array<string, mixed>> $items
      */
-    private static function present(array $l, array $items): array
+    private static function present(array $l, array $items, bool $used): array
     {
         $rows = array_map(static fn(array $it): array => [
             'product' => $it['product'],
@@ -89,7 +96,7 @@ final class Lot
             'total_pcs' => array_sum(array_column($rows, 'pcs')),
             'total_value' => (float) $l['total_value'],
             'nearest_expiry' => $expiries[0] ?? null,
-            'deletable' => $untouched,
+            'deletable' => $untouched && !$used,
             'rows' => $rows,
         ];
     }
@@ -244,7 +251,7 @@ final class Lot
         $total = round(array_sum(array_map(static fn(array $it): float => $it['pcs'] * $it['price_pc'], $items)), 2);
 
         self::db()->transaction(static function (Database $db) use ($partnerId, $id, $d, $items, $products, $total, $header, $lot): void {
-            $old = $db->fetchAll('SELECT product_id, qty_pcs, remaining_pcs FROM lot_items WHERE lot_id = ? FOR UPDATE', [$id]);
+            $old = $db->fetchAll('SELECT product_id, qty_pcs, remaining_pcs, invoice_pcs, batch_no FROM lot_items WHERE lot_id = ? FOR UPDATE', [$id]);
             foreach ($old as $o) {
                 if ((int) $o['remaining_pcs'] !== (int) $o['qty_pcs']) {
                     throw new HttpError('এই লটের মাল এইমাত্র ভ্যানে গেছে — পেজ রিলোড করে আবার চেষ্টা করুন।', 409);
@@ -255,12 +262,15 @@ final class Lot
             }
             $db->execute('DELETE FROM lot_items WHERE lot_id = ?', [$id]);
 
+            $was = array_column($old, null, 'product_id');
             foreach ($items as $it) {
+                $prev = $was[$it['product_id']] ?? null; // a form that does not send these keeps the old values
                 $qpu = $products[$it['product_id']]['qty_per_unit'];
                 $db->execute(
-                    'INSERT INTO lot_items (lot_id, product_id, qty_units, qty_pcs, remaining_pcs, company_price, company_price_per_pc, expire_date)
-                     VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
-                    [$id, $it['product_id'], intdiv($it['pcs'], $qpu), $it['pcs'], $it['pcs'], round($it['price_pc'] * $qpu, 2), $it['price_pc'], $it['expire_date']]
+                    'INSERT INTO lot_items (lot_id, product_id, qty_units, qty_pcs, invoice_pcs, batch_no, remaining_pcs, company_price, company_price_per_pc, expire_date)
+                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+                    [$id, $it['product_id'], intdiv($it['pcs'], $qpu), $it['pcs'], $it['invoice_pcs'] ?? $prev['invoice_pcs'] ?? null,
+                        $it['batch_no'] ?? $prev['batch_no'] ?? null, $it['pcs'], round($it['price_pc'] * $qpu, 2), $it['price_pc'], $it['expire_date']]
                 );
                 $db->execute('UPDATE products SET stock_pcs = stock_pcs + ? WHERE id = ?', [$it['pcs'], $it['product_id']]);
             }
@@ -294,7 +304,7 @@ final class Lot
     {
         $lot = self::find($partnerId, $id);
         if (!$lot['deletable']) {
-            throw new HttpError("Stock from {$lot['code']} has already been dispatched, so it cannot be deleted.", 422);
+            throw new HttpError("{$lot['code']}-এর মাল একবার ভ্যানে বা বিক্রিতে গেছে, তাই লটটি মোছা যাবে না।", 422);
         }
 
         self::db()->transaction(static function (Database $db) use ($partnerId, $id): void {

@@ -39,10 +39,10 @@ All writes are online-only and accept `X-Op-Id`.
 | `PUT /trips/{id}/items/{product}` | `loaded_pcs` and/or `checked` |
 | `DELETE /trips/{id}/items/{product}` | extra goods only |
 | `POST /trips/{id}/dispatch` | takes stock (FIFO), notifies DSR + shops; cannot be undone |
-| `POST /settlements/{id}/approve` | `cash_received, returns{product:pcs}, damage_by_company{}, sr_oc{sr:net}, sr_oc_reason{sr:text}` |
+| `POST /settlements/{id}/approve` | `cash_received, returns{product:pcs}` (at most the unsold pcs), `missing_fix` (`dm`/`loss`, required when goods did not come back), `damage_by_company{}, damage_fix` (`dm` default / `loss`), `sr_oc{sr:net}, sr_oc_reason{sr:text}` |
 | `POST /settlements/{id}/send-back` | `note` |
 | `POST /settlements/{id}/expenses` · `DELETE …/expenses/{expense}` | `type` (a key of `expense_types`), `amount, place`; only while under review |
-| `POST /day-closing/close` · `/reopen` | `date`, `fix` (close only) |
+| `POST /day-closing/close` · `/reopen` | `date`, `fix` (short: `dm`/`loss`, none: `none`), `fix_over` (excess: `baki`/`adv`); a day with both needs both |
 | `POST /orders/{id}/cancel` · `/restore` | |
 | `POST /products` · `/products/{id}` · `/products/{id}/toggle` | `name, company_id, category_id, unit_type, quantity_per_unit, price_mode, sell_price_unit, mrp, status` |
 | `POST /lots` (multipart) | `company_id, source, lot_date, challan_no, vehicle, received_by, challan_photo, items[i][product_id, pcs, invoice_pcs, batch_no, price_pc, expire_date]` |

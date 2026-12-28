@@ -31,7 +31,9 @@ final class SettlementController extends PartnerController
             $res = TripSettlement::approve($this->partnerId(), $id, (int) $this->partner()['user_id'], [
                 'cash_received' => $request->input('cash_received'),
                 'returns' => (array) $request->input('returns', []),
+                'missing_fix' => $request->input('missing_fix'),
                 'damage_amount' => $request->input('damage_amount'),
+                'damage_fix' => $request->input('damage_fix'),
                 'damage_note' => $request->input('damage_note'),
                 'damage_by_company' => (array) $request->input('damage_by_company', []),
                 'sr_oc' => (array) $request->input('sr_oc', []),
@@ -40,10 +42,11 @@ final class SettlementController extends PartnerController
             $this->log(
                 'Approved',
                 'Settlement',
-                "Partner settled trip #{$id}: cash ৳{$res['cash_received']}, restocked {$res['restocked_pcs']} pcs, damage ৳{$res['damage_amount']}"
+                "Partner settled trip #{$id}: cash ৳{$res['cash_received']}, restocked {$res['restocked_pcs']} pcs, damage ৳{$res['damage_amount']}, missing {$res['missing_pcs']} pcs, charged to DM ৳" . ($res['missing_charge'] + $res['damage_charge'])
             );
             \App\Services\Push::toUsers(\App\Services\Push::tripDsrUser($id), 'সেটেলমেন্ট অনুমোদিত', 'পার্টনার আপনার সেটেলমেন্ট কনফার্ম করেছেন।', ['type' => 'settlement']);
-            return ['message' => 'সেটেলমেন্ট কনফার্ম হয়েছে: ' . \App\Support\Bn::money($res['cash_received'], true) . ' ক্যাশ, ' . \App\Support\Bn::num($res['restocked_pcs']) . ' পিস স্টকে ফেরত।'];
+            return ['message' => 'সেটেলমেন্ট কনফার্ম হয়েছে: ' . \App\Support\Bn::money($res['cash_received'], true) . ' ক্যাশ, ' . \App\Support\Bn::num($res['restocked_pcs']) . ' পিস স্টকে ফেরত।'
+                . ($res['missing_charge'] + $res['damage_charge'] > 0.004 ? ' DM-এর নামে লেখা হয়েছে ' . \App\Support\Bn::money($res['missing_charge'] + $res['damage_charge'], true) . '।' : '')];
         });
     }
 

@@ -46,6 +46,8 @@ final class AnalyticsController extends PartnerController
             $filters[$key] = $this->intInput($request, $key);
         }
         $filtered = array_filter($filters) !== [];
+        // Count a sale on the day it was ordered, or the day the van delivered it (day closing, old CRM)
+        $filters['basis'] = $request->input('basis') === 'delivery' ? 'delivery' : 'order';
 
         if ($request->input('export') === 'csv') {
             return $this->csv(Analytics::breakdown($pid, $from, $to, $filters, 'product'), "analytics-{$from}-{$to}.csv");
@@ -81,7 +83,7 @@ final class AnalyticsController extends PartnerController
             foreach (['company', 'product', 'sr', 'weekday'] as $by) {
                 $data['by'][$by] = Analytics::breakdown($pid, $from, $to, $filters, $by);
             }
-            $data['deductions'] = $filtered ? null : Analytics::deductions($pid, $from, $to);
+            $data['deductions'] = $filtered ? null : Analytics::deductions($pid, $from, $to, $filters);
         } elseif ($tab === 'stock') {
             $data['products'] = AnalyticsTabs::products($pid, $from, $to, $filters);
         } elseif ($tab === 'team') {

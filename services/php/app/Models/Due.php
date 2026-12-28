@@ -54,6 +54,34 @@ final class Due
         );
     }
 
+    /**
+     * What each shop still owes this partner (settled trips and warehouse sales only). Shops are global, so
+     * retailers.due_balance mixes every partner; a DSR may only see and collect his own partner's part.
+     * Collections of $exceptTrip are left out, so that trip can be edited.
+     *
+     * @return array<int, float> retailer id => due
+     */
+    public static function shopBalances(int $partnerId, int $exceptTrip = 0, ?int $retailerId = null): array
+    {
+        $only = $retailerId !== null ? ' AND o.retailer_id = ' . $retailerId : '';
+        $out = [];
+        foreach (self::db()->fetchAll(
+            "SELECT x.rid, SUM(x.amt) AS amt FROM (
+                SELECT o.retailer_id AS rid, o.due_amount AS amt FROM orders o LEFT JOIN trips t ON t.id = o.trip_id
+                WHERE o.partner_id = ? AND o.due_amount > 0.004 AND o.status IN ('due', 'partial', 'delivered') AND (o.trip_id IS NULL OR t.status = 'settled'){$only}
+                UNION ALL
+                SELECT o.retailer_id, -e.amount FROM due_entries e JOIN orders o ON o.id = e.order_id WHERE e.partner_id = ?{$only}
+                UNION ALL
+                SELECT o.retailer_id, -o.amount FROM retailer_due_collections o JOIN trips t ON t.id = o.trip_id WHERE t.partner_id = ? AND o.trip_id <> ?{$only}
+             ) x WHERE x.rid IS NOT NULL GROUP BY x.rid",
+            [$partnerId, $partnerId, $partnerId, $exceptTrip]
+        ) as $r) {
+            $out[(int) $r['rid']] = max(0.0, round((float) $r['amt'], 2));
+        }
+
+        return $out;
+    }
+
     /** Every order that was left unpaid, oldest first. @return list<array<string, mixed>> */
     public static function all(int $partnerId): array
     {
@@ -215,7 +243,7 @@ final class Due
         });
     }
 
-    private static function needMovable(Database $db, array $row, float $amount): void
+    private static function needMovable(int $partnerId, array $row, float $amount): void
     {
         if (!$row['settled']) {
             throw new HttpError('ট্রিপটির সেটেলমেন্ট এখনো অনুমোদন হয়নি। আগে সেটেলমেন্ট অনুমোদন করুন, অথবা DSR তার অ্যাপ থেকে ঠিক করুক।', 422);
@@ -224,12 +252,8 @@ final class Due
             throw new HttpError('পরিমাণ ০-এর বেশি এবং বাকি ৳ ' . number_format($row['remaining'], 2) . '-এর মধ্যে হতে হবে।', 422);
         }
         // A DSR on an open trip may already hold part of this shop's old due
-        $free = $db->fetch(
-            "SELECT r.due_balance - (SELECT COALESCE(SUM(c.amount), 0) FROM retailer_due_collections c JOIN trips t ON t.id = c.trip_id
-                WHERE c.retailer_id = r.id AND t.status <> 'settled') AS f FROM retailers r WHERE r.id = ?",
-            [$row['retailer_id']]
-        );
-        if ($amount - (float) ($free['f'] ?? 0) > 0.004) {
+        $free = self::shopBalances($partnerId, 0, (int) $row['retailer_id'])[$row['retailer_id']] ?? 0.0;
+        if ($amount - $free > 0.004) {
             throw new HttpError('দোকানের ব্যালেন্সে এত বাকি নেই — DSR হয়তো চলমান ট্রিপে টাকা নিয়েছে।', 422);
         }
     }
@@ -251,7 +275,7 @@ final class Due
                 throw new HttpError('আগে বাকিটি অনুমোদন করুন।', 422);
             }
             $amount = round($amount, 2);
-            self::needMovable($db, $row, $amount);
+            self::needMovable($partnerId, $row, $amount);
             self::post($db, $partnerId, $row, 'collect', $amount, 0.0, null, $userId);
 
             return $row;
@@ -291,7 +315,7 @@ final class Due
                     break;
                 }
                 $take = round(min($left, $row['remaining']), 2);
-                self::needMovable($db, $row, $take);
+                self::needMovable($partnerId, $row, $take);
                 self::post($db, $partnerId, $row, 'collect', $take, 0.0, ['method' => $method], $userId);
                 $paid[] = $row['code'];
                 $left = round($left - $take, 2);
@@ -310,7 +334,7 @@ final class Due
         $db = self::db();
         $byShop = [];
         foreach ($dues as $d) {
-            $byShop[$d['retailer_id']][] = ['at' => $d['date'] . ' 0', 'date' => $d['date'], 'text' => 'মেমো ' . $d['code'], 'bill' => $d['bill'], 'pay' => $d['paid']];
+            $byShop[$d['retailer_id']][] = ['at' => $d['date'] . ' 0', 'date' => $d['date'], 'text' => 'মেমো ' . $d['code'], 'bill' => round($d['paid'] + $d['due'], 2), 'pay' => $d['paid']];
         }
         if ($byShop === []) {
             return [];
@@ -374,7 +398,7 @@ final class Due
             if ($value - $row['remaining'] > 0.004) {
                 throw new HttpError('ফেরত মালের দাম ৳ ' . number_format($value, 2) . ', কিন্তু বাকি ৳ ' . number_format($row['remaining'], 2) . '। পিস কমান।', 422);
             }
-            self::needMovable($db, $row, $value);
+            self::needMovable($partnerId, $row, $value);
 
             $o = $db->fetch('SELECT trip_id, sr_id, order_code FROM orders WHERE id = ?', [$orderId]);
             $used = [];
@@ -412,6 +436,7 @@ final class Due
                     throw new HttpError("{$have[$pid]['name']}: এই ট্রিপে এত পিস বিক্রির হিসাব নেই।", 422);
                 }
                 $db->execute('UPDATE products SET stock_pcs = stock_pcs + ? WHERE id = ?', [$pcs, $pid]);
+                self::moveBack($db, $orderId, array_filter($lots, static fn(array $m): bool => $m['product'] === $pid), 1);
                 $rate = $db->fetch('SELECT sr_rate_pc - base_rate_pc AS d FROM order_items WHERE order_id = ? AND product_id = ?', [$orderId, $pid]);
                 $oc += $pcs * (float) $rate['d'];
             }
@@ -421,6 +446,20 @@ final class Due
 
             return $row;
         });
+    }
+
+    /** Goods taken back lower the order's sale and profit in the reports (+1); undo puts them back (−1). */
+    private static function moveBack(Database $db, int $orderId, array $lots, int $sign): void
+    {
+        foreach ($lots as $m) {
+            $cost = (float) $db->fetch('SELECT company_price_per_pc AS c FROM lot_items WHERE id = ?', [$m['lot']])['c'];
+            $db->execute(
+                $sign > 0
+                    ? 'UPDATE order_items SET back_pcs = back_pcs + ?, back_cost = back_cost + ? WHERE order_id = ? AND product_id = ?'
+                    : 'UPDATE order_items SET back_pcs = GREATEST(CAST(back_pcs AS SIGNED) - ?, 0), back_cost = GREATEST(back_cost - ?, 0) WHERE order_id = ? AND product_id = ?',
+                [$m['pcs'], round($m['pcs'] * $cost, 2), $orderId, $m['product']]
+            );
+        }
     }
 
     private static function srOc(Database $db, int $partnerId, array $o, float $amount, string $note): void
@@ -457,6 +496,7 @@ final class Due
                         throw new HttpError('ফেরত আসা মাল ইতিমধ্যে আবার বের হয়ে গেছে, তাই আনডু করা যাবে না।', 422);
                     }
                 }
+                self::moveBack($db, $orderId, json_decode((string) $e['detail_json'], true)['lots'], -1);
                 $o = $db->fetch('SELECT trip_id, sr_id, order_code FROM orders WHERE id = ?', [$orderId]);
                 self::srOc($db, $partnerId, $o, (float) $e['sr_oc'], 'Undo goods return ');
             }

@@ -759,13 +759,17 @@
             });
         });
         const damage = (stop.damages || []).reduce((s, d) => s + Number(d.amount || 0), 0);
-        const shouldPay = round2(Math.max(0, gross - damage));
+        const afterDamage = round2(Math.max(0, gross - damage));
+        // earlier damage / cash above a bill: comes off this bill (nothing to take off when all is cancelled)
+        const creditUsed = round2(Math.min(afterDamage, Number(stop.credit || 0)));
+        const shouldPay = round2(afterDamage - creditUsed);
         return {
             orderTotal: computeOrderOriginalTotal(stop),
             shouldPay,
+            creditUsed,
             damage: round2(damage),
             deliveryOc: round2(deliveryOc),
-            paid: round2(Number(stop.paid_amount || 0) + Number(stop.old_due_collected || 0)),
+            paid: round2(Number(stop.paid_amount || 0) + Number(stop.old_due_collected || 0) + Number(stop.advance || 0)),
             due: round2(stop.due_amount || 0),
         };
     }
@@ -1004,10 +1008,19 @@
                 p.available_pcs = Number(p.dispatched_pcs || 0) - p.delivered_pcs;
             });
             const avail = Object.fromEntries(vanStock.map((p) => [String(p.id), p.available_pcs]));
+            const need = {}; // what the waiting shops ordered in all
+            stops.forEach((s) => s.companies.forEach((c) => {
+                if (c.status_key === 'assigned' || c.status_key === 'pending') c.items.forEach((it) => { need[String(it.product_id)] = (need[String(it.product_id)] || 0) + Number(it.ordered_qty || 0); });
+            }));
             stops.forEach((s) => s.companies.forEach((c) => {
                 const resolved = !(c.status_key === 'assigned' || c.status_key === 'pending');
-                c.items.forEach((it) => { it.stock = (avail[String(it.product_id)] || 0) + (resolved ? Number(it.qty || 0) : 0); });
+                c.items.forEach((it) => {
+                    const pid = String(it.product_id);
+                    it.stock = (avail[pid] || 0) + (resolved ? Number(it.qty || 0) : 0);
+                    it.van_need = !resolved && (need[pid] || 0) > Math.max(0, it.stock) ? need[pid] : 0;
+                });
             }));
+            stops.forEach((s) => { s.van_short = s.companies.some((c) => c.items.some((it) => it.van_need > 0)); });
         }
 
         function commitLocal() {
@@ -1033,8 +1046,10 @@
             local.companies.forEach((c) => {
                 if (!c.ready_sale) c.status_key = c.cancelled ? 'cancelled' : 'delivered';
             });
+            local.order_paid = round2(forBill);
             local.paid_amount = round2(forBill + local.companies.filter((c) => c.ready_sale).reduce((t, c) => t + c.items.reduce((a, it) => a + it.qty * it.sr_rate, 0), 0));
-            local.old_due_collected = round2(paid - forBill);
+            local.old_due_collected = round2(Math.min(paid - forBill, Number(local.existing_due || 0)));
+            local.advance = round2(paid - forBill - local.old_due_collected);
             local.due_amount = round2(m.shouldPay - forBill);
             local.cancel_reason = local.companies.some((c) => c.cancelled) ? (local.cancel_reason || '') : '';
             replaceStop(local);
@@ -1053,9 +1068,11 @@
             });
             s.damages = [];
             s.old_due_collected = 0;
+            s.advance = 0;
             s.cancel_reason = '';
             const readyPaid = s.companies.filter((c) => c.ready_sale).reduce((t, c) => t + c.items.reduce((a, it) => a + it.qty * it.sr_rate, 0), 0);
             s.paid_amount = round2(readyPaid);
+            s.order_paid = 0;
             s.due_amount = 0;
             replaceStop(s);
             recomputeVan();
@@ -1201,6 +1218,7 @@
                         <span class="qrc-name">${escapeHtml(s.retailer_name)}</span>
                         <span class="badge ${statusBadgeClass(s.status)}">${escapeHtml(bnStatus(s.status))}</span>
                     </div>
+                    ${s.van_short && s.status === 'Pending' ? '<div class="small is-warn">⚠ ভ্যানে মাল কম</div>' : ''}
                     <div class="qrc-addr">${escapeHtml(s.address || s.phone || 'অবস্থান পিনকৃত')} · ${escapeHtml(formatDistance(s.distance))}</div>
                     <div class="qrc-bottom">
                         <span class="muted">${s.status === 'Pending' ? 'পরিশোধযোগ্য' : 'পরিশোধ / বকেয়া'}</span>
@@ -1292,6 +1310,7 @@
                                     <span class="${ocClass}">O/C <strong>${escapeHtml(formatSignedNum(itemOc))}</strong></span>
                                 </div>
                             </div>
+                            ${Number(it.van_need || 0) > 0 ? `<div class="small is-warn">⚠ ভ্যানে কম: বাকি দোকানগুলোর লাগবে ${bnDigits(it.van_need)} পিস, আছে ${bnDigits(Number(it.stock || 0))}</div>` : ''}
                             <div class="do-item-bottom">
                                 <div class="do-stepper-group">
                                     <div class="qty-stepper">
@@ -1851,6 +1870,7 @@
                 damages: draft.damages.filter((d) => !d.order_id || !draft.companies.find((c) => c.id === String(d.order_id))?.cancelled)
                     .map((d) => ({ order_id: d.order_id ? Number(d.order_id) : 0, product_id: Number(d.product_id), pcs: d.pcs })),
                 paid,
+                use_credit: true,
                 cancel_reason: draft.cancel_reason || '',
             };
         }
@@ -1906,12 +1926,12 @@
         function payNumbers() {
             const m = computeOrderMetrics(draft);
             const oldDue = Number(draft.existing_due || 0);
-            const cap = round2(m.shouldPay + oldDue);
+            const cap = round2(m.shouldPay + oldDue + Number(draft.advance || 0));
             let paid = Math.max(0, Number(payAmountInput.value || 0));
             if (paid > cap) { paid = cap; payAmountInput.value = String(cap); }
             paid = round2(paid);
             const forBill = Math.min(paid, m.shouldPay);
-            return { m, oldDue, cap, paid, oldCollected: round2(paid - forBill), due: round2(m.shouldPay - forBill) };
+            return { m, oldDue, cap, paid, oldCollected: round2(Math.min(paid - forBill, oldDue)), due: round2(m.shouldPay - forBill) };
         }
 
         function updatePaymentLiveDisplay() {
@@ -1933,12 +1953,13 @@
             const m = computeOrderMetrics(draft);
             const oldDue = Number(draft.existing_due || 0);
             $('payRetailerSubtitle').textContent = draft.retailer_name;
-            $('payCapHint').textContent = `সর্বোচ্চ: ${formatBdt(m.shouldPay + oldDue)}${oldDue > 0 ? ` (বিল + আগের বকেয়া ${formatBdt(oldDue)})` : ''}`;
+            const cap = round2(m.shouldPay + oldDue + Number(draft.advance || 0));
+            $('payCapHint').textContent = `সর্বোচ্চ: ${formatBdt(cap)}${oldDue > 0 ? ` (বিল + আগের বকেয়া ${formatBdt(oldDue)})` : ''}${m.creditUsed > 0 ? ` · দোকানের আগের জমা ${formatBdt(m.creditUsed)} বিল থেকে বাদ গেছে` : ''}`;
             $('payExistingDueBox').hidden = !(oldDue > 0);
             $('payExistingDueVal').textContent = formatBdt(oldDue);
-            payAmountInput.max = String(round2(m.shouldPay + oldDue));
+            payAmountInput.max = String(cap);
             payAmountInput.value = draft.status !== 'Pending'
-                ? String(round2(Number(draft.paid_amount || 0) + Number(draft.old_due_collected || 0)))
+                ? String(round2(Number(draft.order_paid ?? draft.paid_amount ?? 0) + Number(draft.old_due_collected || 0) + Number(draft.advance || 0)))
                 : String(m.shouldPay);
             updatePaymentLiveDisplay();
             openModal('paymentModal');

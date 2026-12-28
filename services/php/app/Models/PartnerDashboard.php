@@ -16,11 +16,13 @@ final class PartnerDashboard
         $o = $db->fetch(
             "SELECT COUNT(*) AS orders, COUNT(DISTINCT retailer_id) AS retailers,
                     COALESCE(SUM(order_sr_total), 0) AS order_value, COALESCE(SUM(order_oc), 0) AS oc,
-                    COALESCE(SUM(delivered_sr_total), 0) AS delivered, COALESCE(SUM(due_amount), 0) AS due,
+                    COALESCE(SUM(delivered_sr_total), 0)
+                      - (SELECT COALESCE(SUM(e.amount), 0) FROM due_entries e JOIN orders b ON b.id = e.order_id
+                         WHERE e.kind = 'return' AND b.partner_id = ? AND b.order_date BETWEEN ? AND ?) AS delivered, COALESCE(SUM(due_amount), 0) AS due,
                     COALESCE(SUM(CASE WHEN status = 'pending' THEN order_sr_total END), 0) AS unassigned_value,
                     COUNT(CASE WHEN status = 'pending' THEN 1 END) AS unassigned
              FROM orders WHERE partner_id = ? AND order_date BETWEEN ? AND ? AND status <> 'cancelled'",
-            [$partnerId, $from, $to]
+            [$partnerId, $from, $to, $partnerId, $from, $to]
         );
         $stock = $db->fetch(
             'SELECT COALESCE(SUM(li.remaining_pcs * li.company_price_per_pc), 0) AS value

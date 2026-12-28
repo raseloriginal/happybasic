@@ -103,6 +103,8 @@ class _SettleDetailState extends State<SettleDetail> {
   final _dmg = <int, num>{}; // company → taka
   final _over = <int, num>{}, _com = <int, num>{}; // SR → taka
   final _why = <int, String>{};
+  String? _missFix; // goods that did not come back: dm / loss
+  String _dmgFix = 'dm'; // damage the partner lowered: dm / loss
   bool? _match;
   late final _cash = TextEditingController(text: plain(num0(pm(_s['cash'])['counted'])));
 
@@ -126,7 +128,18 @@ class _SettleDetailState extends State<SettleDetail> {
   double get _got => _match == false ? typed(_cash.text) : num0(pm(_s['cash'])['counted']);
   bool _done(int i) => i < 3 ? _ok.contains(i) : _match != null;
 
+  /// Pieces and dealer price of goods that should have come back but did not.
+  (int, double) get _missing => _items.fold((0, 0.0), (a, r) {
+        final n = int0(r['expected_return_pcs']) - _rq(r);
+        return n > 0 ? (a.$1 + n, a.$2 + n * num0(r['base_rate'])) : a;
+      });
+  double get _dmgLess => _cos.fold<double>(0, (a, c) => a + num0(c['amount']) - _dq(c)).clamp(0, double.infinity).toDouble();
+
   Future<void> _finish() async {
+    if (_missing.$1 > 0 && _missFix == null) {
+      setState(() => _open = 0);
+      return pToast(context, 'হারানো মাল কার নামে যাবে বাছুন।', error: true);
+    }
     final miss = _srs.where((r) => _changed(r) && (_why[int0(r['sr_id'])] ?? '').isEmpty);
     if (miss.isNotEmpty) {
       setState(() => _open = 2);
@@ -135,6 +148,8 @@ class _SettleDetailState extends State<SettleDetail> {
     final r = await pAct(context, () => pSend('POST', '/settlements/${_t['id']}/approve', {
           'cash_received': _got,
           'returns': {for (final i in _items) '${i['product_id']}': _rq(i)},
+          'missing_fix': _missFix,
+          'damage_fix': _dmgFix,
           if (_cos.isNotEmpty) 'damage_by_company': {for (final c in _cos) '${c['company_id']}': _dq(c)},
           'sr_oc': {for (final x in _srs) if (_changed(x)) '${x['sr_id']}': _net(x)},
           'sr_oc_reason': {for (final x in _srs) if (_changed(x)) '${x['sr_id']}': _why[int0(x['sr_id'])]},
@@ -203,7 +218,7 @@ class _SettleDetailState extends State<SettleDetail> {
   }
 
   Widget _summary() {
-    final m = pm(_s['summary']), cash = pm(_s['cash']);
+    final m = pm(_s['summary']), cash = pm(_s['cash']), ch = pm(_s['charges']);
     return PCard(child: Column(children: [
       PKv('বিক্রি (SR দামে)', tkp(m['total_sales_sr'])),
       if (num0(m['ready_sale']) > 0) PKv('রেডি সেল', tks(m['ready_sale']), color: PC.green),
@@ -211,10 +226,24 @@ class _SettleDetailState extends State<SettleDetail> {
       PKv('ড্যামেজ', tkp(-num0(m['damaged_amount'])), color: PC.red),
       PKv('নতুন বাকি', tkp(-num0(m['retailer_due'])), color: PC.red),
       PKv('খরচ', tkp(-num0(m['daily_expenses'])), color: PC.red),
+      if (num0(m['credit_used']) > 0) PKv('দোকানের আগের জমা কাটা', tkp(-num0(m['credit_used'])), color: PC.red),
+      if (num0(m['shop_advance']) > 0) PKv('দোকানের অগ্রিম', tks(m['shop_advance']), color: PC.green),
       PKv('জমা দেওয়ার কথা', tkp(m['net_pay']), bold: true, size: 17),
       PKv('জমা নেওয়া হয়েছে', tkp(cash['partner_received'] ?? cash['counted']), bold: true, size: 17, color: PC.green),
+      if (num0(ch['missing']) > 0) PKv('হারানো মাল · DM-এর নামে', tkp(ch['missing']), color: PC.amber)
+      else if (num0(ch['missing_cost']) > 0) PKv('হারানো মাল · লোকসান (কেনা দাম)', tkp(-num0(ch['missing_cost'])), color: PC.red),
+      if (num0(ch['damage']) > 0) PKv('না মেলা ড্যামেজ · DM-এর নামে', tkp(ch['damage']), color: PC.amber),
     ]));
   }
+
+  /// "Whose is it" question for missing goods / lowered damage.
+  Widget _whose(String text, String loss, String? value, ValueChanged<String> onTap) => Container(
+        padding: const EdgeInsets.all(12), decoration: BoxDecoration(color: PC.amberSoft, borderRadius: BorderRadius.circular(14)),
+        child: PCol(gap: 8, [
+          Text(text, style: hs(13, w: w7, color: PC.amber)),
+          PPick<String>(items: [('dm', 'DM-এর নামে লিখুন'), ('loss', loss)], value: value, onTap: onTap),
+        ]),
+      );
 
   Widget _section(int i, String title, String sub, List<Widget> Function() body) {
     final on = _open == i, ok = _done(i), bad = i == 3 && _match == false;
@@ -279,10 +308,12 @@ class _SettleDetailState extends State<SettleDetail> {
                 ])),
                 df == 0 ? const PTag.ok('✓', size: 11) : df < 0 ? PTag.bad('${-df} পিস কম', size: 11) : PTag('+$df বেশি', size: 11),
               ]),
-              PBoxPcs(p: r, pcs: q, max: int0(r['dispatched_pcs']), onChange: (v) => setState(() => _ret[int0(r['product_id'])] = v)),
+              PBoxPcs(p: r, pcs: q, max: int0(r['expected_return_pcs']), onChange: (v) => setState(() => _ret[int0(r['product_id'])] = v)),
             ]),
           );
         }),
+      if (_missing.$1 > 0) _whose('${_missing.$1} পিস মাল কম (${tkp(_missing.$2)}) — কার নামে যাবে?', 'আমার লোকসান', _missFix, (v) => setState(() => _missFix = v)),
+      if (_items.isNotEmpty) Text('বেশি মাল এলে ⚑ গরমিল চেপে DM-কে ডেলিভারি ঠিক করতে বলুন।', style: hs(11.5, color: PC.mut)),
     ];
   }
 
@@ -297,6 +328,8 @@ class _SettleDetailState extends State<SettleDetail> {
           Expanded(child: Text('${c['company']}', style: hs(14, w: w7))),
           PStep(value: _dq(c), step: 50, money: true, color: PC.red, onChange: (v) => setState(() => _dmg[int0(c['company_id'])] = v)),
         ]),
+      if (_dmgLess > .004) _whose('DM-এর লেখার চেয়ে ${tkp(_dmgLess)} কম — এই টাকা?', 'মাফ করুন', _dmgFix, (v) => setState(() => _dmgFix = v)),
+      if (num0(pm(_s['summary'])['damage_credit']) > 0) PNote.plain('এর মধ্যে ${tkp(pm(_s['summary'])['damage_credit'])} বিলের চেয়ে বেশি ছিল। ক্যাশ থেকে কাটেনি, দোকানের পরের বিলে কাটবে।'),
       if (items.isNotEmpty) PNote.plain(items.map((d) => '${d['product']} · ${d['qty_pcs']} পিস · ${d['retailer']}${'${d['note'] ?? ''}'.isEmpty ? '' : ' (${d['note']})'}').join('\n')),
     ];
   }
@@ -340,7 +373,7 @@ class _SettleDetailState extends State<SettleDetail> {
 
   List<Widget> _cashBody() {
     final m = pm(_s['summary']), cash = pm(_s['cash']), note = cash['dsr_note'];
-    final gap = _got - _due, even = gap.abs() < .005;
+    final gap = _got - _due, even = gap.abs() < 1; // paisa is not a gap
     Widget b(String t, bool v, Color c) => Expanded(child: PBig(t, height: 48, color: _match == v ? c : Colors.white, fg: _match == v ? Colors.white : c, border: _match == v ? null : PC.line2, size: 15, onTap: () => setState(() => _match = v)));
     return [
       PKv('সিস্টেমে ক্যাশ', tkp(m['system_cash']), vpad: 0),
@@ -363,6 +396,7 @@ class _SettleDetailState extends State<SettleDetail> {
           if (note != null) Text('DM-এর নোট: “$note”', style: hs(12.5, color: PC.ink2)),
         ]),
       ),
+      for (final r in pl(_s['refunds'])) PNote('বাকি বাতিল · ${r['retailer']}-কে ${tkp(r['amount'])} ${r['done'] == true ? 'ফেরত দিয়েছে বলে DM জানিয়েছে' : 'ফেরত দেওয়া বাকি'}'),
       Text('গুনে দেখেছেন?', style: hs(13.5, w: w7)),
       Row(children: [b('✓ মিলেছে', true, PC.green), const SizedBox(width: 8), b('✕ মিলেনি', false, PC.red)]),
       if (_match == false) PMoneyBox(controller: _cash, label: 'গুনে কত পেলেন?', onChanged: (_) => setState(() {})),

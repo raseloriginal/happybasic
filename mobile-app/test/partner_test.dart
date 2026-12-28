@@ -25,7 +25,7 @@ import 'screens_test.dart' show fakeTest, tapText, see;
 final _fix = jsonDecode(File('test/fixtures/partner.json').readAsStringSync()) as Map<String, dynamic>;
 final _shots = Platform.environment['SHOTS'];
 
-Future<void> _fonts() async {
+Future<void> loadFonts() async {
   final man = jsonDecode(await rootBundle.loadString('FontManifest.json')) as List;
   for (final f in man) {
     final l = FontLoader(f['family'] as String);
@@ -64,7 +64,7 @@ List<String> _posts(String path) => calls.where((c) => c.startsWith('POST $path'
 void main() {
   setUpAll(() async {
     TestWidgetsFlutterBinding.ensureInitialized();
-    await _fonts();
+    await loadFonts();
   });
 
   final pages = <String, (Widget Function(), String)>{

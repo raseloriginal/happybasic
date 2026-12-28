@@ -98,6 +98,7 @@ final class DeliveryController extends DsrController
                 'damages' => array_values($damages),
                 'paid' => (float) $request->input('paid', 0),
                 'cancel_reason' => mb_substr($reason, 0, 240),
+                'use_credit' => (bool) $request->input('use_credit', false),
             ]);
             $this->log('Updated', "DSR saved delivery for retailer #{$retailer}");
             $allCancelled = $orders !== [] && count(array_filter($orders, static fn(array $o): bool => $o['cancelled'])) === count($orders);
