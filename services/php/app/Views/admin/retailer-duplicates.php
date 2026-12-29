@@ -8,29 +8,33 @@
     </div>
     <p class="muted small">৫০ মিটারের মধ্যে কাছাকাছি নামের দোকান। প্রতি গ্রুপে যার অর্ডার বেশি সে উপরে। ডিলিটের আগে নাম ও ফোন মিলিয়ে নিন।</p>
 
-    <?php foreach ($groups as $group): ?>
+    <?php if ($groups): ?>
         <section class="panel">
             <div class="table-wrap">
-                <table class="data-table">
+                <table class="data-table rp-table">
+                    <colgroup><col><col style="width:90px"><col style="width:80px"><col style="width:100px"><col style="width:156px"></colgroup>
                     <thead><tr><th>দোকান</th><th class="text-right">দূরত্ব</th><th class="text-right">অর্ডার</th><th class="text-right">বাকি</th><th class="text-right">অ্যাকশন</th></tr></thead>
-                    <tbody>
-                    <?php foreach ($group as $s): ?>
-                        <tr>
-                            <td>
-                                <a class="cell-primary" href="<?= e(url('/admin/retailers/' . $s['id'])) ?>"><?= e($s['name']) ?></a>
-                                <span class="cell-sub">#<?= (int) $s['id'] ?> · <?= e($s['phone'] ?: 'ফোন নেই') ?> · <?= e($s['address']) ?></span>
-                            </td>
-                            <td class="text-right nowrap"><?= (int) $s['metres'] ?> মি</td>
-                            <td class="text-right tabular"><?= (int) $s['orders'] ?></td>
-                            <td class="text-right tabular"><?= $s['due'] > 0 ? '৳' . number_format($s['due']) : '—' ?></td>
-                            <td class="text-right nowrap"><?php $this->include('admin.retailer-actions', ['shop' => $s]); ?></td>
-                        </tr>
+                    <?php foreach ($groups as $n => $group): ?>
+                        <tbody>
+                            <tr class="rp-group"><th colspan="5">গ্রুপ <?= $n + 1 ?> · <?= count($group) ?> টি দোকান</th></tr>
+                            <?php foreach ($group as $s): ?>
+                                <tr>
+                                    <td>
+                                        <a class="cell-primary" href="<?= e(url('/admin/retailers/' . $s['id'])) ?>" title="<?= e($s['name']) ?>"><?= e($s['name']) ?></a>
+                                        <span class="cell-sub" title="<?= e($s['address']) ?>">#<?= (int) $s['id'] ?> · <?= e($s['phone'] ?: 'ফোন নেই') ?> · <?= e($s['address']) ?></span>
+                                    </td>
+                                    <td class="text-right nowrap"><?= (int) $s['metres'] ?> মি</td>
+                                    <td class="text-right tabular"><?= (int) $s['orders'] ?></td>
+                                    <td class="text-right tabular"><?= $s['due'] > 0 ? '৳' . number_format($s['due']) : '—' ?></td>
+                                    <td class="text-right nowrap"><?php $this->include('admin.retailer-actions', ['shop' => $s]); ?></td>
+                                </tr>
+                            <?php endforeach; ?>
+                        </tbody>
                     <?php endforeach; ?>
-                    </tbody>
                 </table>
             </div>
         </section>
-    <?php endforeach; ?>
+    <?php endif; ?>
     <?php if (!$groups): ?><div class="empty-state"><p>কোনো ডুপ্লিকেট পাওয়া যায়নি।</p></div><?php endif; ?>
     <?php $this->include('admin.retailer-drawer'); ?>
 </div>

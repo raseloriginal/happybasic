@@ -44,7 +44,8 @@ $link = static fn(array $change): string => url('/admin/retailers') . '?' . http
         </form>
 
         <div class="table-wrap">
-            <table class="data-table">
+            <table class="data-table rp-table">
+                <colgroup><col><col style="width:84px"><col style="width:104px"><col style="width:112px"><col style="width:96px"><col style="width:112px"><col style="width:156px"></colgroup>
                 <thead><tr><th>দোকান</th><th>গ্রেড</th><th>অবস্থা</th><th class="text-right">মোট কেনা</th><th class="text-right">বাকি</th><th class="text-right">শেষ অর্ডার</th><th class="text-right">অ্যাকশন</th></tr></thead>
                 <tbody>
                 <?php foreach ($rows as $s): [$label, $tone] = $segments[$s['segment']]; ?>
