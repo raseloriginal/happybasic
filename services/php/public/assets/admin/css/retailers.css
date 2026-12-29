@@ -54,6 +54,13 @@ a.rp-kpi:hover, .rp-kpi.is-on { border-color: var(--accent); }
 .rp-group .btn { margin-left: 8px; }
 .rp-pick { width: 16px; height: 16px; cursor: pointer; }
 .rp-pickbar { position: sticky; bottom: 12px; z-index: 5; align-self: center; display: flex; align-items: center; gap: 10px; padding: 10px 14px; background: var(--surface); border: 1px solid var(--accent); border-radius: 999px; box-shadow: 0 8px 24px rgba(16, 24, 40, 0.18); font-weight: 600; }
+.rp-pin { background: none; border: 0; }
+.rp-pin svg { display: block; overflow: visible; filter: drop-shadow(0 4px 4px rgba(16, 24, 40, 0.35)); transition: transform 0.15s; transform-origin: 50% 100%; }
+.rp-pin:hover svg { transform: scale(1.15); }
+.rp-pin-body { fill: #4f46e5; stroke: #fff; stroke-width: 2; }
+.rp-pin-shop { fill: none; stroke: #4f46e5; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.leaflet-tooltip.rp-tip { padding: 4px 10px; border: 0; border-radius: 999px; background: #111827; color: #fff; font-weight: 600; font-size: 12px; box-shadow: 0 4px 10px rgba(16, 24, 40, 0.3); }
+.leaflet-tooltip.rp-tip::before { border-top-color: #111827; }
 .rp-timeline { list-style: none; margin: 0; padding: 0; font-size: 13px; }
 .rp-timeline li { display: grid; grid-template-columns: 96px 70px 1fr; gap: 10px; align-items: center; padding: 9px 0; border-bottom: 1px solid var(--border); }
 .rp-timeline li:last-child { border-bottom: 0; }

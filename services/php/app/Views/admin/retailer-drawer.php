@@ -14,6 +14,8 @@
                     </div>
                 <?php endforeach; ?>
             </div>
+            <p class="muted small">লোকেশন বদলাতে ম্যাপে ক্লিক করুন, অথবা পিন টেনে সরান।</p>
+            <div class="rp-map" id="rpEditMap"></div>
             <p class="muted small">ফোন বদলালে দোকানের অ্যাপ লগইনও নতুন নম্বরে যাবে।</p>
             <button type="submit" class="btn btn-primary">সেভ করুন</button>
         </form>

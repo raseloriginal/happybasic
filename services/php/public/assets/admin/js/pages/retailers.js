@@ -3,6 +3,7 @@
 
     let map = null;
     let popMap = null;
+    let editMap = null;
 
     const load = (tag, attrs) => new Promise((resolve, reject) => {
         const url = attrs.src || attrs.href;
@@ -18,6 +19,19 @@
         if (!window.HbMapTiles) await load('script', { src: d.tilesJs });
     }
 
+    // Teardrop pin with a shop front inside; the tip sits on the location
+    const shopPin = () => window.L.divIcon({
+        className: 'rp-pin',
+        html: '<svg viewBox="0 0 36 46" width="36" height="46" aria-hidden="true">'
+            + '<path class="rp-pin-body" d="M18 1.5C8.9 1.5 1.5 8.8 1.5 17.8 1.5 30 18 44.5 18 44.5S34.5 30 34.5 17.8C34.5 8.8 27.1 1.5 18 1.5Z"/>'
+            + '<circle cx="18" cy="17.5" r="11" fill="#fff"/>'
+            + '<path class="rp-pin-shop" d="M11.5 15.5 13 11.5h10l1.5 4a2.2 2.2 0 0 1-4.3 0 2.2 2.2 0 0 1-4.4 0 2.2 2.2 0 0 1-4.3 0ZM13 19v5h10v-5M16.5 24v-3h3v3"/>'
+            + '</svg>',
+        iconSize: [36, 46],
+        iconAnchor: [18, 45],
+        tooltipAnchor: [0, -40],
+    });
+
     // Instant map: one pin per shop, without leaving the page
     async function popup(points) {
         const el = document.getElementById('rpPopMap');
@@ -32,10 +46,38 @@
         const bounds = window.L.latLngBounds(points.map((p) => [p.lat, p.lng]));
         popMap.fitBounds(bounds, { maxZoom: 18, padding: [50, 50] });
         window.HbMapTiles.attach(popMap, el);
-        points.forEach((p) => window.L.circleMarker([p.lat, p.lng], { radius: 9, weight: 3, color: '#4f46e5', fillOpacity: 0.6 })
-            .bindTooltip(window.HappyAdmin.escapeHtml(p.name), { permanent: points.length <= 12, direction: 'top' })
+        points.forEach((p) => window.L.marker([p.lat, p.lng], { icon: shopPin(), riseOnHover: true })
+            .bindTooltip(window.HappyAdmin.escapeHtml(p.name), { permanent: points.length <= 12, direction: 'top', className: 'rp-tip' })
             .addTo(popMap));
         setTimeout(() => popMap?.invalidateSize(), 300); // the drawer slides in
+    }
+
+    // Edit drawer: click the map or drag the pin to set latitude / longitude
+    async function locationPicker(form) {
+        const el = document.getElementById('rpEditMap');
+        const { lat, lng } = form.elements;
+        await loadLeaflet(document.getElementById('rpPopMap').dataset); // the popup map carries the asset URLs
+        if (!el.isConnected || !window.L) return;
+        if (editMap) editMap.remove();
+        const at = [Number(lat.value), Number(lng.value)];
+        editMap = window.L.map(el).setView(at, 17);
+        window.HbMapTiles.attach(editMap, el);
+        const pin = window.L.marker(at, { icon: shopPin(), draggable: true }).addTo(editMap);
+        const put = (p) => {
+            pin.setLatLng(p);
+            lat.value = p.lat.toFixed(7);
+            lng.value = p.lng.toFixed(7);
+        };
+        editMap.on('click', (e) => put(e.latlng));
+        pin.on('dragend', () => put(pin.getLatLng()));
+        lat.onchange = lng.onchange = () => { // typed by hand: move the pin there
+            const p = window.L.latLng(Number(lat.value), Number(lng.value));
+            if (Number.isFinite(p.lat) && Number.isFinite(p.lng)) {
+                pin.setLatLng(p);
+                editMap.panTo(p);
+            }
+        };
+        setTimeout(() => editMap?.invalidateSize().setView(pin.getLatLng()), 300); // the drawer slides in
     }
 
     async function drawMap(el) {
@@ -45,7 +87,7 @@
         const at = [Number(d.lat), Number(d.lng)];
         map = window.L.map(el, { scrollWheelZoom: false }).setView(at, 17);
         window.HbMapTiles.attach(map, el);
-        window.L.circleMarker(at, { radius: 9, weight: 3, color: '#4f46e5', fillOpacity: 0.6 }).addTo(map);
+        window.L.marker(at, { icon: shopPin(), keyboard: false }).addTo(map);
     }
 
     const { api, openDrawer, showToast, showFormErrors, clearFormErrors, withButtonLoading } = window.HappyAdmin;
@@ -70,6 +112,7 @@
             clearFormErrors(form);
             Object.entries(shop).forEach(([key, value]) => { if (form.elements[key]) form.elements[key].value = value ?? ''; });
             openDrawer('rpDrawer');
+            locationPicker(form).catch((err) => console.error(err));
             return;
         }
         const del = btn.hasAttribute('data-rp-delete');
@@ -122,6 +165,10 @@
         if (popMap) {
             popMap.remove();
             popMap = null;
+        }
+        if (editMap) {
+            editMap.remove();
+            editMap = null;
         }
         const root = document.getElementById('rpProfile');
         if (!root) return;
