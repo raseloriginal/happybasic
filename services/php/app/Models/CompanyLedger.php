@@ -186,10 +186,7 @@ final class CompanyLedger
     /** Only manual entries (payments / adjustments) can be removed. */
     public static function deleteEntry(int $partnerId, int $id): void
     {
-        $n = self::db()->execute(
-            "DELETE FROM company_ledger WHERE id = ? AND partner_id = ? AND ref_type IN ('payment', 'adjustment')",
-            [$id, $partnerId]
-        );
+        $n = self::db()->archiveDelete('company_ledger', "id = ? AND partner_id = ? AND ref_type IN ('payment', 'adjustment')", [$id, $partnerId]);
         if ($n === 0) {
             throw new HttpError('Only payments and adjustments can be deleted.', 422);
         }

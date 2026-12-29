@@ -759,3 +759,13 @@ CREATE TABLE IF NOT EXISTS `due_requests` (
     CONSTRAINT `fk_due_requests_trip` FOREIGN KEY (`trip_id`) REFERENCES `trips` (`id`),
     CONSTRAINT `fk_due_requests_retailer` FOREIGN KEY (`retailer_id`) REFERENCES `retailers` (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `deleted_records` (
+    `id` BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    `table_name` VARCHAR(64) NOT NULL,
+    `row_id` BIGINT UNSIGNED NULL,
+    `data` LONGTEXT NOT NULL,
+    `deleted_by` INT UNSIGNED NULL,
+    `deleted_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    INDEX `idx_deleted_records_row` (`table_name`, `row_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

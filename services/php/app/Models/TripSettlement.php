@@ -464,7 +464,7 @@ final class TripSettlement
     {
         self::db()->transaction(static function (Database $db) use ($partnerId, $tripId, $expenseId): void {
             self::reviewable($partnerId, $tripId);
-            if ($db->execute('DELETE FROM trip_expenses WHERE id = ? AND trip_id = ?', [$expenseId, $tripId]) === 0) {
+            if ($db->archiveDelete('trip_expenses', 'id = ? AND trip_id = ?', [$expenseId, $tripId]) === 0) {
                 throw new HttpError('খরচটি পাওয়া যায়নি।', 404);
             }
             self::refreshNet($db, $tripId);

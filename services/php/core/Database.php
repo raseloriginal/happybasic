@@ -123,6 +123,29 @@ final class Database
     }
 
     /**
+     * DELETE that first copies every matching row into deleted_records, so nothing is lost for good.
+     * $table and $where are code constants, never user input. Returns the number of rows removed.
+     *
+     * @param array<int, mixed> $params
+     */
+    public function archiveDelete(string $table, string $where, array $params = []): int
+    {
+        $run = static function (self $db) use ($table, $where, $params): int {
+            $rows = $db->fetchAll("SELECT * FROM {$table} WHERE {$where} FOR UPDATE", $params);
+            foreach ($rows as $row) {
+                $db->execute(
+                    'INSERT INTO deleted_records (table_name, row_id, data, deleted_by) VALUES (?, ?, ?, ?)',
+                    [$table, $row['id'] ?? null, json_encode($row, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE), Auth::id()]
+                );
+            }
+
+            return $rows === [] ? 0 : $db->execute("DELETE FROM {$table} WHERE {$where}", $params);
+        };
+
+        return $this->pdo->inTransaction() ? $run($this) : $this->transaction($run);
+    }
+
+    /**
      * Runs the callback in a transaction. When MySQL picks it as a deadlock victim (two people saving the same
      * goods at once) everything was rolled back, so it is run again, up to 3 more times.
      *

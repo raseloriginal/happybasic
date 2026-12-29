@@ -260,7 +260,7 @@ final class Lot
             foreach ($old as $o) {
                 $db->execute('UPDATE products SET stock_pcs = GREATEST(stock_pcs - ?, 0) WHERE id = ?', [$o['qty_pcs'], $o['product_id']]);
             }
-            $db->execute('DELETE FROM lot_items WHERE lot_id = ?', [$id]);
+            $db->archiveDelete('lot_items', 'lot_id = ?', [$id]);
 
             $was = array_column($old, null, 'product_id');
             foreach ($items as $it) {
@@ -312,8 +312,9 @@ final class Lot
             foreach ($items as $it) {
                 $db->execute('UPDATE products SET stock_pcs = GREATEST(stock_pcs - ?, 0) WHERE id = ?', [$it['qty_pcs'], $it['product_id']]);
             }
-            $db->execute("DELETE FROM company_ledger WHERE partner_id = ? AND ref_type = 'lot_purchase' AND ref_id = ?", [$partnerId, $id]);
-            $db->execute('DELETE FROM lots WHERE id = ?', [$id]);
+            $db->archiveDelete('company_ledger', "partner_id = ? AND ref_type = 'lot_purchase' AND ref_id = ?", [$partnerId, $id]);
+            $db->archiveDelete('lot_items', 'lot_id = ?', [$id]);
+            $db->archiveDelete('lots', 'id = ?', [$id]);
 
             // Restore each product's current price from its newest remaining lot.
             foreach ($items as $it) {

@@ -761,9 +761,9 @@ final class DayClosing
                 throw new \App\Support\HttpError('এই দিন বন্ধ করা হয়নি।', 422);
             }
             foreach (array_filter(array_map('intval', explode(',', (string) $row['fix_refs']))) as $id) {
-                $db->execute('DELETE FROM dsr_adjustments WHERE id = ? AND partner_id = ?', [$id, $partnerId]);
+                $db->archiveDelete('dsr_adjustments', 'id = ? AND partner_id = ?', [$id, $partnerId]);
             }
-            $db->execute('DELETE FROM day_closings WHERE id = ?', [$row['id']]);
+            $db->archiveDelete('day_closings', 'id = ?', [$row['id']]);
         });
     }
 }

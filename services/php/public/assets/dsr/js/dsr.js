@@ -1124,7 +1124,7 @@
             const sid = String(shop.id);
             const s = stopById(sid) ? clone(stopById(sid)) : {
                 id: sid, retailer_name: shop.name, phone: shop.phone || '', address: shop.address || '', lat: Number(shop.lat || 0), lng: Number(shop.lng || 0),
-                sr_names: [], companies: [], damages: [], old_due_collected: 0, existing_due: Number(shop.due || 0),
+                sr_names: [], companies: [], damages: [], old_due_collected: 0, existing_due: 0,
                 paid_amount: 0, due_amount: 0, cancel_reason: '', status: 'Delivered', editable: false,
             };
             const byCompany = new Map();

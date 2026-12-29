@@ -105,7 +105,7 @@ final class Dealer
         return self::db()->transaction(static function (Database $db) use ($id, $d, $current): array {
             if ((int) $d['partner_id'] !== (int) $current['partner_id']) {
                 // Old partner connections through this dealer have no active SRs (checked above).
-                $db->execute('DELETE FROM partner_companies WHERE dealer_id = ?', [$id]);
+                $db->archiveDelete('partner_companies', 'dealer_id = ?', [$id]);
             }
             User::syncAccount((int) $current['user_id'], $d['name'], $d['phone'], $d['status'], $d['password'] ?? null);
             $db->execute(

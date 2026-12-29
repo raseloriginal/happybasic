@@ -450,7 +450,7 @@ final class DsrMonitor
             if ($row['checked_in_at'] !== null) {
                 self::db()->execute("UPDATE dsr_attendance SET status = 'present', source = 'qr' WHERE id = ?", [$row['id']]);
             } else {
-                self::db()->execute('DELETE FROM dsr_attendance WHERE id = ?', [$row['id']]);
+                self::db()->archiveDelete('dsr_attendance', 'id = ?', [$row['id']]);
             }
 
             return;
@@ -505,7 +505,7 @@ final class DsrMonitor
             'adjustment' => 'dsr_adjustments',
             default => throw new HttpError('Not found.', 404),
         };
-        if (self::db()->execute("DELETE FROM {$table} WHERE id = ? AND partner_id = ?", [$id, $partnerId]) < 1) {
+        if (self::db()->archiveDelete($table, 'id = ? AND partner_id = ?', [$id, $partnerId]) < 1) {
             throw new HttpError('Entry not found.', 404);
         }
     }

@@ -500,7 +500,7 @@ final class Due
                 $o = $db->fetch('SELECT trip_id, sr_id, order_code FROM orders WHERE id = ?', [$orderId]);
                 self::srOc($db, $partnerId, $o, (float) $e['sr_oc'], 'Undo goods return ');
             }
-            $db->execute('DELETE FROM due_entries WHERE id = ?', [$e['id']]);
+            $db->archiveDelete('due_entries', 'id = ?', [$e['id']]);
             $db->execute('UPDATE retailers SET due_balance = due_balance + ? WHERE id = ?', [$e['amount'], $row['retailer_id']]);
 
             return $row;

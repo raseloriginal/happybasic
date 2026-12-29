@@ -326,6 +326,16 @@ test('dispatch can be undone', function () use ($A, $B): void {
     check('settled', [$no(), $v->stock()], [true, [38, 38]]);
 });
 
+test('deleted records are kept', function () use ($A): void {
+    $v = new Van($A);
+    $v->order($v->shop(), 10);
+    $o = (int) one('SELECT MAX(id) FROM orders WHERE sr_id = ?', [$v->sr['id']]);
+    Order::partnerDelete($A, $o);
+    check('gone from orders', one('SELECT COUNT(*) FROM orders WHERE id = ?', [$o]), 0);
+    check('memo and items kept', [one("SELECT COUNT(*) FROM deleted_records WHERE table_name = 'orders' AND row_id = ?", [$o]),
+        one("SELECT COUNT(*) FROM deleted_records WHERE table_name = 'order_items' AND JSON_EXTRACT(data, '$.order_id') = ?", [$o])], [1, 1]);
+});
+
 test('part delivery, due, goods back', function () use ($A): void {
     $v = new Van($A);
     $s = $v->shop();
@@ -488,14 +498,13 @@ test('old due belongs to one partner', function () use ($A, $B): void {
     $v->newDsr();
     $v->order($s, 2);
     $v->go();
-    check('own DSR sees it', $v->stop($s)['existing_due'], 1050);
-    $v->save($s, 2, 210 + 400);
-    check('editing keeps the full old due', $v->stop($s)['existing_due'], 1050);
-    check('net', $v->net(), 610);
+    check('DSR does not see the old due', $v->stop($s)['existing_due'], 0);
+    check('DSR cannot collect it', refused(fn() => $v->save($s, 2, 210 + 400)) !== '', true);
+    $v->save($s, 2, 210);
+    check('net', $v->net(), 210);
     $oid = (int) one('SELECT id FROM orders WHERE partner_id = ? AND retailer_id = ? AND due_amount > 0', [$A, $s]);
-    check('held by the DSR', refused(fn() => Due::collect($A, $oid, 700, $v->uid)) !== '', true);
-    Due::collect($A, $oid, 650, $v->uid);
-    $v->settle(610);
+    Due::collect($A, $oid, 1050, $v->uid);
+    $v->settle(210);
     check('all paid', Due::shopBalances($A, 0, $s)[$s], 0);
     check('global balance agrees', (float) one('SELECT due_balance FROM retailers WHERE id = ?', [$s]), 0);
 });

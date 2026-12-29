@@ -261,7 +261,11 @@ final class Order
         if (!in_array($o['status'], ['pending', 'cancelled'], true) || $o['trip_id'] !== null) {
             throw new HttpError('মার্কেটে যাওয়া বা ডেলিভারি হওয়া মেমো মোছা যায় না।', 422);
         }
-        self::db()->execute("DELETE FROM orders WHERE id = ? AND partner_id = ? AND status IN ('pending', 'cancelled') AND trip_id IS NULL", [$orderId, $partnerId]);
+        self::db()->transaction(static function (Database $db) use ($partnerId, $orderId): void {
+            $where = "id = ? AND partner_id = ? AND status IN ('pending', 'cancelled') AND trip_id IS NULL";
+            $db->archiveDelete('order_items', "order_id IN (SELECT id FROM orders WHERE {$where})", [$orderId, $partnerId]);
+            $db->archiveDelete('orders', $where, [$orderId, $partnerId]);
+        });
 
         return $o;
     }

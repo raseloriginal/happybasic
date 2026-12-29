@@ -222,10 +222,10 @@ final class DsrDelivery
 
     // --------------------------------------------------------- money of a stop
 
-    /** Old due of this partner the DSR may still collect from a shop. */
+    /** The DSR never collects an old due: it stays with its own day and is paid to the partner (partner panel). */
     private static function collectableDue(array $trip, int $retailerId): float
     {
-        return Due::shopBalances((int) $trip['partner_id'], (int) $trip['id'], $retailerId)[$retailerId] ?? 0.0;
+        return 0.0;
     }
 
     /**
@@ -392,7 +392,6 @@ final class DsrDelivery
                 }
             }
         }
-        $balances = Due::shopBalances((int) $trip['partner_id'], (int) $trip['id']);
         $credits = self::shopCredits($trip);
         $requests = DueRequest::forTrip((int) $trip['id']);
 
@@ -411,7 +410,7 @@ final class DsrDelivery
                     'companies' => [],
                     'damages' => $damages[$rid] ?? [],
                     'old_due_collected' => round($collected[$rid] ?? 0.0, 2),
-                    'existing_due' => $balances[$rid] ?? 0.0,
+                    'existing_due' => 0.0,
                     // earlier damage / cash above a bill: comes off this bill
                     'credit' => $credits[$rid] ?? 0.0,
                     // cash taken above this trip's bill (after the damage was changed)
@@ -917,7 +916,9 @@ final class DsrDelivery
     {
         $trip = self::editableTrip($dsr['id']);
         self::db()->transaction(static function (Database $db) use ($trip, $orderId): void {
-            $n = $db->execute('DELETE FROM orders WHERE id = ? AND trip_id = ? AND is_ready_sale = 1', [$orderId, $trip['id']]);
+            $where = 'id = ? AND trip_id = ? AND is_ready_sale = 1';
+            $db->archiveDelete('order_items', "order_id IN (SELECT id FROM orders WHERE {$where})", [$orderId, $trip['id']]);
+            $n = $db->archiveDelete('orders', $where, [$orderId, $trip['id']]);
             if ($n === 0) {
                 throw new HttpError('Ready sale not found.', 404);
             }
@@ -944,7 +945,8 @@ final class DsrDelivery
             if (!in_array($o['trip_status'], ['dispatched', 'in_review'], true)) {
                 throw new HttpError('এই ট্রিপের হিসাব approve হয়ে গেছে, তাই Ready Sale মোছা যাবে না।', 422);
             }
-            $db->execute('DELETE FROM orders WHERE id = ?', [$orderId]);
+            $db->archiveDelete('order_items', 'order_id = ?', [$orderId]);
+            $db->archiveDelete('orders', 'id = ?', [$orderId]);
             self::syncVan($db, (int) $o['trip_id']);
             $sentBack = $o['trip_status'] === 'in_review';
             if ($sentBack) {
@@ -1119,7 +1121,7 @@ final class DsrDelivery
     public static function deleteExpense(array $dsr, int $id): void
     {
         $trip = self::editableTrip($dsr['id']);
-        if (self::db()->execute('DELETE FROM trip_expenses WHERE id = ? AND trip_id = ?', [$id, $trip['id']]) === 0) {
+        if (self::db()->archiveDelete('trip_expenses', 'id = ? AND trip_id = ?', [$id, $trip['id']]) === 0) {
             throw new HttpError('Expense not found.', 404);
         }
     }
