@@ -45,11 +45,12 @@ $link = static fn(array $change): string => url('/admin/retailers') . '?' . http
 
         <div class="table-wrap">
             <table class="data-table rp-table">
-                <colgroup><col><col style="width:84px"><col style="width:104px"><col style="width:112px"><col style="width:96px"><col style="width:112px"><col style="width:220px"></colgroup>
-                <thead><tr><th>দোকান</th><th>গ্রেড</th><th>অবস্থা</th><th class="text-right">মোট কেনা</th><th class="text-right">বাকি</th><th class="text-right">শেষ অর্ডার</th><th class="text-right">অ্যাকশন</th></tr></thead>
+                <colgroup><col style="width:44px"><col><col style="width:84px"><col style="width:104px"><col style="width:112px"><col style="width:96px"><col style="width:112px"><col style="width:220px"></colgroup>
+                <thead><tr><th><input type="checkbox" class="rp-pick" data-rp-pick-all aria-label="সব বাছাই"></th><th>দোকান</th><th>গ্রেড</th><th>অবস্থা</th><th class="text-right">মোট কেনা</th><th class="text-right">বাকি</th><th class="text-right">শেষ অর্ডার</th><th class="text-right">অ্যাকশন</th></tr></thead>
                 <tbody>
                 <?php foreach ($rows as $s): [$label, $tone] = $segments[$s['segment']]; ?>
                     <tr>
+                        <td><input type="checkbox" class="rp-pick" aria-label="ম্যাপের জন্য বাছাই" data-rp-pick="<?= e(json_encode(['name' => $s['name'], 'lat' => (float) $s['lat'], 'lng' => (float) $s['lng']], JSON_UNESCAPED_UNICODE)) ?>"></td>
                         <td>
                             <a class="rp-shop" href="<?= e(url('/admin/retailers/' . $s['id'])) ?>">
                                 <?php if ($s['photo_path']): ?>

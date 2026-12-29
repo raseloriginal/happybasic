@@ -23,6 +23,7 @@
         const el = document.getElementById('rpPopMap');
         openDrawer('rpMapDrawer');
         document.getElementById('rpMapTitle').textContent = points.length > 1 ? `${points.length} টি দোকান` : points[0].name;
+        document.getElementById('rpMapGoogle').hidden = points.length > 1;
         document.getElementById('rpMapGoogle').href = `https://www.google.com/maps/search/?api=1&query=${points[0].lat},${points[0].lng}`;
         await loadLeaflet(el.dataset);
         if (!el.isConnected) return;
@@ -32,7 +33,7 @@
         popMap.fitBounds(bounds, { maxZoom: 18, padding: [50, 50] });
         window.HbMapTiles.attach(popMap, el);
         points.forEach((p) => window.L.circleMarker([p.lat, p.lng], { radius: 9, weight: 3, color: '#4f46e5', fillOpacity: 0.6 })
-            .bindTooltip(window.HappyAdmin.escapeHtml(p.name), { permanent: true, direction: 'top' })
+            .bindTooltip(window.HappyAdmin.escapeHtml(p.name), { permanent: points.length <= 12, direction: 'top' })
             .addTo(popMap));
         setTimeout(() => popMap?.invalidateSize(), 300); // the drawer slides in
     }
@@ -74,6 +75,32 @@
         const del = btn.hasAttribute('data-rp-delete');
         if (del && !window.confirm(`"${shop.name}" ডিলিট করবেন? পরে ফিরিয়ে আনা যাবে।`)) return;
         run(btn, del ? 'DELETE' : 'PATCH', `${base()}/${shop.id}${del ? '' : '/restore'}`).catch((err) => window.alert(err.message));
+    });
+
+    // Tick several shops and see them on one map
+    const picked = () => [...document.querySelectorAll('[data-rp-pick]:checked')];
+    function refreshPickBar() {
+        const bar = document.getElementById('rpPickBar');
+        if (!bar) return;
+        const n = picked().length;
+        bar.hidden = n === 0;
+        bar.querySelector('span').textContent = `${n} টি দোকান বাছাই`;
+    }
+
+    document.addEventListener('change', (e) => {
+        if (e.target.matches('[data-rp-pick-all]')) {
+            document.querySelectorAll('[data-rp-pick]').forEach((box) => { box.checked = e.target.checked; });
+        }
+        if (e.target.matches('[data-rp-pick], [data-rp-pick-all]')) refreshPickBar();
+    });
+
+    document.addEventListener('click', (e) => {
+        if (e.target.closest('[data-rp-pick-map]')) {
+            popup(picked().map((box) => JSON.parse(box.dataset.rpPick))).catch((err) => console.error(err));
+        } else if (e.target.closest('[data-rp-pick-clear]')) {
+            document.querySelectorAll('[data-rp-pick], [data-rp-pick-all]').forEach((box) => { box.checked = false; });
+            refreshPickBar();
+        }
     });
 
     document.addEventListener('submit', (e) => {

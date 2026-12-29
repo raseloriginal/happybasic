@@ -20,6 +20,12 @@
     </div>
 </div>
 
+<div class="rp-pickbar" id="rpPickBar" hidden>
+    <span></span>
+    <button type="button" class="btn btn-primary btn-sm" data-rp-pick-map>ম্যাপে দেখুন</button>
+    <button type="button" class="btn btn-secondary btn-sm" data-rp-pick-clear>বাতিল</button>
+</div>
+
 <div class="drawer-overlay" id="rpMapDrawer" aria-hidden="true">
     <div class="drawer-panel" role="dialog" aria-modal="true" aria-labelledby="rpMapTitle">
         <div class="drawer-head">
