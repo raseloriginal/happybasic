@@ -19,3 +19,17 @@
         </form>
     </div>
 </div>
+
+<div class="drawer-overlay" id="rpMapDrawer" aria-hidden="true">
+    <div class="drawer-panel" role="dialog" aria-modal="true" aria-labelledby="rpMapTitle">
+        <div class="drawer-head">
+            <h2 id="rpMapTitle" class="card-title">ম্যাপ</h2>
+            <button type="button" class="icon-btn" data-drawer-close aria-label="Close">✕</button>
+        </div>
+        <div class="drawer-body">
+            <div class="rp-map rp-map-pop" id="rpPopMap"
+                 data-leaflet-css="<?= e(asset('vendor/leaflet/leaflet.css')) ?>" data-leaflet-js="<?= e(asset('vendor/leaflet/leaflet.js')) ?>" data-tiles-js="<?= e(asset('shared/js/map-tiles.js')) ?>"></div>
+            <a class="btn btn-secondary btn-sm" id="rpMapGoogle" target="_blank" rel="noopener">Google Maps-এ খুলুন</a>
+        </div>
+    </div>
+</div>

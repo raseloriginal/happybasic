@@ -12,11 +12,12 @@
         <section class="panel">
             <div class="table-wrap">
                 <table class="data-table rp-table">
-                    <colgroup><col><col style="width:90px"><col style="width:80px"><col style="width:100px"><col style="width:156px"></colgroup>
+                    <colgroup><col><col style="width:90px"><col style="width:80px"><col style="width:100px"><col style="width:220px"></colgroup>
                     <thead><tr><th>দোকান</th><th class="text-right">দূরত্ব</th><th class="text-right">অর্ডার</th><th class="text-right">বাকি</th><th class="text-right">অ্যাকশন</th></tr></thead>
                     <?php foreach ($groups as $n => $group): ?>
                         <tbody>
-                            <tr class="rp-group"><th colspan="5">গ্রুপ <?= $n + 1 ?> · <?= count($group) ?> টি দোকান</th></tr>
+                            <tr class="rp-group"><th colspan="5">গ্রুপ <?= $n + 1 ?> · <?= count($group) ?> টি দোকান
+                                <button type="button" class="btn btn-secondary btn-xs" data-rp-map="<?= e(json_encode(array_map(static fn(array $s): array => ['name' => $s['name'] . ' #' . $s['id'], 'lat' => (float) $s['lat'], 'lng' => (float) $s['lng']], $group), JSON_UNESCAPED_UNICODE)) ?>">সবগুলো ম্যাপে</button></th></tr>
                             <?php foreach ($group as $s): ?>
                                 <tr>
                                     <td>

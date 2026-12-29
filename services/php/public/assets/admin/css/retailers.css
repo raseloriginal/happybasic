@@ -50,6 +50,8 @@ a.rp-kpi:hover, .rp-kpi.is-on { border-color: var(--accent); }
 .rp-dl dt { color: var(--ink-secondary); }
 .rp-dl dd { margin: 0; text-align: right; font-weight: 600; }
 .rp-map { height: 280px; border-radius: var(--radius); background: var(--surface-subtle); margin-bottom: 10px; isolation: isolate; }
+.rp-map-pop { height: 60vh; min-height: 320px; }
+.rp-group .btn { margin-left: 8px; }
 .rp-timeline { list-style: none; margin: 0; padding: 0; font-size: 13px; }
 .rp-timeline li { display: grid; grid-template-columns: 96px 70px 1fr; gap: 10px; align-items: center; padding: 9px 0; border-bottom: 1px solid var(--border); }
 .rp-timeline li:last-child { border-bottom: 0; }
