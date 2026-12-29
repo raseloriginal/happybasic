@@ -67,6 +67,15 @@ final class RetailerController extends AdminController
         ]);
     }
 
+    public function duplicates(): Response
+    {
+        return $this->view('admin.retailer-duplicates', [
+            'title' => 'Retailers',
+            'activeNav' => 'retailers',
+            'groups' => RetailerProfile::duplicates(),
+        ]);
+    }
+
     public function update(Request $request, int $id): Response
     {
         return $this->action(function () use ($request, $id): array {

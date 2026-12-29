@@ -40,7 +40,7 @@ $link = static fn(array $change): string => url('/admin/retailers') . '?' . http
                 </select>
                 <button type="submit" class="btn btn-primary btn-sm">খুঁজুন</button>
             </div>
-            <span class="muted small"><?= number_format($found) ?> টি দোকান</span>
+            <span class="muted small"><?= number_format($found) ?> টি দোকান · <a class="text-link" href="<?= e(url('/admin/retailers/duplicates')) ?>">ডুপ্লিকেট দোকান</a></span>
         </form>
 
         <div class="table-wrap">

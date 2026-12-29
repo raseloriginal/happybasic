@@ -140,6 +140,80 @@ final class RetailerProfile
         return (int) round((strtotime($to) - strtotime($from)) / 86400);
     }
 
+    /**
+     * Likely duplicates: active shops within 50 m whose names look alike, grouped.
+     *
+     * @return list<list<array<string, mixed>>> each shop carries 'metres' from the group's first shop
+     */
+    public static function duplicates(): array
+    {
+        $shops = array_values(array_filter(self::all(), static fn(array $s): bool => $s['status'] === 'active'));
+        usort($shops, static fn(array $a, array $b): int => $a['lat'] <=> $b['lat']);
+        $keys = array_map(static fn(array $s): string => self::nameKey((string) $s['name']), $shops);
+        $metres = static fn(array $a, array $b): float => hypot(
+            ($a['lat'] - $b['lat']) * 111320,
+            ($a['lng'] - $b['lng']) * 111320 * cos(deg2rad((float) $a['lat']))
+        );
+
+        // Every member must match the group's first shop (the busiest one), so unlike names never chain together
+        $order = array_keys($shops);
+        usort($order, static fn(int $a, int $b): int => [$shops[$b]['orders'], $shops[$a]['id']] <=> [$shops[$a]['orders'], $shops[$b]['id']]);
+        $taken = [];
+        $groups = [];
+        $n = count($shops);
+        foreach ($order as $i) {
+            if (isset($taken[$i])) {
+                continue;
+            }
+            $group = [['metres' => 0] + $shops[$i]];
+            // sorted by latitude, so only neighbours can be within 50 m (0.00045 degrees)
+            foreach ([-1, 1] as $step) {
+                for ($j = $i + $step; $j >= 0 && $j < $n && abs($shops[$j]['lat'] - $shops[$i]['lat']) <= 0.00045; $j += $step) {
+                    $away = $metres($shops[$i], $shops[$j]);
+                    if (!isset($taken[$j]) && $away <= 50 && self::alike($keys[$i], $keys[$j])) {
+                        $group[] = ['metres' => (int) round($away)] + $shops[$j];
+                        $taken[$j] = true;
+                    }
+                }
+            }
+            if (count($group) > 1) {
+                $taken[$i] = true;
+                $groups[] = $group;
+            }
+        }
+        usort($groups, static fn(array $a, array $b): int => count($b) <=> count($a));
+
+        return $groups;
+    }
+
+    /** Name without spacing, punctuation and the words half the shops share. */
+    private static function nameKey(string $name): string
+    {
+        $name = mb_strtolower($name);
+        $name = (string) (preg_replace('/(?<=\S)\s+\S+\s+(বাজার|মোড়|মার্কেট|bazar|bazaar|mor|market)\s*$/u', '', $name) ?? $name);
+        $core = preg_replace('/\b(store|stores|shop|traders?|enterprise|general|variety|departmental|brothers|mudi)\b|স্টোর|ষ্টোর|দোকান|ট্রেডার্স|এন্টারপ্রাইজ|ভ্যারাইটিজ|জেনারেল|ব্রাদার্স|মুদি/u', '', $name);
+        $strip = static fn(string $s): string => (string) preg_replace('/[^\p{L}\p{M}\p{N}]+/u', '', $s);
+
+        return $strip((string) $core) ?: $strip($name);
+    }
+
+    private static function alike(string $a, string $b): bool
+    {
+        if ($a === '' || $b === '') {
+            return false;
+        }
+        // similar_text() counts bytes and Bangla letters share theirs: give every letter one byte first
+        $map = [];
+        $code = static function (string $word) use (&$map): string {
+            return implode('', array_map(static function (string $c) use (&$map): string {
+                return $map[$c] ??= chr(count($map) % 255 + 1);
+            }, mb_str_split($word)));
+        };
+        similar_text($code($a), $code($b), $percent);
+
+        return $percent >= 80 || (min(mb_strlen($a), mb_strlen($b)) >= 4 && (str_contains($a, $b) || str_contains($b, $a)));
+    }
+
     /** Everything the profile page shows. @return array<string, mixed> */
     public static function detail(int $id): array
     {

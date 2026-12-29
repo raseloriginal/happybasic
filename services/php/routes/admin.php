@@ -49,6 +49,7 @@ $router->group(['prefix' => 'admin', 'middleware' => [CsrfMiddleware::class]], s
         }
 
         $router->get('/retailers', [RetailerController::class, 'index'])->name('admin.retailers');
+        $router->get('/retailers/duplicates', [RetailerController::class, 'duplicates']);
         $router->get('/retailers/{id:\d+}', [RetailerController::class, 'show']);
 
         $router->put('/retailers/{id:\d+}', [RetailerController::class, 'update']);
