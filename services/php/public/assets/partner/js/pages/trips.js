@@ -66,6 +66,7 @@
                     <div class="ofd-actions">
                         ${t.status_key === 'pending' ? '<button type="button" class="btn btn-danger-soft" data-del title="ট্রিপ মুছুন">মুছুন</button>' : ''}
                         ${s === 'load' ? '<button type="button" class="btn btn-secondary" data-edit>বদলান</button>' : ''}
+                        ${t.status_key === 'dispatched' ? '<button type="button" class="btn btn-danger-soft" data-undo>রওনা বাতিল</button>' : ''}
                         <button type="button" class="btn ofd-act is-${s}" data-act ${s === 'gone' ? 'disabled' : ''}>${btn}</button>
                     </div>
                 </article>`;
@@ -86,6 +87,7 @@
             const t = trips.find((x) => x.id === Number(card.dataset.trip));
             if (e.target.closest('[data-edit]')) { openPicker(t); return; }
             if (e.target.closest('[data-del]')) { delTrip(t, e.target.closest('[data-del]')); return; }
+            if (e.target.closest('[data-undo]')) { undoDispatch(t, e.target.closest('[data-undo]')); return; }
             if (!e.target.closest('[data-act]')) return;
             const s = stage(t);
             if (s === 'load') openLoad(t.id);
@@ -106,6 +108,16 @@
             if (!window.confirm(`${H.bnDigits(t.code)} ডিসপ্যাচ করবেন? ভ্যানে তোলা মাল স্টক থেকে কমে যাবে এবং ট্রিপ লক হবে।`)) return;
             try {
                 const res = await H.withButtonLoading(btn, 'ডিসপ্যাচ হচ্ছে…', () => H.api('POST', H.url(`/partner/trips/${t.id}/dispatch`)));
+                replaceTrip(res.trip);
+                renderGrid();
+                H.showToast(res.message);
+            } catch (err) { H.showToast(err.message); }
+        }
+
+        async function undoDispatch(t, btn) {
+            if (!window.confirm(`${H.bnDigits(t.code)}-এর রওনা বাতিল করবেন? মাল আবার স্টকে ফিরবে এবং মাল তোলার টিক নতুন করে দিতে হবে।`)) return;
+            try {
+                const res = await H.withButtonLoading(btn, 'বাতিল হচ্ছে…', () => H.api('POST', H.url(`/partner/trips/${t.id}/undo-dispatch`)));
                 replaceTrip(res.trip);
                 renderGrid();
                 H.showToast(res.message);

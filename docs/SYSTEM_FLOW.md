@@ -247,6 +247,10 @@ Base controller `Partner\PartnerController`. Sidebar: Dashboard · Trips · Sett
 - Else consume oldest first: `lot_items.remaining_pcs -= take`, insert `trip_stock_allocations`, `products.stock_pcs -= loaded`. Extra products get `base_rate_pc` = dealer price at dispatch.
 - Trip → `dispatched`, `dispatched_at = NOW()`.
 
+**Undo dispatch** `POST /partner/trips/{id}/undo-dispatch` → `Trip::undoDispatch`:
+- Only while `dispatched` and the DSR has recorded nothing (every order still `assigned`; no ready sale, damage, due, expense or settlement).
+- Each `trip_stock_allocations` row goes back to its own lot and to `products.stock_pcs`, then is deleted. Trip → `pending`, checklist unticked. DSR + shops are notified.
+
 ### 7.5 Settlements (`/partner/settlements`) — `Models/TripSettlement.php`
 - List: trips dispatched/in_review/settled in date range (default last 7 days); `in_review` always on top.
 - Each card = `TripSettlement::compute()` (live figures, SR O/C rows, due details, cash notes).
@@ -450,7 +454,7 @@ GET  /partner/login | POST /partner/login | POST /partner/logout
 GET  /partner, /partner/dashboard
 GET  /partner/trips | GET /partner/trips/planner | POST /partner/trips | GET /partner/trips/{id}
 POST /partner/trips/{id}/items | PATCH /partner/trips/{id}/items/{product} | DELETE /partner/trips/{id}/items/{product}
-DELETE /partner/trips/{id}/srs/{sr} | POST /partner/trips/{id}/dispatch
+DELETE /partner/trips/{id}/srs/{sr} | POST /partner/trips/{id}/dispatch | POST /partner/trips/{id}/undo-dispatch
 GET  /partner/settlements | POST /partner/settlements/{id}/approve | POST /partner/settlements/{id}/send-back
 GET  /partner/day-closing
 GET|POST /partner/lots | DELETE /partner/lots/{id}

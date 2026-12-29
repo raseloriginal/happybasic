@@ -127,6 +127,7 @@ $router->group(['prefix' => 'api/v1', 'middleware' => [ApiMiddleware::class]], s
         $router->delete('/trips/{id:\d+}/srs/{sr:\d+}', [PartnerTrip::class, 'removeSr']);
         $router->delete('/trips/{id:\d+}', [PartnerTrip::class, 'destroy']);
         $router->post('/trips/{id:\d+}/dispatch', [PartnerTrip::class, 'dispatch']);
+        $router->post('/trips/{id:\d+}/undo-dispatch', [PartnerTrip::class, 'undoDispatch']);
 
         $router->get('/settlements', [PartnerApiController::class, 'settlements']);
         $router->post('/settlements/{id:\d+}/approve', [PartnerSettlement::class, 'approve']);

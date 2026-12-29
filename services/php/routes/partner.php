@@ -49,6 +49,7 @@ $router->group(['prefix' => 'partner', 'middleware' => [CsrfMiddleware::class]],
         $router->delete('/trips/{id:\d+}/srs/{sr:\d+}', [TripController::class, 'removeSr']);
         $router->delete('/trips/{id:\d+}', [TripController::class, 'destroy']);
         $router->post('/trips/{id:\d+}/dispatch', [TripController::class, 'dispatch']);
+        $router->post('/trips/{id:\d+}/undo-dispatch', [TripController::class, 'undoDispatch']);
 
         $router->get('/settlements', [SettlementController::class, 'index'])->name('partner.settlements');
         $router->post('/settlements/{id:\d+}/approve', [SettlementController::class, 'approve']);

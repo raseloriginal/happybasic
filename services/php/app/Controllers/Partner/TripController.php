@@ -119,4 +119,15 @@ final class TripController extends PartnerController
             return ['message' => "{$trip['dsr']} (" . \App\Support\Bn::digits($trip['code']) . ") ডিসপ্যাচ করা হয়েছে। FIFO নিয়মে স্টক বাদ দেওয়া হয়েছে।", 'trip' => $trip];
         });
     }
+
+    public function undoDispatch(int $id): Response
+    {
+        return $this->action(function () use ($id): array {
+            $trip = Trip::undoDispatch($this->partnerId(), $id);
+            $this->log('Updated', 'Trip', "Partner took back the dispatch of {$trip['code']} ({$trip['dsr']})");
+            \App\Services\Push::toUsers(\App\Services\Push::tripDsrUser($id), 'ট্রিপের রওনা বাতিল', 'পার্টনার আপনার ট্রিপের রওনা বাতিল করেছেন। আবার রওনা হলে জানানো হবে।', ['type' => 'trip', 'trip_id' => $id]);
+            \App\Services\Push::toUsers(\App\Services\Push::retailerUsersOfTrip($id), 'মাল এখনো রওনা হয়নি', 'আপনার মালের রওনা আপাতত বাতিল হয়েছে। আবার রওনা হলে জানানো হবে।', ['type' => 'delivery']);
+            return ['message' => \App\Support\Bn::digits($trip['code']) . '-এর রওনা বাতিল হয়েছে। মাল আবার স্টকে ফিরেছে।', 'trip' => $trip];
+        });
+    }
 }

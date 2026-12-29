@@ -393,6 +393,9 @@ final class Trip
         }
 
         self::db()->transaction(static function (Database $db) use ($tripId): void {
+            if (($db->fetch('SELECT status FROM trips WHERE id = ? FOR UPDATE', [$tripId])['status'] ?? '') !== 'pending') {
+                throw new HttpError('এই ট্রিপ এইমাত্র রওনা হয়েছে। পেজ রিফ্রেশ করুন।', 422);
+            }
             $rows = $db->fetchAll(
                 'SELECT v.*, p.name, p.stock_pcs, p.base_price FROM trip_van_stocks v JOIN products p ON p.id = v.product_id
                  WHERE v.trip_id = ? ORDER BY v.product_id FOR UPDATE',
@@ -442,6 +445,46 @@ final class Trip
             }
 
             $db->execute("UPDATE trips SET status = 'dispatched', dispatched_at = NOW() WHERE id = ?", [$tripId]);
+        });
+
+        return self::detail($partnerId, $tripId);
+    }
+
+    /**
+     * Takes a dispatch back: the pieces return to the very lots they came from and the trip is pending again, with
+     * the checklist to tick anew. Only while the delivery man has recorded nothing on the trip.
+     */
+    public static function undoDispatch(int $partnerId, int $tripId): array
+    {
+        self::detail($partnerId, $tripId); // 404 unless it is this partner's trip
+
+        self::db()->transaction(static function (Database $db) use ($tripId): void {
+            $status = $db->fetch('SELECT status FROM trips WHERE id = ? FOR UPDATE', [$tripId])['status'] ?? '';
+            if ($status !== 'dispatched') {
+                throw new HttpError($status === 'pending' ? 'এই ট্রিপ এখনো রওনা হয়নি।' : 'এই ট্রিপের হিসাব জমা হয়ে গেছে, তাই রওনা বাতিল করা যাবে না।', 422);
+            }
+            // A ready sale is an order that is never 'assigned'
+            $used = $db->fetch(
+                "SELECT EXISTS (SELECT 1 FROM orders WHERE trip_id = ? AND status <> 'assigned')
+                     OR EXISTS (SELECT 1 FROM trip_expenses WHERE trip_id = ?)
+                     OR EXISTS (SELECT 1 FROM delivery_damages WHERE trip_id = ?)
+                     OR EXISTS (SELECT 1 FROM retailer_due_collections WHERE trip_id = ?)
+                     OR EXISTS (SELECT 1 FROM shop_credits WHERE trip_id = ?)
+                     OR EXISTS (SELECT 1 FROM due_requests WHERE trip_id = ?)
+                     OR EXISTS (SELECT 1 FROM trip_settlements WHERE trip_id = ?) AS used",
+                array_fill(0, 7, $tripId)
+            );
+            if ((int) $used['used'] === 1) {
+                throw new HttpError('ডেলিভারিম্যান এই ট্রিপে ডেলিভারি, বিক্রি বা খরচের হিসাব তুলেছেন, তাই রওনা বাতিল করা যাবে না।', 422);
+            }
+
+            foreach ($db->fetchAll('SELECT lot_item_id, product_id, dispatched_pcs FROM trip_stock_allocations WHERE trip_id = ? ORDER BY product_id, id', [$tripId]) as $a) {
+                $db->execute('UPDATE lot_items SET remaining_pcs = remaining_pcs + ? WHERE id = ?', [$a['dispatched_pcs'], $a['lot_item_id']]);
+                $db->execute('UPDATE products SET stock_pcs = stock_pcs + ? WHERE id = ?', [$a['dispatched_pcs'], $a['product_id']]);
+            }
+            $db->execute('DELETE FROM trip_stock_allocations WHERE trip_id = ?', [$tripId]);
+            $db->execute('UPDATE trip_van_stocks SET ready_rate_pc = NULL, is_checked = 0 WHERE trip_id = ?', [$tripId]);
+            $db->execute("UPDATE trips SET status = 'pending', dispatched_at = NULL WHERE id = ?", [$tripId]);
         });
 
         return self::detail($partnerId, $tripId);

@@ -32,8 +32,13 @@ class _TripsPageState extends State<TripsPage> with PLoad {
   }
 
   Future<void> _dispatch(Map t, String name) async {
-    if (!await confirm(context, '$name রওনা করাবেন?', body: 'স্টক থেকে মাল কমে যাবে। এরপর আর বদলানো যাবে না।', yes: 'রওনা করান')) return;
+    if (!await confirm(context, '$name রওনা করাবেন?', body: 'স্টক থেকে মাল কমে যাবে। ডেলিভারি শুরুর আগে পর্যন্ত রওনা বাতিল করা যাবে।', yes: 'রওনা করান')) return;
     await act(() => pSend('POST', '/trips/${t['id']}/dispatch'), ok: '$name রওনা হয়েছে · দোকানে জানানো হয়েছে');
+  }
+
+  Future<void> _undo(Map t, String name) async {
+    if (!await confirm(context, '$name-এর রওনা বাতিল করবেন?', body: 'মাল আবার স্টকে ফিরবে। মাল তোলার টিক নতুন করে দিতে হবে।', danger: true, yes: 'রওনা বাতিল')) return;
+    await act(() => pSend('POST', '/trips/${t['id']}/undo-dispatch'), ok: '$name-এর রওনা বাতিল হয়েছে · মাল স্টকে ফিরেছে');
   }
 
   /// "বদলান": take out an SR, add another, or delete the market.
@@ -144,6 +149,7 @@ class _TripsPageState extends State<TripsPage> with PLoad {
               ])),
             ],
           ]),
+          if (t['status_key'] == 'dispatched') PBig.line('↩ রওনা বাতিল করুন', fg: PC.red, height: 46, onTap: () => _undo(t, name)),
           if (st == 2)
             Container(height: 50, alignment: Alignment.center, decoration: BoxDecoration(color: PC.greenSoft, borderRadius: BorderRadius.circular(15)), child: Text('✓ রওনা হয়েছে', style: hs(15.5, w: w8, color: PC.green)))
           else

@@ -281,6 +281,51 @@ test('full cycle', function () use ($A): void {
     check('approve twice', refused(fn() => TripSettlement::approve($v->pid, $v->trip, $v->uid)) !== '', true);
 });
 
+test('dispatch can be undone', function () use ($A, $B): void {
+    $v = new Van($A);
+    $s = $v->shop();
+    $v->lot(90, 50);
+    $v->order($s, 1010); // more than the first lot holds
+    $lots = fn(): array => array_map('intval', array_column(Database::getInstance()->fetchAll('SELECT remaining_pcs FROM lot_items WHERE product_id = ? ORDER BY id', [$v->p]), 'remaining_pcs'));
+    $v->go();
+    check('taken', [$v->stock(), $lots()], [[40, 40], [0, 40]]);
+    check('other partner', refused(fn() => Trip::undoDispatch($B, $v->trip)) !== '', true);
+
+    $t = Trip::undoDispatch($A, $v->trip);
+    check('back in the lots', [$v->stock(), $lots()], [[1050, 1050], [1000, 50]]);
+    check('pending, unticked', [$t['status_key'], $t['items'][0]['checked'], one('SELECT dispatched_at FROM trips WHERE id = ?', [$v->trip])], ['pending', false, null]);
+    check('twice', refused(fn() => Trip::undoDispatch($A, $v->trip)) !== '', true);
+    check('dm has no trip', DsrDelivery::activeTrip((int) $v->dsr['id']), null);
+    check('stock not returned twice', $v->stock(), [1050, 1050]);
+
+    $again = function (int $load) use ($A, $v): void {
+        Trip::updateItem($A, $v->trip, $v->p, $load, true);
+        Trip::dispatch($A, $v->trip);
+    };
+    $again(1020);
+    check('sent again', $v->stock(), [30, 30]);
+    $no = fn(): bool => refused(fn() => Trip::undoDispatch($A, $v->trip)) !== '';
+
+    $v->save($s, 1010, 1010 * 105);
+    check('after delivery', $no(), true);
+    DsrDelivery::resetStop($v->dsr, $s);
+    $v->save($s, 0, 0, 0, true);
+    check('after a cancelled stop', $no(), true);
+    DsrDelivery::resetStop($v->dsr, $s);
+    DsrDelivery::addExpense($v->dsr, ['title' => 'x', 'category' => 'Fuel', 'amount' => 50.0, 'note' => null]);
+    check('after an expense', $no(), true);
+    Database::getInstance()->execute('DELETE FROM trip_expenses WHERE trip_id = ?', [$v->trip]);
+    check('clean again', refused(fn() => Trip::undoDispatch($A, $v->trip)), '');
+    $again(1020);
+    $v->readySale($v->shop(), 2);
+    check('after a ready sale', $no(), true);
+    $v->save($s, 1010, 1010 * 105);
+    $v->submit($v->net());
+    check('in review', $no(), true);
+    TripSettlement::approve($A, $v->trip, $v->uid, []);
+    check('settled', [$no(), $v->stock()], [true, [38, 38]]);
+});
+
 test('part delivery, due, goods back', function () use ($A): void {
     $v = new Van($A);
     $s = $v->shop();

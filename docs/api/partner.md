@@ -38,7 +38,8 @@ All writes are online-only and accept `X-Op-Id`.
 | `POST /trips/{id}/items` | `product_id, pcs` (extra goods) |
 | `PUT /trips/{id}/items/{product}` | `loaded_pcs` and/or `checked` |
 | `DELETE /trips/{id}/items/{product}` | extra goods only |
-| `POST /trips/{id}/dispatch` | takes stock (FIFO), notifies DSR + shops; cannot be undone |
+| `POST /trips/{id}/dispatch` | takes stock (FIFO), notifies DSR + shops |
+| `POST /trips/{id}/undo-dispatch` | goods back to their lots, trip `pending` again with the checklist unticked; only while the DSR has recorded nothing on it |
 | `POST /settlements/{id}/approve` | `cash_received, returns{product:pcs}` (at most the unsold pcs), `missing_fix` (`dm`/`loss`, required when goods did not come back), `damage_by_company{}, damage_fix` (`dm` default / `loss`), `sr_oc{sr:net}, sr_oc_reason{sr:text}` |
 | `POST /settlements/{id}/send-back` | `note` |
 | `POST /settlements/{id}/expenses` · `DELETE …/expenses/{expense}` | `type` (a key of `expense_types`), `amount, place`; only while under review |
