@@ -272,7 +272,7 @@ final class RetailerProfile
         $suggest = array_slice(array_values(array_filter($suggest, static fn(array $s): bool => !isset($products[(int) $s['id']]))), 0, 5);
 
         $phone = $shop['phone'] ? Retailer::phoneKey((string) $shop['phone']) : '';
-        $twins = array_slice(array_values(array_filter($all, static fn(array $r): bool => (int) $r['id'] !== $id && (
+        $twins = array_slice(array_values(array_filter($all, static fn(array $r): bool => (int) $r['id'] !== $id && $r['status'] === 'active' && (
             ($phone !== '' && $r['phone'] && Retailer::phoneKey((string) $r['phone']) === $phone)
             || (abs($r['lat'] - $shop['lat']) < 0.00015 && abs($r['lng'] - $shop['lng']) < 0.00015)
         ))), 0, 8);

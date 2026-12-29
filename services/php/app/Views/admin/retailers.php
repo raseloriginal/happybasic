@@ -29,7 +29,7 @@ $link = static fn(array $change): string => url('/admin/retailers') . '?' . http
             <div class="toolbar-filters">
                 <div class="search-box"><input type="search" name="q" value="<?= e($q) ?>" placeholder="নাম, ফোন, ঠিকানা বা #আইডি" aria-label="Search retailers"></div>
                 <select name="filter" class="select-input" aria-label="Filter">
-                    <?php foreach (['' => 'সব দোকান', 'active' => 'সক্রিয়', 'risk' => 'ঝুঁকিতে', 'lost' => 'হারানো', 'new' => 'অর্ডার নেই', 'due' => 'বাকি আছে', 'A' => 'A গ্রেড', 'B' => 'B গ্রেড', 'C' => 'C গ্রেড', 'D' => 'D গ্রেড'] as $k => $v): ?>
+                    <?php foreach (['' => 'সব দোকান', 'active' => 'সক্রিয়', 'risk' => 'ঝুঁকিতে', 'lost' => 'হারানো', 'new' => 'অর্ডার নেই', 'due' => 'বাকি আছে', 'A' => 'A গ্রেড', 'B' => 'B গ্রেড', 'C' => 'C গ্রেড', 'D' => 'D গ্রেড', 'deleted' => 'ডিলিট করা'] as $k => $v): ?>
                         <option value="<?= e($k) ?>" <?= $filter === (string) $k ? 'selected' : '' ?>><?= e($v) ?></option>
                     <?php endforeach; ?>
                 </select>
@@ -45,7 +45,7 @@ $link = static fn(array $change): string => url('/admin/retailers') . '?' . http
 
         <div class="table-wrap">
             <table class="data-table">
-                <thead><tr><th>দোকান</th><th>গ্রেড</th><th>অবস্থা</th><th class="text-right">মোট কেনা</th><th class="text-right">বাকি</th><th class="text-right">শেষ অর্ডার</th></tr></thead>
+                <thead><tr><th>দোকান</th><th>গ্রেড</th><th>অবস্থা</th><th class="text-right">মোট কেনা</th><th class="text-right">বাকি</th><th class="text-right">শেষ অর্ডার</th><th class="text-right">অ্যাকশন</th></tr></thead>
                 <tbody>
                 <?php foreach ($rows as $s): [$label, $tone] = $segments[$s['segment']]; ?>
                     <tr>
@@ -64,6 +64,7 @@ $link = static fn(array $change): string => url('/admin/retailers') . '?' . http
                         <td class="text-right tabular"><?= $s['total'] > 0 ? e($taka($s['total'])) : '—' ?></td>
                         <td class="text-right tabular <?= $s['due'] > 0 ? 'rp-red' : 'muted' ?>"><?= $s['due'] > 0 ? e($taka($s['due'])) : '—' ?></td>
                         <td class="text-right nowrap"><?= $s['last'] ? e($s['since'] === 0 ? 'আজ' : $s['since'] . ' দিন আগে') : '—' ?></td>
+                        <td class="text-right nowrap"><?php $this->include('admin.retailer-actions', ['shop' => $s]); ?></td>
                     </tr>
                 <?php endforeach; ?>
                 </tbody>
@@ -79,5 +80,6 @@ $link = static fn(array $change): string => url('/admin/retailers') . '?' . http
             </div>
         <?php endif; ?>
     </section>
+    <?php $this->include('admin.retailer-drawer'); ?>
 </div>
 <?php $this->endSection(); ?>

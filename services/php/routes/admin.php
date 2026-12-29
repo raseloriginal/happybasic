@@ -51,6 +51,10 @@ $router->group(['prefix' => 'admin', 'middleware' => [CsrfMiddleware::class]], s
         $router->get('/retailers', [RetailerController::class, 'index'])->name('admin.retailers');
         $router->get('/retailers/{id:\d+}', [RetailerController::class, 'show']);
 
+        $router->put('/retailers/{id:\d+}', [RetailerController::class, 'update']);
+        $router->delete('/retailers/{id:\d+}', [RetailerController::class, 'destroy']);
+        $router->patch('/retailers/{id:\d+}/restore', [RetailerController::class, 'restore']);
+
         $router->get('/platform-fees', [PlatformFeeController::class, 'index'])->name('admin.platform-fees');
         $router->put('/platform-fees/{id:\d+}', [PlatformFeeController::class, 'update']);
         $router->get('/platform-fees/{id:\d+}/history/{company:\d+}', [PlatformFeeController::class, 'history']);

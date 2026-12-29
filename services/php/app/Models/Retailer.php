@@ -169,7 +169,7 @@ final class Retailer
                 [$d['name'], $d['owner_name'], $d['phone'], $d['address'], $d['lat'], $d['lng'], $d['photo_path'], $id]
             );
             $old = (string) ($row['phone'] ?? '');
-            if ($old !== '' && self::phoneKey($old) !== self::phoneKey($d['phone'])) {
+            if ($old !== '' && (string) $d['phone'] !== '' && self::phoneKey($old) !== self::phoneKey((string) $d['phone'])) {
                 self::movePhone($old, $d['phone']);
             }
         });

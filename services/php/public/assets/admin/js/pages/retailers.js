@@ -23,6 +23,41 @@
         window.L.circleMarker(at, { radius: 9, weight: 3, color: '#4f46e5', fillOpacity: 0.6 }).addTo(map);
     }
 
+    const { api, openDrawer, showToast, showFormErrors, clearFormErrors, withButtonLoading } = window.HappyAdmin;
+    const base = () => document.getElementById('rpForm').dataset.base;
+
+    async function run(btn, method, url, body) {
+        await withButtonLoading(btn, 'Saving…', () => api(method, url, body));
+        window.location.reload();
+    }
+
+    document.addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-rp-edit], [data-rp-delete], [data-rp-restore]');
+        if (!btn) return;
+        const shop = JSON.parse(btn.dataset.shop);
+        if (btn.hasAttribute('data-rp-edit')) {
+            const form = document.getElementById('rpForm');
+            clearFormErrors(form);
+            Object.entries(shop).forEach(([key, value]) => { if (form.elements[key]) form.elements[key].value = value ?? ''; });
+            openDrawer('rpDrawer');
+            return;
+        }
+        const del = btn.hasAttribute('data-rp-delete');
+        if (del && !window.confirm(`"${shop.name}" ডিলিট করবেন? পরে ফিরিয়ে আনা যাবে।`)) return;
+        run(btn, del ? 'DELETE' : 'PATCH', `${base()}/${shop.id}${del ? '' : '/restore'}`).catch((err) => window.alert(err.message));
+    });
+
+    document.addEventListener('submit', (e) => {
+        const form = e.target;
+        if (form.id !== 'rpForm') return;
+        e.preventDefault();
+        const body = window.HappyAdmin.formPayload(form);
+        run(form.querySelector('[type="submit"]'), 'PUT', `${base()}/${form.elements.id.value}`, body).catch((err) => {
+            showFormErrors(form, err.errors);
+            showToast(err.message);
+        });
+    });
+
     window.HappyAdmin.registerPage(() => {
         if (map) {
             map.remove();

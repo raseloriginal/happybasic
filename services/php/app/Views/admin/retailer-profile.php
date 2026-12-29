@@ -61,6 +61,7 @@ $bars = static function (array $data) use ($taka): void {
             <div class="rp-btns">
                 <?php if ($shop['phone']): ?><a class="btn btn-primary btn-sm" href="tel:<?= e($shop['phone']) ?>" data-no-spa>কল <?= e($shop['phone']) ?></a><?php endif; ?>
                 <a class="btn btn-secondary btn-sm" href="https://www.google.com/maps/search/?api=1&query=<?= e($shop['lat'] . ',' . $shop['lng']) ?>" target="_blank" rel="noopener">ম্যাপে খুলুন</a>
+                <?php $this->include('admin.retailer-actions', ['shop' => $shop]); ?>
             </div>
         </div>
         <div class="rp-score">
@@ -257,5 +258,6 @@ $bars = static function (array $data) use ($taka): void {
             </ul>
         </section>
     </div>
+    <?php $this->include('admin.retailer-drawer'); ?>
 </div>
 <?php $this->endSection(); ?>
