@@ -10,6 +10,7 @@ use App\Controllers\Admin\DealerController;
 use App\Controllers\Admin\InstantTalkController;
 use App\Controllers\Admin\PartnerController;
 use App\Controllers\Admin\PlatformFeeController;
+use App\Controllers\Admin\RetailerController;
 use App\Controllers\Admin\SalesmanController;
 use App\Controllers\Admin\SettingController;
 use App\Middleware\AdminAuthMiddleware;
@@ -46,6 +47,9 @@ $router->group(['prefix' => 'admin', 'middleware' => [CsrfMiddleware::class]], s
             $router->patch("/{$path}/{id:\\d+}/status", [$controller, 'status']);
             $router->delete("/{$path}/{id:\\d+}", [$controller, 'destroy']);
         }
+
+        $router->get('/retailers', [RetailerController::class, 'index'])->name('admin.retailers');
+        $router->get('/retailers/{id:\d+}', [RetailerController::class, 'show']);
 
         $router->get('/platform-fees', [PlatformFeeController::class, 'index'])->name('admin.platform-fees');
         $router->put('/platform-fees/{id:\d+}', [PlatformFeeController::class, 'update']);

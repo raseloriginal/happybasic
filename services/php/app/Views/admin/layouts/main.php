@@ -7,6 +7,7 @@
     <title><?= e($title ?? 'Admin') ?> — <?= e(config('app.name', 'HappyBasic')) ?></title>
     <link rel="icon" type="image/jpeg" href="<?= e(asset('images/logo.jpg')) ?>">
     <link rel="stylesheet" href="<?= e(asset('admin/css/admin.css')) ?>">
+    <link rel="stylesheet" href="<?= e(asset('admin/css/retailers.css')) ?>">
     <noscript><style>#appBootLoader{display:none!important;}</style></noscript>
 </head>
 <body>
@@ -81,6 +82,13 @@
                     <path d="M22 11h-6M19 8v6"/>
                 </svg>
                 <span>Salesmen (SR)</span>
+            </a>
+
+            <a href="<?= e(url('/admin/retailers')) ?>" class="nav-item <?= ($activeNav ?? '') === 'retailers' ? 'is-active' : '' ?>">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                    <path d="M3 9l1.5-5h15L21 9M3 9a3 3 0 0 0 6 0 3 3 0 0 0 6 0 3 3 0 0 0 6 0M5 12v9h14v-9"/>
+                </svg>
+                <span>Retailers</span>
             </a>
 
             <a href="<?= e(url('/admin/platform-fees')) ?>" class="nav-item <?= ($activeNav ?? '') === 'platform-fees' ? 'is-active' : '' ?>">
@@ -165,5 +173,6 @@
 <script src="<?= e(asset('admin/js/pages/settings.js')) ?>"></script>
 <script src="<?= e(asset('admin/js/pages/app.js')) ?>"></script>
 <script src="<?= e(asset('admin/js/pages/instant-talk.js')) ?>"></script>
+<script src="<?= e(asset('admin/js/pages/retailers.js')) ?>"></script>
 </body>
 </html>

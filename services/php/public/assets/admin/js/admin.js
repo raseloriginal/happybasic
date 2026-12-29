@@ -169,6 +169,7 @@
         if (/\/admin\/companies(\/|$)/.test(pathname)) return 'Companies';
         if (/\/admin\/dealers(\/|$)/.test(pathname)) return 'Dealers';
         if (/\/admin\/salesmen(\/|$)/.test(pathname)) return 'Salesmen (SR)';
+        if (/\/admin\/retailers(\/|$)/.test(pathname)) return 'Retailers';
         if (/\/admin\/settings(\/|$)/.test(pathname)) return 'Settings';
         return 'Dashboard';
     }
