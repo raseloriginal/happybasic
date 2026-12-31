@@ -5,6 +5,7 @@ declare(strict_types=1);
 use App\Controllers\Api\AppReleaseController;
 use App\Controllers\Api\AuthController;
 use App\Controllers\Api\DsrApiController;
+use App\Controllers\Api\ExternalRetailerController;
 use App\Controllers\Api\PartnerApiController;
 use App\Controllers\Api\RetailerApiController;
 use App\Controllers\Api\RtcController;
@@ -31,6 +32,7 @@ use App\Controllers\Sr\ProfileController as SrProfile;
 use App\Middleware\ApiAuthMiddleware;
 use App\Middleware\ApiMiddleware;
 use App\Middleware\DsrAuthMiddleware;
+use App\Middleware\ExternalApiMiddleware;
 use App\Middleware\IdempotencyMiddleware;
 use App\Middleware\PartnerAuthMiddleware;
 use App\Middleware\RetailerAuthMiddleware;
@@ -50,6 +52,14 @@ $router->group(['prefix' => 'api/v1', 'middleware' => [ApiMiddleware::class]], s
     $router->get('/app/version', [AppReleaseController::class, 'latest']);
     $router->post('/auth/login', [AuthController::class, 'login']);
     $router->post('/auth/lookup', [AuthController::class, 'lookup']);
+
+    // Server-to-server (Egglaand): API key instead of a login
+    $router->group(['prefix' => 'external', 'middleware' => [ExternalApiMiddleware::class]], static function (Router $router): void {
+        $router->get('/retailers', [ExternalRetailerController::class, 'index']);
+        $router->post('/retailers', [ExternalRetailerController::class, 'store']);
+        $router->get('/retailers/{id:\d+}', [ExternalRetailerController::class, 'show']);
+        $router->post('/retailers/{id:\d+}', [ExternalRetailerController::class, 'update']);
+    });
 
     // Any signed-in role
     $router->group(['middleware' => [ApiAuthMiddleware::class]], static function (Router $router): void {

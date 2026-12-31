@@ -189,7 +189,7 @@ final class Retailer
         self::db()->execute('UPDATE users SET phone = ?, password = ? WHERE id = ?', [$new, Auth::hashPassword(self::phoneKey($new)), $user['id']]);
     }
 
-    public static function create(int $partnerId, int $srId, array $d): array
+    public static function create(int $partnerId, ?int $srId, array $d): array
     {
         if (abs($d['lat']) > 90 || abs($d['lng']) > 180 || ($d['lat'] == 0.0 && $d['lng'] == 0.0)) {
             throw new HttpError('Retailer location is missing. Allow location access or place a pin on the map.', 422);
